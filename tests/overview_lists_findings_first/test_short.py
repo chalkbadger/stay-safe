@@ -45,6 +45,49 @@ class ShortReport(ConfigCase):
         settings["hooks"] = {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]}
         self.config(json.dumps(settings), folder / "settings.json")
 
+    # Why: #1880
+    def test_saved_logins_count_by_file_with_tracking_and_unread_settings(self):
+        agent_home(self.root, codex='approval_policy="never"\nsandbox_mode="danger-full-access"',
+                   claude='{"permissions":{"allow":["Bash(client --token faintOrchid)"]}}')
+        folder = self.project / ".claude"
+        folder.mkdir()
+        shared = folder / "settings.json"
+        shared.write_text('{"permissions":{"allow":["Bash(git status)", "Bash(PGPASSWORD=faintOrchid psql)",'
+                          '"Bash(client --password=faintOrchid)"]}}')
+        local = folder / "settings.local.json"
+        local.write_text('{"permissions":{"allow":["Bash(client --token=ghp_SyntheticOrchidFern123456789012345678)"]}}')
+        for args in (("init", "-q"), ("add", ".claude/settings.json")):
+            subprocess.run(["git", *args], cwd=self.project, check=True, timeout=hang_guard())
+        for args in (("--agent", "claude"), ()):
+            with self.subTest(args=args):
+                text = self.scan(*args, "--include-private").stdout
+                self.assertIn("~/.claude/settings.json: 1 rule may contain a credential", text)
+                self.assertIn(".claude/settings.json: 2 rules may contain a credential", text)
+                self.assertIn(".claude/settings.local.json: 1 rule contains a credential", text)
+                self.assertEqual(text.count("Git"), 1)
+                self.assertIn("may already be shared", text)
+                self.assertNotIn("Orchid", text)
+                self.assertNotIn("didn't find anything risky", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                if not args:
+                    self.assertIn("Codex", text)
+        summary = self.scan("--include-private", "--full").stdout.split("# Codex configuration diagnostic")[0]
+        self.assertIn("4 rules", summary)
+        self.assertIn("credential", summary)
+        index = self.project / ".git/index"
+        for content in (b"DIRC\0\0\0\x05", None):
+            if content:
+                index.write_bytes(content)
+            else:
+                index.unlink()
+            selected = self.scan("--agent", "claude", "--config", str(shared), "--config", "missing.json")
+            self.assertEqual(selected.returncode, 2)
+            self.assertIn("Couldn't read", selected.stdout)
+            self.assertIn("settings-1: 2 rules may contain a credential", selected.stdout)
+            self.assertNotIn("already be shared", selected.stdout)
+            self.assertNotIn("didn't find anything risky", selected.stdout)
+
     # Why: #1871
     def test_worm_next_step_names_the_affected_agent(self):
         codex = report.inspect([self.config('approval_policy="never"\nsandbox_mode="danger-full-access"')])
@@ -657,7 +700,102 @@ class ShortReport(ConfigCase):
                    codex=(fixtures / "codex-ww.toml").read_text())
         self.assertIn("Not checked: 1.", self.scan().stdout)
 
-    # Why: #1507
+    # Why: #1878
+    def test_project_script_approvals_share_one_private_warning(self):
+        scripts = ["Bash(npm test)", "Bash(npm run violet:lint)", "Bash(make violet-build)"]
+        def settings(rules, **extra):
+            return json.dumps({"permissions": {"defaultMode": "default", "allow": rules, **extra}})
+        path = self.config(settings([]), "chosen.json")
+        args = ("--agent", "claude", "--config", str(path))
+        for rules in [[rule] for rule in scripts] + [scripts]:
+            with self.subTest(rules=rules):
+                path.write_text(settings(rules))
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("run project scripts", result.stdout)
+                self.assertIn("may be able to change", result.stdout)
+                self.assertEqual(result.stdout.count("project scripts"), 1)
+                self.assertNotRegex(result.stdout, "violet|how risky|Risk unknown|didn't find|Run any code|Also found")
+                if rules == scripts[:1]:
+                    self.assertLessEqual(len(result.stdout), 198)
+                for key in ("ask", "deny"):
+                    path.write_text(settings(rules, **{key: rules}))
+                    self.assertNotIn("run project scripts", self.scan(*args).stdout)
+        path.write_text(settings(scripts + ["Bash(awk *)", "Bash(example-command *)"]))
+        for fmt in ("markdown", "json", "sarif"):
+            full = self.scan(*args, "--full", "--format", fmt)
+            self.assertEqual(full.returncode, 0, full.stderr)
+            self.assertNotIn("violet", full.stdout)
+            self.assertIn("A matched command can run other programs", full.stdout)
+            self.assertIn("A hijacked agent could reach other people", full.stdout)
+            self.assertIn("permissions.allow.5", full.stdout)
+        agent_home(self.root, codex="", claude=settings([]))
+        (self.project / ".claude").mkdir(exist_ok=True)
+        self.config(settings(scripts + ["Bash(env:*)"]), self.project / ".claude/settings.local.json")
+        combined = self.scan("--include-private")
+        self.assertIn("Claude: Run any code", combined.stdout)
+        self.assertIn("run project scripts", combined.stdout)
+        self.assertNotRegex(combined.stdout + combined.stderr, "violet|didn't find")
+
+    # Why: #1878
+    def test_mixed_approvals_keep_unverified_forms_counted(self):
+        def scan(commands, *extra):
+            data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({c})" for c in commands]}}
+            path = self.config(json.dumps(data), "chosen.json")
+            return self.scan("--agent", "claude", "--config", str(path), *extra).stdout
+        unknown = ["env true", "awk 1", "powershell -Version", "timeout 5 true", "find *", "xargs *",
+                   "timeout:*", "/bin/awk *", "awk*", "env true *", "npm run -h", "make -n",
+                   "make a && echo b", "npm test ; echo b", "npm run a | cat", "make a=b", "npm run a *",
+                   "sort -o out", "sed -i x", "sed 1e", "git -c a=b", "find . -delete", "rg --pre x"]
+        text = scan(unknown)
+        self.assertIn(f"{len(unknown)} approvals run without asking", text)
+        self.assertNotRegex(text, "Run any code|project scripts|didn't find")
+        mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs *", "timeout:*",
+                 "env *", "find *", "awk *", "ls *", "sort *", "example-command *"]
+        text = scan(mixed)
+        self.assertIn("Run any code", text)
+        self.assertIn("5 other approvals run without asking", text)
+        self.assertEqual(text.count("project scripts"), 1)
+        self.assertNotRegex(text, "violet|didn't find")
+        self.assertLessEqual(len(text), 768)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        unread = scan(mixed, "--config", str(self.root / "absent.json"))
+        self.assertIn("Couldn't read", unread)
+        self.assertIn("run project scripts", unread)
+        self.assertNotIn("didn't find", unread)
+
+    # Why: #1878
+    def test_unknown_risk_splits_fixed_commands_from_broader_rules(self):
+        exact = ["docker version", "violet --check file.txt"]
+        broader = ["docker *", "docker:*", "docker*", "docker * info", "docker '*'", r"docker \*",
+                   "docker ps && violet", "docker ps | violet", "docker ps; violet", "docker $(violet)"]
+        def settings(commands):
+            rules = [f"Bash({command})" for command in commands]
+            return json.dumps({"permissions": {"defaultMode": "default", "allow": rules}})
+        for commands, split in ((exact[:1], "1 exact"), (broader[:1], "1 broader"), (exact, "2 exact"),
+                                (broader, "10 broader"), (exact + broader, "2 exact, 10 broader")):
+            with self.subTest(split=split):
+                path = self.config(settings(commands), "selected.json")
+                result = self.scan("--agent", "claude", "--config", str(path))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                verb = "approval runs" if len(commands) == 1 else "approvals run"
+                self.assertEqual(result.stdout.splitlines()[0],
+                                 f"{len(commands)} {verb} without asking. Risk unknown ({split}).")
+                self.assertNotRegex(result.stdout + result.stderr, "violet|didn't find|Run any code")
+                self.check_warning_screen(result.stdout)
+        crowded = exact + broader + ["npm test", "bash *", "sh:*", "git push *", "rm *"]
+        agent_home(self.root, claude=settings(crowded),
+                   codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+        text = self.scan().stdout
+        self.assertIn("Claude: Run any code", text)
+        self.assertIn("Codex: Run any command", text)
+        self.assertIn("run project scripts", text)
+        self.assertIn("12 other approvals run without asking. Risk unknown (2 exact, 10 broader).", text)
+        self.assertNotRegex(text, "violet|didn't find")
+        self.check_warning_screen(text)
+
+    # Why: #1507, #1878
     def test_unrated_approvals_alone_mixed_covered_and_read_only(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir()
@@ -670,7 +808,7 @@ class ShortReport(ConfigCase):
             with self.subTest(rule=rule):
                 text = report([rule])
                 self.assertTrue(text.startswith("1 approval runs without asking."), text)
-                self.assertIn("can't tell how risky", text)
+                self.assertIn("Risk unknown (1 broader).", text)
                 self.assertNotIn(clear, text)
                 self.assertNotIn(rule, text)
                 for key in ("ask", "deny"):
@@ -683,7 +821,7 @@ class ShortReport(ConfigCase):
         for controls in ([], ["Bash(git status)", "Bash(ls *)"]):
             self.assertTrue(report(controls).startswith(clear))
         mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
-        self.assertIn("2 other approvals run without asking. We can't tell how risky they are.", mixed)
+        self.assertIn("2 other approvals run without asking. Risk unknown (2 broader).", mixed)
         self.assertIn("Run any code", mixed)
         self.assertNotIn(clear, mixed)
         agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')

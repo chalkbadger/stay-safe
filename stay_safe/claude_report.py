@@ -7,7 +7,7 @@ from . import claude_env
 from .save import quote_path
 from . import chalkbadger_data, claude, claude_asks, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
-    AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
+    AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
     MISSING_FILE_MODE, PLUGIN_CACHE_SET, read_file, read_global_config, read_mcp_json, resolve, resolve_mcp,
     TRUST_KEY, TRUST_SOURCE, USER_MCP_SOURCE,
@@ -270,6 +270,35 @@ def gateway_route(facts):
     else:
         route += "When that address is a gateway or proxy, it can"
     return route
+
+
+def login_warnings(risks, paths, files):
+    from .cli import tracked_settings
+    from .report import count
+    groups = {}
+    for risk in risks:
+        if risk["rule"] == "saved_approval" and (note := claude.credential_note(risk["configured_evidence"])):
+            source = risk["entry"].partition(":")[0]
+            groups.setdefault(source, {}).setdefault(note, []).append(risk)
+    lines = []
+    total = 0
+    for source, kinds in groups.items():
+        label = files.get(source) or source
+        start = len(lines)
+        for note, group in kinds.items():
+            total += len(group)
+            if len(group) > 1 and note == claude.KNOWN_CREDENTIAL:
+                note = "contain a credential"
+            lines.append(f"{label}: {count(len(group), 'rule', 'rules')} {note}.")
+        if source in paths and tracked_settings(paths[source]):
+            lines.append("Git tracks this file. Its logins may already be shared.")
+        first = next(iter(kinds.values()))[0]
+        first["_export_notes"] = (*first.get("_export_notes", ()), *lines[start:])
+    if lines:
+        advice = "Revoke logins with the issuer. Remove those allow rules by hand."
+        lines.append(advice)
+        first["_export_notes"] += (advice,)
+    return total, lines
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -958,11 +987,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["_title_template"] = title
             subject, opening = finding_sentences(risk["explanation"])
             blocked, blocker = blocked_allowance(risk), blocked_elsewhere(risk)
-            if CREDENTIAL_NOTE in risk["configured_evidence"]:
+            if claude.credential_note(risk["configured_evidence"]):
                 _, remainder = finding_sentences(opening)
-                opening = " ".join(filter(None, (subject, remainder,
-                                                  "Anyone who can read the file could copy the stored value.")))
+                opening = " ".join(filter(None, (subject, remainder)))
                 if denied_by := blocker or blocked:
+                    opening += " Anyone who can read the file could copy the stored value."
                     where = f"`{blocker[2]}`" if blocker else "this file"
                     risk["_export_notes"] = (f"The Bash deny is rule {denied_by[1]} in `permissions.deny` in {where}.",)
             elif blocked:
@@ -1036,7 +1065,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     for incident in RELIANCE_INCIDENTS:
                         cite(risk, incident)
         elif (entry["kind"] == "allow rule" and "mcp_allow" not in entry["facts"]
-              and CREDENTIAL_NOTE not in risk["configured_evidence"]):
+              and not claude.credential_note(risk["configured_evidence"])):
             blocked = blocked_allowance(risk)
             other_file = blocked_elsewhere(risk)
             if blocked or other_file:
@@ -1387,12 +1416,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
+    login_count, warnings = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
             "_selection_count": 0 if discovered else len(paths),
             "_edit_tools": edit_tools,
+            "_login_warnings": warnings,
+            "_login_count": login_count,
             "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
             "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
                                     or (not discovered and mode_omissions)
@@ -1591,6 +1623,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines = [f"# {HARNESS}: not assessed.", ""]
     if summary is None and (advice := report.get("_local_copy_advice")):
         lines[2:2] = advice["opening"].splitlines()
+    logins = report.get("_login_warnings")
+    if logins:
+        lines.extend([*logins, ""])
     after_counts = len(lines)
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     sandbox_off = report.get("_sandbox_off", [])
@@ -1675,7 +1710,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     shortcut = WHAT["saved_approval", None]
     shared_shortcut = sum(1 for risk in report["risks"] if risk["rule"] == "saved_approval"
                           and "advice" not in risk and scope(risk) is None
-                          and CREDENTIAL_NOTE not in risk["configured_evidence"]) > 1
+                          and not claude.credential_note(risk["configured_evidence"])) > 1
     approval_scope_shown = shortcut_shown = False
     approval_rows = []
     shared_edit_advice = {}
@@ -1849,8 +1884,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if summary is not None:
         heading = lines[0][2:]
         if assessed:
-            summary.append(summary_line(HARNESS, lines, titles[0] if titles else "",
-                                        risks[0]["rule"] if risks else "", len(flags)))
+            prefix, title, rule = summary_line(HARNESS, lines, titles[0] if titles else "",
+                                               risks[0]["rule"] if risks else "", len(flags))
+            if logins:
+                prefix += f" Check {count(report['_login_count'], 'rule', 'rules')} for saved credentials."
+            summary.append((prefix, title, rule))
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []

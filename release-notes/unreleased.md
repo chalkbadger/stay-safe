@@ -1,6 +1,8 @@
 # Unreleased
 
 - Claude Code sharing warnings now flag unchecked claude.ai connections and browser logins beside the fixes. When Chrome starts by default, the warning includes how to turn it off for one session.
+- Claude Code reports flag logins in saved Bash approvals, count affected rules by file and warn when Git tracks the file. Revoke the login and remove the rule by hand.
+- The short report flags Claude Code approvals for project scripts and splits approvals of unknown risk into exact commands and broader rules. Open arguments for `awk`, `env` and `powershell` now trigger the warning about running code.
 
 - Use `--include-private` to check your private Claude Code settings and approvals together with user and project settings. The report leaves out private names, addresses and command arguments.
 - A linked shell startup file alone no longer makes a scan incomplete. Detailed Claude Code reports count `Read(~/**/.env)` toward home sandbox blocks and lead with sandbox host limits for broad curl approvals.

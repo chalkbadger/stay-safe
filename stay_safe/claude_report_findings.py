@@ -2,7 +2,7 @@ import os
 
 from . import claude, claude_startup
 from .claude import (
-    BASH_DEFAULT_OFF, DOTTED, CREDENTIAL_NOTE, decides, HELPER_USE, LOCAL_COMMAND_SCOPE, LOCAL_MCP_SOURCE, MCP_FILE, PROJECT, runs,
+    BASH_DEFAULT_OFF, DOTTED, decides, HELPER_USE, LOCAL_COMMAND_SCOPE, LOCAL_MCP_SOURCE, MCP_FILE, PROJECT, runs,
     USER_MCP_SOURCE, WORKSPACE_COMMANDS,
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
@@ -67,9 +67,9 @@ def headline(risk, facts):
                      "folder's trust extends to this folder.")
         return lead
     lead = HEADLINES[risk["rule"], scope(risk)]
-    if CREDENTIAL_NOTE in observations:
+    if note := claude.credential_note(observations):
         number = risk["entry"].rsplit(".", 1)[1]
-        return f"Rule {number} in permissions.allow may contain a credential. {lead}"
+        return f"Rule {number} in permissions.allow {note}. {lead}"
     return lead
 
 
@@ -430,10 +430,8 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                  "managed settings can still choose another mode.")
     elif source_scope == "managed" and risk.get("_keychain"):
         return title, lead, how, f"*What to do:* {what} Review rule {number} in `permissions.allow` in {path}."
-    elif CREDENTIAL_NOTE in risk["configured_evidence"]:
-        what = (f"Review rule {number} in `permissions.allow` in {path} locally. If it contains a credential, "
-                "remove that rule before sharing the file. Removing it withdraws this shortcut. "
-                "If the file was already shared, replace the credential as well.")
+    elif claude.credential_note(risk["configured_evidence"]):
+        what = f"Check rule {number} in `permissions.allow` in {path} privately."
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {what}"
     else:
         change, check = approval_edit(number, path)
