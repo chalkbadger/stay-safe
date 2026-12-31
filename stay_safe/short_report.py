@@ -5,7 +5,7 @@ import re
 import sys
 
 from . import claude, claude_startup
-from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, series
+from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import SHARED
@@ -13,10 +13,10 @@ from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
-def command_without_options():
+def command_without_options(*, private=False):
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
-        if Path(sys.prefix).parent.name.startswith("archive-v"):
+        if private and Path(sys.prefix).parent.name.startswith("archive-v"):
             from .provenance import ROOT
             try:
                 for item in os.listdir(ROOT):
@@ -50,7 +50,7 @@ def options(args):
 
 
 def command(args, include_private=False):
-    parts = [command_without_options(), *options(args)]
+    parts = [command_without_options(private=include_private), *options(args)]
     if include_private:
         parts.append("--include-private")
     return " ".join(parts)
@@ -166,8 +166,6 @@ def claude_actions(risk, hooks, implicit):
             yield 4, "Install plugins", cause, asks
         else:
             yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
-    elif rule == "known_worm_hook":
-        yield -1, fallback_title(risk), "", []
     elif rule in ("read_tool_env", "computer_use"):
         yield 6, fallback_title(risk), "", []
 
@@ -253,6 +251,10 @@ def gateway_screen(routes, body, startup=""):
     return lines + shown + end + body
 
 
+PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json",
+                    *(f"{place}: .claude/settings.local.json" for place in ROOT_LOCAL_GAPS))
+
+
 def action_list(runs):
     actions = {}
     routes = []
@@ -288,8 +290,8 @@ def action_list(runs):
                     routes.append((location.replace("`", ""), tool, True, [setting]))
                 else:
                     location = files.get(source)
-                    if location not in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json", ".claude/settings.json",
-                                        ".claude/settings.local.json", "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
+                    if location not in (*PROJECT_SETTINGS, USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json",
+                                        "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
                         location = source
                     if claude:
                         names = risk.get("_project_proxy") or [field.removeprefix("env.")]
@@ -297,15 +299,18 @@ def action_list(runs):
                         names = [field]
                     else:
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
-                    routes.append((location, agent, location in (".claude/settings.json", ".claude/settings.local.json"), names))
+                    routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
             total += 1
             if risk.get("_skill_grant") and report.get("_skill_actions"):
                 rank, title = report["_skill_actions"][0]
                 label = f"{agent}: {title}" if len(runs) > 1 else title
                 actions[rank, label]["ids"].add(total)
-            if claude:
-                if source in report["_settings_that_may_not_load"] and risk["rule"] not in ("configured_program", "known_worm_hook"):
+            affected = "Gemini" if risk.get("_gemini_hook_signature") else agent
+            if risk["rule"] == "known_worm_hook":
+                choices = [(-1, OVERVIEW_LABELS[risk["rule"]], f"don't start {affected} here, see --full", [])]
+            elif claude:
+                if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
                 if risk.get("_unrated"):
                     unrated += 1
@@ -314,7 +319,7 @@ def action_list(runs):
                 action = codex_action(risk, modes)
                 choices = [(*action, [])] if action else []
             for rank, title, reason, asks in choices:
-                label = f"{agent}: {title}" if len(runs) > 1 else title
+                label = f"{affected}: {title}" if len(runs) > 1 else title
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
@@ -373,6 +378,8 @@ def short_content(runs):
                 continue
             reason = item["reason"]
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
+            if reason.startswith("don't start "):
+                indent = min(len(title) + 2, 77 - len(reason))
             line = f"{number}. {title.ljust(indent)}{reason}".rstrip()
             if len(line) > 80:
                 lines.append(f"{number}. {title}  see --full for the approvals")
@@ -382,7 +389,7 @@ def short_content(runs):
                 targets.setdefault(target, []).extend(asks)
         if not unrated:
             lines.append("")
-        counts = [] if (routes or sandboxes) and targets else lines
+        counts = [] if routes and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
         if total > len(covered) + unrated:
@@ -404,6 +411,9 @@ def short_content(runs):
         lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
     if flags:
         counts.append(f"Startup flags: {flags}.")
+    if any(report.get("_private_requested") for report, _ in runs):
+        gaps -= local
+        local = 0
     if gaps:
         detail = count(local, "private settings file", "private settings files") if local else str(gaps)
         if local and gaps > local:
@@ -420,32 +430,24 @@ def short_lines(runs, startup=""):
 
 
 BACKUP_STEPS = (f"[ -e {BACKUP} ] ||", f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
-BACKUP_COMMAND = " ".join(BACKUP_STEPS)
 
 
-def edit(target, asks, rescan, compact=False):
+def edit(target, asks, rescan):
     user = target == USER_SETTINGS and sys.platform != "win32"
     lines = ["", "Back up once and keep the first backup out of Git:"]
     if user:
-        lines.extend(BACKUP_STEPS if compact else [BACKUP_COMMAND])
+        lines.extend(BACKUP_STEPS)
     instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
     lines.extend([f"Edit {target} manually. {instruction}", "```json"])
     rules = list(dict.fromkeys(asks))
-    if compact:
-        line = '{"permissions":{"ask":['
-        for index, rule in enumerate(rules):
-            item = json.dumps(rule) + ("," if index + 1 < len(rules) else "]}}")
-            if len(line + item) > 80:
-                lines.append(line)
-                line = "  "
-            line += item
-        lines.append(line)
-    else:
-        lines.append('{"permissions":{"ask":[')
-        for start in range(0, len(rules), 3):
-            chunk = rules[start:start + 3]
-            lines.append("  " + ", ".join(map(json.dumps, chunk)) + ("," if start + 3 < len(rules) else ""))
-        lines.append("]}}")
+    line = '{"permissions":{"ask":['
+    for index, rule in enumerate(rules):
+        item = json.dumps(rule) + ("," if index + 1 < len(rules) else "]}}")
+        if len(line + item) > 80:
+            lines.append(line)
+            line = "  "
+        line += item
+    lines.append(line)
     lines.extend(["```", f"Rescan: {rescan}", "Undo: restore that file from its first backup" + (":" if user else ".")])
     if user:
         lines.append(f"cp -i {BACKUP} {USER_SETTINGS}")
@@ -495,31 +497,29 @@ def short_report(runs, args):
     if notice:
         lines[:0] = notice
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
-        lines.append("Use the same paths in the same order for the placeholders below.")
+        if notice and notice[0] == PRIVATE_SKIPPED:
+            lines[0] += " Replace placeholders."
+        else:
+            lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
+        before_edit = lines[:]
         target = next(iter(targets))
-        worm = any(risk["rule"] == "known_worm_hook" for report, _ in runs for risk in report["risks"])
-        skills = any(report.get("_skill_actions") for report, _ in runs)
-        lines.extend(edit(target, targets[target], rescan, compact=bool(routes or notice) or sandbox or worm or skills))
+        lines.extend(edit(target, targets[target], rescan))
     if lines and lines[-1]:
         lines.append("")
     if fix:
-        lines.extend([f"Fix these:    {command_without_options()} fix", f"See it all:   {rescan} --full"])
-    else:
-        full = f"See it all: {rescan} --full"
-        if sandbox and len(args.config or ()) > 1 and len(full) > 80:
-            full = f"Full: {rescan} --full"
-        lines.append(full)
-    if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) >= 20:
-        start = lines.index(BACKUP_COMMAND)
-        lines[start:start + 1] = BACKUP_STEPS
-        if len(lines) > 24:
-            lines.remove("")
+        lines.append(f"Fix these:    {command_without_options()} fix")
+    full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
+    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1):
+        full = f"Full: {rescan} --full"
+    lines.append(full)
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
-    if notice and len(lines) > 24:
-        lines = list(filter(bool, lines))
-    return "\n".join([*gateway_screen(routes, lines), ""])
+    screen = gateway_screen(routes, lines)
+    if targets and not fix and len(screen) > 24:
+        before_edit.append("To change these, see the steps in --full.")
+        screen = gateway_screen(routes, before_edit + [""] + lines[lines.index(full):])
+    return "\n".join([*screen, ""])

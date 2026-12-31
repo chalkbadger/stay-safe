@@ -279,7 +279,7 @@ class SkillCommands(SkillCase):
         discovery = run_home(self.home, cwd=self.project)
         self.assertEqual(discovery.returncode, 2)
         args = ("--agent", "claude", "--config", ".claude/settings.local.json")
-        self.assertIn(" ".join(args), discovery.stdout)
+        self.assertIn("--full --include-private", discovery.stdout)
         selected = run_home(self.home, *args, cwd=self.project)
         self.assertEqual(selected.returncode, 0)
         self.assertIn("Project skills", discovery.stdout)

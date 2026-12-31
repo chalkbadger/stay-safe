@@ -59,6 +59,8 @@ def other_findings(report, actions):
         if web_approval(risk):
             return True
         source = risk["entry"].partition(":")[0]
+        if risk["rule"] == "known_worm_hook":
+            return True
         if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
             return False
         hooks = report["_hooks"].get(risk["entry"], {})
@@ -107,12 +109,13 @@ def outcome(groups, after):
     for line in short_lines(after)[0]:
         if line.startswith(("Not checked:", "Startup flags:", "We can't tell", "Couldn't read")) or "can't tell how risky" in line:
             print(line)
-    for report, _ in after:
+    for report, files in after:
         for gap in report["inspection_gaps"]:
             if gap in LOCAL_PLACES:
                 print(f"Not checked: .claude/settings.local.json in the {LOCAL_PLACES[gap]}.")
             else:
-                print("  " + gap)
+                source, separator, detail = gap.partition(": ")
+                print("  " + files.get(source, source) + separator + detail)
     if other:
         print(f"{count(other, 'other finding', 'other findings')}: {full} --full")
     elif not groups or manual.keys() - {"Fetch web pages"}:

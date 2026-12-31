@@ -342,7 +342,7 @@ def hook_command(command, args=None, *, claude=False):
     return found, references
 
 
-def hook_launches(source, path, hooks, references, gaps):
+def hook_launches(source, path, hooks, references, gaps, *, private=False):
     found, conditions = [], {}
     for number, (key, matches, scripts, condition, roots) in enumerate(hooks):
         found.extend((number, tool, flag) for tool, flag in matches)
@@ -365,7 +365,7 @@ def hook_launches(source, path, hooks, references, gaps):
                 gaps.append(PROJECT_UNREAD.format(path, f"{key}: script folder unknown."))
                 continue
             references.add(name, trigger, root, prefix, scoped=True, hook_source=source,
-                           hook_context=(key, path, condition))
+                           hook_context=(key, path, condition), private=private)
     positions = {number: f"{key} in `{path}`" for number, (key, *_) in enumerate(hooks)}
     return launch_entries(source, path, found, positions=positions, conditions=conditions, hook_sources=(source,))
 
@@ -596,7 +596,7 @@ class ScriptReferences:
         self.gemini = set()
         self.npm = {}
 
-    def add(self, reference, trigger, root, prefix, *, scoped=False, hook_source=None, hook_context=None):
+    def add(self, reference, trigger, root, prefix, *, scoped=False, hook_source=None, hook_context=None, private=False):
         parts = reference.split("/")
         if reference.startswith("/") or ":" in reference or any(part.rstrip(" \t") == ".." for part in parts):
             reason = "Use a project-relative path without parent traversal."
@@ -607,7 +607,8 @@ class ScriptReferences:
         else:
             name = "/".join(part for part in parts if part not in ("", "."))
             path = root / name
-            record = self.locations.setdefault(path, (root, name, prefix + name, {}, scoped))
+            label = f"private hook script {len(self.locations) + 1}" if private else prefix + name
+            record = self.locations.setdefault(path, (root, name, label, {}, scoped))
             record[3][trigger] = hook_source, hook_context
             return
         if scoped:
@@ -661,7 +662,7 @@ def referenced_launches(read, name, root, path, gaps, *, npm_prefix=None, gemini
             if nested is not None:
                 reason = f"Line {number} of `{path}` starts another shell script."
                 nested_label = (npm_prefix or "") + nested.removeprefix("./")
-                if gemini and gemini_relative_path(nested) is None:
+                if path.startswith("private hook script ") or gemini and gemini_relative_path(nested) is None:
                     nested_label = "a withheld shell reference"
                 gaps.append(PROJECT_UNREAD.format(nested_label, reason))
     gaps.extend(PROJECT_UNREAD.format(path, reason) for reason in script_gaps)

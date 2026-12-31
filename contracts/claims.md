@@ -127,12 +127,16 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_settings.py), [test_private.py](../tests/check_every_installed_agent/test_private.py)
 
 - With `--include-private`, my private and user approvals show the same path to other people as shared and user approvals. <!-- test_private.py::test_discovery_combines_private_approvals_in_either_direction_but_selections_stay_separate -->
-- A copied worktree marker leaves the private settings location unchecked. <!-- test_local_settings.py::test_private_scan_rejects_redirect_to_another_worktrees_main_checkout -->
-- An abbreviated flag won’t opt me into reading private approvals. <!-- test_private.py::test_abbreviated_private_flag_cannot_opt_in -->
+- With `--include-private`, I see the same model address, mode, hook, MCP approval and sandbox findings when I move the setting from shared to private settings. <!-- test_private.py::test_private_and_shared_settings_report_the_same_supported_findings -->
+- A malformed private permission list leaves a gap alongside my model address warning. <!-- test_private.py::test_invalid_permission_list_does_not_hide_a_private_address_warning -->
+- The warning about waiting for workspace trust appears on my shared allow rule and stays off the same rule in my private file. <!-- test_private.py::test_private_allow_rule_does_not_claim_the_shared_workspace_trust_hold -->
+- From a Git subfolder on Linux or macOS, I see the repository root named separately from the private file path. <!-- test_local_settings.py::test_private_file_location_keeps_the_checkout_outside_the_path -->
+- With `--include-private`, a copied worktree marker leaves the private settings location unchecked. <!-- test_local_settings.py::test_private_scan_rejects_redirect_to_another_worktrees_main_checkout -->
+- An abbreviated flag won't opt me into reading private approvals. <!-- test_private.py::test_abbreviated_private_flag_cannot_opt_in -->
 - With no private copy, the flag leaves my full report unchanged. <!-- test_private.py::test_absent_private_copy_changes_no_full_report -->
 - When a private copy can't be checked, I see its gap even if another copy was read. <!-- test_private.py::test_private_open_failure_is_a_gap, test_private.py::test_bad_private_copies_keep_a_gap_and_withhold_details, test_local_settings.py::test_include_private_keeps_each_root_and_starting_gap_separate -->
 
-- On macOS and Linux, from a Git subfolder I see that local settings there and at the repository root were not read, and which folder to check them from. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- On macOS and Linux, from a Git subfolder a plain scan shows that local settings there and at the repository root were not read, and where the copies are. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
 - On macOS and Linux, from a linked worktree I see the same for the main checkout, with my folder names withheld. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - The report links once to manual Git checks for these files. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies, test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - With empty user settings and a repository-root copy that is unread or can't be located, the report holds back its advice on turning on the sandbox and choosing a permission mode. <!-- test_local_settings.py::test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages -->
@@ -265,6 +269,7 @@ Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_t
 
 - I see one question per risk with its matching rules and destination. <!-- test_groups.py::test_sample_names_three_groups_and_the_newly_visible_web_approval -->
 - My yes adds the displayed group while keeping earlier prompts and my first backup. <!-- test_groups.py::test_mixed_groups_and_rerun_keep_the_first_backup_and_existing_ask -->
+- After a fix, I still see my private edit mode and the file containing a rule the scan could not check. <!-- test_terminal.py::test_fix_rescan_keeps_private_mode_and_names_the_remaining_file_gap -->
 - My fix includes private approvals in its counts and names an unread private file after the rescan. <!-- test_terminal.py::test_private_counts_and_unread_copy_at_rescan -->
 - The rescan counts the original risks still present and names the actions that remain. <!-- test_groups.py::test_one_declined_group_can_split_into_two_remaining_action_names, test_groups.py::test_sample_names_three_groups_and_the_newly_visible_web_approval -->
 - I see the remaining web approval separately from the risks I chose to change. <!-- test_groups.py::test_sample_names_three_groups_and_the_newly_visible_web_approval -->
@@ -293,6 +298,10 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
+- With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
+- My private rerun with a file placeholder fits the screen alongside a model address warning. <!-- test_short.py::test_private_placeholder_screen_fits_and_retains_the_edit -->
+- When a private file cannot be read, my short report names that gap once. <!-- test_short.py::test_private_gap_appears_once_when_the_file_cannot_be_read -->
+- I see a private worm warning and what to do alongside the gap for an invalid setting in the same file. <!-- test_short.py::test_private_worm_and_invalid_sibling_keep_warning_gap_and_next_step -->
 - I see how to include my private approvals with the same scan options before the risky actions. <!-- test_short.py::test_rerun_includes_private_and_retains_scan_options, test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
 
 - When the scan reports that commands can read saved login files based on settings it expects to load, I see one command to find and cancel old logins after the full report command, including when offered a fix. <!-- test_short.py::test_file_reads_end_the_redirected_scan_with_one_logins_command, test_short.py::test_logins_follows_fix_and_full_with_the_same_launcher, test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
@@ -310,7 +319,8 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - Startup flags stay separate and an unrecognized file gets no paste block. <!-- test_short.py::test_startup_flags_and_unsupported_targets_stay_separate -->
 - The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
 - A gateway warning leaves the manual approval edit available for my user settings and files I select. <!-- test_short.py::test_gateway_keeps_manual_approval_edit_for_user_and_selected_file -->
-- On a crowded screen I see a gateway setting before the continuation and keep the full set of approval prompts. <!-- test_short.py::test_busy_gateway_screen_names_a_setting_before_overflow_and_keeps_the_whole_edit, test_short.py::test_crowded_gateway_keeps_actions_sandbox_and_complete_edit_on_screen -->
+- On a crowded screen I see a gateway setting before the continuation and keep the full set of approval prompts. <!-- test_short.py::test_busy_gateway_screen_names_a_setting_before_overflow_and_keeps_the_whole_edit -->
+- When the manual edit would push the short report past 24 rows, I see where to find the steps in the full report. <!-- test_short.py::test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full -->
 - I see one warning first about who could control my agent, with the project settings to remove if I don't recognize them. <!-- test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
 - I see each reported Codex sandbox-off finding once, in a visible action or a separate warning. <!-- test_short.py::test_each_reported_sandbox_off_is_visible_once_across_approval_policies, test_short.py::test_visible_sandbox_rows_cover_only_their_own_snapshots, test_short.py::test_sandbox_hidden_beyond_three_actions_stays_on_screen -->
 - When my Codex settings turn off the sandbox and omit the approval policy, I see that the scan cannot tell whether Codex asks first. <!-- test_short.py::test_sandbox_off_without_policy_is_named_once_outside_unprompted_actions, test_short.py::test_combined_actions_and_startup_keep_the_configured_sandbox_warning -->
@@ -319,9 +329,11 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - When a long script list continues in the full report, I still see the sandbox warning on the first screen. <!-- test_short.py::test_many_fallback_scripts_fit_and_keep_the_sandbox_warning -->
 - For a project launch, the short report lists the location and model address variable separately from actions without approval. <!-- test_short.py::test_project_launch_routes_name_the_location_and_setting_without_changing_actions -->
 - The short report separates a configured Claude project proxy with certificate changes or a Codex OpenAI address override from actions without approval. <!-- test_short.py::test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values, test_short.py::test_short_warning_includes_selected_addresses_and_excludes_inactive_overrides -->
-- I see a known worm command first in the numbered list. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes, test_short.py::test_worm_stays_first_when_an_unrelated_setting_is_invalid -->
+- The warning names the affected agent, including when both reports see the same Gemini hook. <!-- test_short.py::test_worm_next_step_names_the_affected_agent -->
+- When a Claude startup hook matches a known worm command, the first numbered action tells me to keep Claude closed here. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes, test_short.py::test_worm_stays_first_when_an_unrelated_setting_is_invalid -->
 - After the project warnings, I see the worm counted once among the actions. <!-- test_short.py::test_crowded_screen_counts_the_worm_once_after_project_warnings -->
 - With an unrelated startup command, I still see bypass mode first. <!-- test_short.py::test_other_startup_command_keeps_bypass_first -->
+- In a POSIX shell, pasting both backup lines creates an owner-only copy when no backup exists. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
 - Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
@@ -705,7 +717,7 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 - The note says Claude edits its memory files without asking, and to control commands with ask or deny rules instead of memory. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
 - I see each memory switch with its value and where it was set. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources, test_claude_auto_memory.py::test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment -->
 - I see the general location of my memory directory and which file sets it, with the project's directory over mine. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding, test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read, test_claude_auto_memory.py::test_setup_places_a_memory_directory_reached_through_a_symlink_in_this_project -->
-- When my project-local file is unread, the JSON report says how to include its approvals. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
+- Following the private discovery hint in JSON shows my configured auto memory switch. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
 
 ## [each_risk_shows_its_cause] Each warning identifies the setting and evidence behind it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
@@ -1040,7 +1052,7 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
 - When script locations would make the startup message too long, I still see the warning and where to find the rest. <!-- test_claude_plugin_startup.py::test_startup_keeps_the_warning_when_script_rows_fit_but_their_characters_do_not -->
-- At Claude Code startup I see a known worm command first in the numbered list. <!-- test_claude_plugin_startup.py::test_startup_lists_the_worm_first_even_with_other_approvals -->
+- At Claude Code startup, a known worm warning comes first and tells me to check the full report before starting Claude here. <!-- test_claude_plugin_startup.py::test_startup_lists_the_worm_first_even_with_other_approvals -->
 - I see the gateway warning alongside actions at startup. <!-- test_claude_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions, test_codex_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions -->
 - Both plugin startup notices show the short findings and point to the terminal for the full report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal, test_codex_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal -->
 - The startup notice points to a finding the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli, test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
@@ -2940,6 +2952,8 @@ Tests: [test_private.py](../tests/share_without_exposing_secrets/test_private.py
 - A scoped npm name such as `@scope/ghp_placeholder` still shows, because the check looks at the start of the full name. <!-- test_mcp_package_privacy.py::test_scoped_npm_names_check_the_prefix_from_the_start_of_the_full_name -->
 - A Docker image from another registry is shown as withheld when it is outside the read-only catalog. <!-- test_mcp_package_privacy.py::test_images_outside_the_catalog_on_other_registries_stay_withheld -->
 
+- A private approval leaves out the link to a matching npm script that a shared approval shows. <!-- test_private.py::test_private_runner_does_not_link_the_matching_launch -->
+- I see the launch from a private hook without the script name. <!-- test_private.py::test_private_hook_launch_keeps_the_warning_without_the_script_name -->
 - When I include private approvals, my combined reports and saved page withhold private names, arguments, addresses and login values. <!-- test_private.py::test_private_details_withheld_in_both_agent_reports_and_saved_page -->
 
 ### Claude Code managed policy values left out of a shared report

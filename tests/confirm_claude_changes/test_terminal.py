@@ -192,3 +192,24 @@ class Terminal(FixCase):
         self.assertEqual(code, 2)
         self.assertIn("settings.local.json", text)
         self.assertNotIn("violetbox", text)
+
+    # Why: #1871
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_fix_rescan_keeps_private_mode_and_names_the_remaining_file_gap(self):
+        self.write(self.settings, "Bash(git push *)")
+        self.local.write_text('{"permissions":{"defaultMode":"acceptEdits","allow":["Read(/srv/violet/**)"]}}')
+        for edited in (False, True):
+            plain_code, plain = self.command(args=[])
+            code, included = self.command(args=["--include-private"])
+            self.assertEqual((plain_code, code), (2, 2))
+            self.assertNotIn("Edit files", plain)
+            self.assertIn("Edit files", included)
+            self.assertEqual("git push" in included, not edited)
+            self.assertNotIn("violet", included)
+            if not edited:
+                status, output = self.command("yes\n")
+                self.assertEqual(status, 2)
+                self.assertIn("Now:    0 of those 1", output)
+                self.assertIn("Still open, change by hand: Edit files", output)
+                self.assertIn(".claude/settings.local.json: Rule 1", output)
+                self.assertNotRegex(output, "settings-2:|violet")

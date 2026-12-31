@@ -12,7 +12,10 @@ class ManualBackup(FixCase):
     def setUp(self):
         super().setUp()
         self.backup = self.home / "claude-settings-backup.json"
-        self.script, = [line for line in edit("~/.claude/settings.json", ["Bash(rm *)"], "stay-safe") if "cp -n" in line]
+        lines = edit("~/.claude/settings.json", ["Bash(rm *)"], "stay-safe")
+        copy, = [line for line in lines if "cp -n" in line]
+        index = lines.index(copy)
+        self.script = "\n".join(lines[index - 1:index + 1])
         self.bin = self.root / "bin"
         self.bin.mkdir()
 
@@ -26,7 +29,7 @@ class ManualBackup(FixCase):
         path.write_text("#!/bin/sh\n" + body + "\n")
         path.chmod(0o700)
 
-    # Why: #1839
+    # Why: #1839, #1872
     def test_existing_copy_succeeds_without_relying_on_cp_skip_status(self):
         self.backup.write_bytes(b"first")
         self.tool("cp", "exit 1")
@@ -34,7 +37,7 @@ class ManualBackup(FixCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.backup.read_bytes(), b"first")
 
-    # Why: #1839
+    # Why: #1839, #1872
     def test_failed_copy_exposes_the_error(self):
         self.tool("cp", 'echo "failure" >&2; exit 1')
         result = self.apply()
