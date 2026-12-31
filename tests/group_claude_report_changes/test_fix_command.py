@@ -30,3 +30,11 @@ class Handoff(FixCase):
                 self.assertNotIn("stay_safe fix", self.command(args=[])[1])
         self.settings.write_text('{"a":1,"a":2}')
         self.assertNotIn("stay_safe fix", self.command(args=[])[1])
+
+    # Why: #1839
+    def test_terminal_ends_with_the_two_aligned_commands(self):
+        for name, command in (("stay-safe", "stay-safe"), ("__main__.py", "python3 -m stay_safe")):
+            text = self.command(name=name, args=[])[1]
+            self.assertEqual(text.splitlines()[-2:], [f"Fix these:    {command} fix", f"See it all:   {command} --full"])
+            self.assertNotIn("Review shell approvals", text)
+            self.assertNotIn("Other findings:", text)
