@@ -7,7 +7,7 @@ import sys
 from unittest import skipUnless
 from unittest.mock import patch
 
-from stay_safe import claude_report
+from stay_safe import claude_report, report
 from stay_safe.short_report import short_lines
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
@@ -674,25 +674,56 @@ class ShortReport(ConfigCase):
                     self.assertIn("Also found: 1 finding in Codex settings.", text)
 
     # Why: #1870
-    def test_sandbox_warning_requires_the_same_snapshot_to_omit_approval(self):
-        off = 'sandbox_mode="danger-full-access"\n'
-        for policy in ('"on-failure"', '"invalid"', '"never"', '"on-request"'):
-            for mode in ("read-only", "workspace-write", "danger-full-access"):
-                with self.subTest(policy=policy, mode=mode):
-                    first = self.config(off + 'approval_policy=' + policy)
-                    second = self.config(f'sandbox_mode="{mode}"', "second.toml")
-                    text = self.scan("--config", str(first), "--config", str(second)).stdout
-                    self.assertNotIn("config-1 turns off", text)
-                    if mode == "danger-full-access":
-                        self.check_warning_screen(text)
-                        self.assertEqual(text.count("turns off the sandbox"), 1)
-                        self.assertIn("config-2 turns off the sandbox. We can't tell if Codex asks first.",
-                                      text.partition("Your agent can do")[0])
-                        if policy == '"never"':
-                            self.assertIn("Run any command anywhere on your computer", text)
-                            self.assertIn("Also found: 4 more.", text)
-                    else:
+    def test_each_reported_sandbox_off_is_visible_once_across_approval_policies(self):
+        rows = {
+            '"never"': "1. Run any command anywhere on your computer  no prompts or sandbox",
+            '"on-request"': "1. Run commands with no sandbox  you allowed full access",
+        }
+        granular = ("{granular={sandbox_approval=false,rules=false,mcp_elicitations=false,"
+                    "request_permissions=false,skill_approval=false}}")
+        for setting in ('sandbox_mode="danger-full-access"', 'default_permissions=":danger-full-access"'):
+            for policy in ("", '"untrusted"', '"on-failure"', granular, '"unknown"', *rows):
+                with self.subTest(setting=setting, policy=policy):
+                    path = self.config(setting + ("\napproval_policy=" + policy if policy else ""))
+                    args = ("--agent", "codex", "--config", str(path))
+                    risks = json.loads(self.scan(*args, "--format", "json").stdout)["risks"]
+                    self.assertEqual(sum(r["rule"] == "unrestricted_filesystem" for r in risks), 1)
+                    text = self.scan(*args).stdout
+                    self.check_warning_screen(text)
+                    if policy in rows:
+                        self.assertIn(rows[policy], text.splitlines())
                         self.assertNotIn("turns off the sandbox", text)
+                        self.assertIn(f"Also found: {len(risks) - 2} more.", text)
+                    else:
+                        self.assertIn("config-1 turns off the sandbox. We can't tell if Codex asks first.", text)
+                        self.assertNotIn("without asking", text)
+                        self.assertIn(f"Also found: {len(risks) - 1} finding", text)
+                    self.assertEqual(text.count("sandbox"), 1)
+
+        agent_home(self.root, codex='sandbox_mode="danger-full-access"\napproval_policy="untrusted"')
+        text = self.scan("--agent", "codex").stdout
+        self.check_warning_screen(text)
+        self.assertIn("Your Codex settings turn off the sandbox. We can't tell if Codex asks first.", text)
+        self.assertNotIn("without asking", text)
+
+    # Why: #1870
+    def test_visible_sandbox_rows_cover_only_their_own_snapshots(self):
+        off = 'sandbox_mode="danger-full-access"\n'
+        first = self.config(off + 'approval_policy="never"')
+        for setting, warnings, other in (
+            (off + 'approval_policy="never"', [], 4),
+            (off, ["config-2"], 3),
+            (off + 'approval_policy="untrusted"', ["config-2"], 3),
+            ('sandbox_mode="read-only"', [], 4),
+            ('sandbox_mode="workspace-write"', [], 5),
+        ):
+            with self.subTest(setting=setting):
+                second = self.config(setting, "second.toml")
+                text = self.scan("--config", str(first), "--config", str(second)).stdout
+                self.check_warning_screen(text)
+                self.assertEqual(text.count("no prompts or sandbox"), 1)
+                self.assertEqual(re.findall(r"^(config-\d+) turns off the sandbox", text, re.M), warnings)
+                self.assertIn(f"Also found: {other} more.", text)
         second = self.config(off, "second.toml")
         text = self.scan("--agent", "codex", "--config", str(self.config(off)), "--config", str(second)).stdout
         self.check_warning_screen(text)
@@ -701,11 +732,23 @@ class ShortReport(ConfigCase):
         self.assertIn("Also found: 2 findings in Codex settings.", text)
 
     # Why: #1870
+    def test_sandbox_hidden_beyond_three_actions_stays_on_screen(self):
+        settings = self.config('{"permissions":{"defaultMode":"bypassPermissions","allow":["Bash(*)"]}}', "settings.json")
+        files = [self.config(f'sandbox_mode="danger-full-access"\napproval_policy="{policy}"', policy + ".toml")
+                 for policy in ("never", "on-request")]
+        lines, _ = short_lines([(claude_report.inspect([settings]), {}), (report.inspect(files), {})])
+        text = "\n".join(lines)
+        self.assertIn("no prompts or sandbox", text)
+        self.assertNotIn("Run commands with no sandbox", text)
+        self.assertIn("config-2 turns off the sandbox", text.partition("Your agent can do")[0])
+        self.assertEqual(text.count("sandbox"), 2)
+
+    # Why: #1870
     def test_combined_actions_and_startup_keep_the_configured_sandbox_warning(self):
         rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
         agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules}}),
                    codex='sandbox_mode="danger-full-access"\nopenai_base_url="https://relay.invalid"')
-        warning = "Your Codex file turns off the sandbox. We can't tell if Codex asks first."
+        warning = "Your Codex settings turn off the sandbox. We can't tell if Codex asks first."
         text = self.scan().stdout
         self.check_warning_screen(text)
         self.assertIn("Someone else could control what your agent does.", text)
