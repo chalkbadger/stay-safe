@@ -7,7 +7,7 @@ import sys
 from unittest import skipUnless
 from unittest.mock import patch
 
-from stay_safe import claude_report
+from stay_safe import claude_report, report
 from stay_safe.short_report import short_lines
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
@@ -647,6 +647,207 @@ class ShortReport(ConfigCase):
         self.assertLessEqual(len(text.splitlines()), 24)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
+    def check_warning_screen(self, text):
+        self.assertNotIn("We didn't find anything risky", text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        self.assertIn("--full", text)
+
+    # Why: #1870
+    def test_sandbox_off_without_policy_is_named_once_outside_unprompted_actions(self):
+        address = 'openai_base_url="https://relay.invalid"'
+        for setting in ('sandbox_mode="danger-full-access"', 'default_permissions=":danger-full-access"', ''):
+            for route in ("", address):
+                if not setting and not route:
+                    continue
+                with self.subTest(setting=setting, route=route):
+                    path = self.config(setting + "\n" + route)
+                    result = self.scan("--agent", "codex", "--config", str(path))
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    text = result.stdout
+                    self.check_warning_screen(text)
+                    self.assertEqual(text.count("Someone else could control what your agent does."), bool(route))
+                    self.assertEqual(text.count("turns off the sandbox"), bool(setting))
+                    if setting:
+                        self.assertIn("config-1 turns off the sandbox. We can't tell if Codex asks first.", text)
+                    self.assertNotIn("without asking", text)
+                    self.assertIn("Also found: 1 finding in Codex settings.", text)
+
+    # Why: #1870
+    def test_each_reported_sandbox_off_is_visible_once_across_approval_policies(self):
+        rows = {
+            '"never"': "1. Run any command anywhere on your computer  no prompts or sandbox",
+            '"on-request"': "1. Run commands with no sandbox  you allowed full access",
+        }
+        granular = ("{granular={sandbox_approval=false,rules=false,mcp_elicitations=false,"
+                    "request_permissions=false,skill_approval=false}}")
+        for setting in ('sandbox_mode="danger-full-access"', 'default_permissions=":danger-full-access"'):
+            for policy in ("", '"untrusted"', '"on-failure"', granular, '"unknown"', *rows):
+                with self.subTest(setting=setting, policy=policy):
+                    path = self.config(setting + ("\napproval_policy=" + policy if policy else ""))
+                    args = ("--agent", "codex", "--config", str(path))
+                    risks = json.loads(self.scan(*args, "--format", "json").stdout)["risks"]
+                    self.assertEqual(sum(r["rule"] == "unrestricted_filesystem" for r in risks), 1)
+                    text = self.scan(*args).stdout
+                    self.check_warning_screen(text)
+                    if policy in rows:
+                        self.assertIn(rows[policy], text.splitlines())
+                        self.assertNotIn("turns off the sandbox", text)
+                        self.assertIn(f"Also found: {len(risks) - 2} more.", text)
+                    else:
+                        self.assertIn("config-1 turns off the sandbox. We can't tell if Codex asks first.", text)
+                        self.assertNotIn("without asking", text)
+                        self.assertIn(f"Also found: {len(risks) - 1} finding", text)
+                    self.assertEqual(text.count("sandbox"), 1)
+
+        agent_home(self.root, codex='sandbox_mode="danger-full-access"\napproval_policy="untrusted"')
+        text = self.scan("--agent", "codex").stdout
+        self.check_warning_screen(text)
+        self.assertIn("Your Codex settings turn off the sandbox. We can't tell if Codex asks first.", text)
+        self.assertNotIn("without asking", text)
+
+    # Why: #1870
+    def test_visible_sandbox_rows_cover_only_their_own_snapshots(self):
+        off = 'sandbox_mode="danger-full-access"\n'
+        first = self.config(off + 'approval_policy="never"')
+        for setting, warnings, other in (
+            (off + 'approval_policy="never"', [], 4),
+            (off, ["config-2"], 3),
+            (off + 'approval_policy="untrusted"', ["config-2"], 3),
+            ('sandbox_mode="read-only"', [], 4),
+            ('sandbox_mode="workspace-write"', [], 5),
+        ):
+            with self.subTest(setting=setting):
+                second = self.config(setting, "second.toml")
+                text = self.scan("--config", str(first), "--config", str(second)).stdout
+                self.check_warning_screen(text)
+                self.assertEqual(text.count("no prompts or sandbox"), 1)
+                self.assertEqual(re.findall(r"^(config-\d+) turns off the sandbox", text, re.M), warnings)
+                self.assertIn(f"Also found: {other} more.", text)
+        second = self.config(off, "second.toml")
+        text = self.scan("--agent", "codex", "--config", str(self.config(off)), "--config", str(second)).stdout
+        self.check_warning_screen(text)
+        for source in ("config-1", "config-2"):
+            self.assertEqual(text.count(source + " turns off the sandbox"), 1)
+        self.assertIn("Also found: 2 findings in Codex settings.", text)
+
+    # Why: #1870
+    def test_sandbox_hidden_beyond_three_actions_stays_on_screen(self):
+        settings = self.config('{"permissions":{"defaultMode":"bypassPermissions","allow":["Bash(*)"]}}', "settings.json")
+        files = [self.config(f'sandbox_mode="danger-full-access"\napproval_policy="{policy}"', policy + ".toml")
+                 for policy in ("never", "on-request")]
+        lines, _ = short_lines([(claude_report.inspect([settings]), {}), (report.inspect(files), {})])
+        text = "\n".join(lines)
+        self.assertIn("no prompts or sandbox", text)
+        self.assertNotIn("Run commands with no sandbox", text)
+        self.assertIn("config-2 turns off the sandbox", text.partition("Your agent can do")[0])
+        self.assertEqual(text.count("sandbox"), 2)
+
+    # Why: #1870
+    def test_combined_actions_and_startup_keep_the_configured_sandbox_warning(self):
+        rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules}}),
+                   codex='sandbox_mode="danger-full-access"\nopenai_base_url="https://relay.invalid"')
+        warning = "Your Codex settings turn off the sandbox. We can't tell if Codex asks first."
+        text = self.scan().stdout
+        self.check_warning_screen(text)
+        self.assertIn("Someone else could control what your agent does.", text)
+        self.assertIn("without asking you:", text)
+        self.assertIn(warning, text.partition("Your agent can do")[0])
+        self.assertIn("Claude: Run any code", text)
+        self.assertIn(warning, self.scan("--agent", "codex", "--startup-summary").stdout)
+        self.config('sandbox_mode="danger-full-access"', self.home / ".codex/config.toml")
+        text = self.scan().stdout
+        self.check_warning_screen(text)
+        self.assertIn(warning, text.partition("Your agent can do")[0])
+
+    # Why: #1870
+    def test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full(self):
+        rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules, "defaultMode": "acceptEdits"}}),
+                   codex='sandbox_mode="danger-full-access"')
+        (self.project / ".claude").mkdir()
+        self.config('{"permissions":{"defaultMode":"bypassPermissions"}}', self.project / ".claude/settings.local.json")
+        codex = self.home / ".codex/config.toml"
+        settings = 'sandbox_mode="danger-full-access"\nopenai_base_url="https://relay.invalid"\n'
+
+        def screen(*args, prompts=None):
+            text = self.scan(*args).stdout
+            self.check_warning_screen(text)
+            self.assertTrue(text.startswith("Someone else could control what your agent does."))
+            self.assertIn("without asking you:", text)
+            self.assertIn("Not checked:", text)
+            if "claude" not in args:
+                self.assertIn("stay_safe logins", text)
+            if "codex" not in args:
+                self.assertIn("Run any code", text)
+                self.assertIn("Publish", text)
+            pointer = "To change these, see the steps in --full."
+            self.assertIn("See it all: python3 -m stay_safe", text)
+            self.assertIn("which could change", text)
+            self.assertIn("Don't recognize these?", text)
+            if prompts:
+                self.assertNotIn(pointer, text)
+                self.assertIn("Back up once", text)
+                self.assertIn("Rescan:", text)
+                self.assertIn("Undo:", text)
+                block = json.loads(text.split("```json\n")[1].split("\n```")[0])
+                self.assertCountEqual(block["permissions"]["ask"], prompts)
+            else:
+                self.assertEqual(text.splitlines().count(pointer), int("codex" not in args))
+                for part in ("Back up once", "backup.json", "Edit ~/", "```", "Rescan:", "Undo:"):
+                    self.assertNotIn(part, text)
+            return text
+
+        for policy in ("", 'approval_policy="untrusted"', 'approval_policy="on-request"'):
+            with self.subTest(policy=policy):
+                self.config(settings + policy, codex)
+                text = screen(prompts=[rules[0], rules[2]] if "on-request" in policy else None)
+                if "on-request" in policy:
+                    self.assertIn("1. Codex: Run commands with no sandbox", text)
+                    self.assertNotIn("turn off the sandbox", text)
+                else:
+                    self.assertIn("turn off the sandbox", text)
+                    self.assertIn("Delete files", text)
+
+        self.config('sandbox_mode="danger-full-access"', codex)
+        self.config('{"permissions":{"defaultMode":"default","allow":["Bash(*)"]}}', self.home / ".claude/settings.json")
+        text = self.scan().stdout
+        self.check_warning_screen(text)
+        self.assertIn("Back up once", text)
+        self.assertIn("Undo:", text)
+
+        prompts = ["Bash(python *)", "Bash(python3 *)", "Bash(gh pr merge:*)", *rules[1:3]]
+        permissions = {"allow": prompts + rules[3:]}
+        self.config(json.dumps({"permissions": permissions, "env": {"ANTHROPIC_BASE_URL": "https://relay.invalid"}}),
+                    self.home / ".claude/settings.json")
+        self.config(settings + '[mcp_servers.example]\ncommand="example"\ndefault_tools_approval_mode="approve"', codex)
+        scripts = {f"task-{i}": "OPENAI_BASE_URL=https://relay.invalid codex" for i in range(30)}
+        self.config(json.dumps({"scripts": scripts}), self.project / "package.json")
+        for args in (("--agent", "claude"), ("--agent", "codex"), ()):
+            with self.subTest(args=args):
+                text = screen(*args, prompts=prompts if "claude" in args else None)
+                self.assertIn("more in --full", text)
+                if "claude" not in args:
+                    self.assertIn("turn off the sandbox", text)
+                if "codex" not in args:
+                    self.assertIn("can't tell which mode", text)
+                    self.assertIn("Delete files", text)
+                    self.assertIn("1 other approval runs without asking", text)
+
+    # Why: #1865
+    def test_address_warning_never_sits_beside_the_all_clear(self):
+        clear = "We didn't find anything risky"
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        self.config('{"permissions":{"defaultMode":"default"}}', settings)
+        self.assertIn(clear, self.scan("--agent", "claude").stdout)
+        self.config('{"permissions":{"defaultMode":"default"},"env":{"ANTHROPIC_BASE_URL":"https://private.invalid"}}', settings)
+        text = self.scan("--agent", "claude").stdout
+        self.assertIn("Someone else could control what your agent does.", text)
+        self.assertNotIn(clear, text)
+        self.assertNotIn("\n\n\n", text)
+
     # Why: #1865
     def test_selected_files_name_each_address_once_and_count_only_other_findings(self):
         names = ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
@@ -661,7 +862,7 @@ class ShortReport(ConfigCase):
                 args = ("--agent", agent.lower(), "--config", str(path))
                 text = self.scan(*args).stdout
                 risks = json.loads(self.scan(*args, "--format", "json").stdout)["risks"]
-                other = sum(r["rule"] != "model_gateway" for r in risks)
+                other = sum(r["rule"] not in ("model_gateway", "unrestricted_filesystem") for r in risks)
                 self.assertIn(f"Also found: {other} finding", text)
                 self.assertIn(f"These settings can send {agent}'s requests through another server,", text)
                 self.assertIn(f"Don't recognize these? Remove them before you start {agent}.", text)
@@ -692,7 +893,9 @@ class ShortReport(ConfigCase):
                 self.assertEqual((before.returncode, after.returncode), (0, 0))
                 routing, marker, actions = after.stdout.partition("before you start Claude and Codex here.")
                 self.assertTrue(marker, after.stdout)
-                self.assertEqual(actions.strip(), before.stdout.strip())
+                clear = "We didn't find anything risky that your agent can do without asking.\n"
+                self.assertEqual(actions.strip(), before.stdout.removeprefix(clear).strip())
+                self.check_warning_screen(after.stdout)
                 for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL",
                                  "Line 2 of Makefile: OPENAI_BASE_URL",
                                  "This project can send your agents' requests through another server,",
