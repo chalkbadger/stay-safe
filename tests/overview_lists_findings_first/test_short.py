@@ -346,6 +346,25 @@ class ShortReport(ConfigCase):
             apply(undo)
             self.assertEqual(settings.read_bytes(), before)
 
+    # Why: #1879
+    def test_chrome_default_fits_beside_shell_and_push_warnings(self):
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default",
+                                                                 "allow": ["Bash(*)", "Bash(git push *)"]},
+                                               "autoContinueAtUsageLimit": False}))
+        (self.home / ".claude.json").write_text('{"claudeInChromeDefaultEnabled":true}', encoding="utf-8")
+        for invalid in (False, True):
+            if invalid:
+                (self.project / ".claude").mkdir()
+                self.config("{", self.project / ".claude/settings.json")
+            run = self.scan()
+            self.assertEqual(run.returncode, 2 if invalid else 0)
+            self.assertEqual("Not checked:" in run.stdout, invalid)
+            self.assertNotIn("didn't find anything risky", run.stdout)
+            for text in ("Run any code", "Publish code", "Chrome default: on"):
+                self.assertEqual(run.stdout.count(text), 1, text)
+            self.assertLessEqual(len(run.stdout.splitlines()), 24)
+            self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+
     # Why: #1507
     def test_empty_settings_and_full_access_have_distinct_outcomes(self):
         path = self.config("{}", "settings.json")

@@ -72,6 +72,12 @@ class ConnectorSettings(SharingCase):
             report = self.discovery({**ALLOW, **user}, project, managed)
             self.assertNotIn(ACTION, render(report))
             self.assertIn("claude.ai", render(report))
+        on = {KEY: False}
+        self.assertIn(ACTION, render(self.discovery({**ALLOW, **off}, on, {})))
+        self.assertNotIn(ACTION, render(self.discovery({**ALLOW, **on}, on, off)))
+        unloaded = self.scan({**ALLOW, **off, "cleanupPeriodDays": "invalid"})
+        self.assertIn(ACTION, render(unloaded))
+        self.assertTrue(any("cleanupPeriodDays" in gap for gap in unloaded["inspection_gaps"]))
         for value in (False, "true", 1, None):
             self.assertIn(ACTION, render(self.scan({**ALLOW, KEY: value})))
         self.assertNotIn(ACTION, render(self.scan(off)))
