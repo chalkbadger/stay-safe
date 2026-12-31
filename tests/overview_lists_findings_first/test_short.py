@@ -873,6 +873,19 @@ class ShortReport(ConfigCase):
             self.assertLessEqual(len(run.stdout.splitlines()), 24)
             self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
 
+    # Why: #1897
+    def test_distinct_push_limits_stay_with_the_selected_files(self):
+        paths = [self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": ["Bash(npm install *)"],
+                                                        kind: ["Bash(git push *)"]}}), f"private-{kind}.json")
+                 for kind in ("ask", "deny")]
+        lines, _ = short_lines([(claude_report.inspect(paths), {})])
+        text = "\n".join(lines)
+        self.assertEqual(text.count("A hijacked agent could hurt you."), 1)
+        self.assertIn("settings-1: As written, git push asks first.", text)
+        self.assertIn("settings-2: A deny rule blocks git push as written.", text)
+        self.assertEqual(text.count("Publishing is one approval away."), 1)
+        self.assertNotIn("private-", text)
+
     # Why: #1885, #1897
     def test_short_sharing_matches_full_for_approvals_prompts_and_separate_files(self):
         install, push, runner = "Bash(npm install *)", "Bash(git push *)", "Bash(python3 *)"

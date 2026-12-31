@@ -83,6 +83,8 @@ class SharingPath(SharingCase):
                         self.assertNotIn(NEAR, detail)
                         self.assertNotIn("No push, merge or publish", detail)
                         self.assertEqual(PUBLISH_NEAR in detail, not extra)
+            exact = "Bash(git push)"
+            self.assertIn(state, render(self.scan(settings(INSTALL, exact, **{kind: [exact]}))))
             for narrow in ("Bash(git push origin main)", "Bash(git push)", "Bash( * )"):
                 first = self.scan(settings(INSTALL, PUSH, **{kind: [narrow]}))["risks"][0]
                 self.assertEqual(first["title"], SHARE)
