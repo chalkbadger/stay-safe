@@ -562,8 +562,9 @@ class ShortReport(ConfigCase):
                 actions, marker, routing = after.stdout.partition("Configured model routing")
                 self.assertTrue(marker)
                 self.assertEqual(actions.strip(), before.stdout.partition("See it all:")[0].strip())
-                for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL",
-                                 "Line 2 of Makefile: OPENAI_BASE_URL", "fallback", "could rewrite model replies"):
+                for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL (Claude Code)",
+                                 "Line 2 of Makefile: OPENAI_BASE_URL (Codex OpenAI fallback)",
+                                 "could rewrite model replies"):
                     self.assertEqual(routing.count(expected), 1)
                 for hidden in ("private-", "hidden.invalid", "--yolo", str(self.project)):
                     self.assertNotIn(hidden, after.stdout)

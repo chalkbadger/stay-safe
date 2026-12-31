@@ -47,7 +47,10 @@ class LaunchGatewayTests(DirectLaunchCase):
                         self.assertIn(setting, risk["explanation"])
                         self.assertIn(f"commands {tool} runs", risk["explanation"])
                         self.assertIn(f"Remove `{setting}`", risk["advice"])
-                    for text in (data, self.scan_project(agent, "markdown"), self.scan_project(agent, "sarif"),
+                    markdown = self.scan_project(agent, "markdown")
+                    self.assertIn(f"[Line 2 of `Makefile`: `{setting}`](#", markdown)
+                    self.assertIn("[Line 2 of `Makefile`](#", markdown)
+                    for text in (data, markdown, self.scan_project(agent, "sarif"),
                                  *formatted_scan(self.home, agent, self.project)):
                         for expected in (setting, "Script 1", "package.json", "Line 2", "Makefile", tool):
                             self.assertIn(expected, text)
