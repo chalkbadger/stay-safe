@@ -63,7 +63,7 @@ class ReadmeTests(unittest.TestCase):
         section = readme.split("## Install from PyPI\n", 1)[1].split("\n## ", 1)[0].split("<details>", 1)[0]
         install, run = re.findall(r"^```sh\n(.*?)^```$", section, re.M | re.S)[0].splitlines()
         self.assertIn(f"```sh\n{install}\n```", guide)
-        self.assertEqual(run, "stay-safe")
+        self.assertEqual(run, "stay-safe --include-private")
         uvx, = re.findall(r"`(uvx [^`]+)`", section)
         self.assertIn(f"```sh\n{uvx}\n```", guide)
         self.assertIn("](docs/usage.md#from-pypi)", section)
