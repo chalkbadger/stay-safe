@@ -135,6 +135,13 @@ class CodexProfileShortScreen(ConfigCase):
         self.assertEqual(result.stdout.count("credential files"), 2)
         same = self.scan(None, None, "--config", str(first), "--config", str(first))
         self.assertEqual(same.stdout.splitlines()[:2], ["config-1: " + AWS_LEFT, "config-2: " + AWS_LEFT])
+        self.assertIn("Not checked: 4.", result.stdout)
+        unresolved = self.config(PROFILE + '"~/**" = "deny"\n', "unresolved.toml")
+        mixed = self.scan(None, None, "--config", str(first), "--config", str(unresolved))
+        self.assertEqual(mixed.returncode, 2)
+        self.assertEqual(mixed.stdout.splitlines()[0], "config-1: " + AWS_LEFT)
+        self.assertEqual(mixed.stdout.count("credential files"), 1)
+        self.assertIn("Not checked: 4.", mixed.stdout)
 
     # Why: #1907
     def test_full_formats_stay_free_of_the_short_line_and_private_paths(self):
