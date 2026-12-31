@@ -196,3 +196,38 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.git(self.home, "init", "-q")
         self.local(self.home)
         self.check(self.sub)
+
+    # Why: #1871
+    def test_include_private_keeps_each_root_and_starting_gap_separate(self):
+        self.git(self.repo, "init", "-q")
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
+        wt = self.home / "private-linked-tree"
+        self.git(self.repo, "worktree", "add", "--detach", str(wt))
+        self.local(self.repo)
+        root = self.repo / ".claude/settings.local.json"
+        for start, role in ((self.sub, "repository root"), (wt, "main checkout")):
+            self.local(start)
+            local = start / ".claude/settings.local.json"
+            for good, bad, place in ((root, local, "starting folder"), (local, root, role)):
+                good.write_text('{"permissions":{"allow":["Bash(git push *)"]}}')
+                target = self.home / "hidden-symlink"
+                target.write_text('{"permissions":{"allow":["Bash(gh pr merge *)"]}}')
+                bad.unlink()
+                bad.symlink_to(target)
+                scan = run_home(self.home, "--include-private", "--format", "json", cwd=start)
+                self.assertEqual(scan.returncode, 2, scan.stderr)
+                data = json.loads(scan.stdout)
+                self.assertTrue(any(place in gap and "settings.local.json" in gap for gap in data["inspection_gaps"]))
+                self.assertIn("git push", str(data["risks"]))
+                self.assertNotIn("gh pr merge", str(data["risks"]))
+                self.assertNotIn("private-", scan.stdout + scan.stderr)
+                self.assertNotIn("hidden-symlink", scan.stdout + scan.stderr)
+                bad.unlink()
+            root.write_text('{"permissions":{"allow":["Bash(gh pr merge *)"]}}')
+            root.parent.rename(self.home / "linked-settings")
+            root.parent.symlink_to(self.home / "linked-settings", target_is_directory=True)
+            scan = run_home(self.home, "--include-private", "--format", "json", cwd=start)
+            self.assertEqual(scan.returncode, 2)
+            self.assertIn(role, str(json.loads(scan.stdout)["inspection_gaps"]))
+            root.parent.unlink()
+            (self.home / "linked-settings").rename(root.parent)
