@@ -3135,6 +3135,9 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
         configured = "; ".join(risk["configured_evidence"])
     footer = "" if compact or launch else f"*Rule {label} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"
     if footer and risk["rule"] not in ("automatic_tools", "destructive_tools") and (decision := with_decision(risk)):
+        first = stories.setdefault(("decision", decision), target)
+        if first != target and len(decision) > 40:
+            decision = f"*Who decides:* See [{first.removeprefix('Claude Code ')}](#{anchor(first)})."
         footer = f"{decision}\n\n{footer}"
     return evidence, footer
 
