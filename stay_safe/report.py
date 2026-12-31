@@ -5,6 +5,7 @@ import re
 import stat
 
 from . import approval_decision, disclosure
+from .claude_decisions import with_decision
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
@@ -407,6 +408,10 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
+        if risk["rule"] in ("automatic_tools", "destructive_tools") and risk["entry"].partition(":")[2].startswith("apps."):
+            risk["decision"] = app_decision(entry["facts"], risk["rule"], system_requirements)
+            if risk["decision"] is None:
+                del risk["decision"]
         if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
             risk["configured_evidence"] = entry["observations"][:1]
             if conflict := conflicts[entry["source"]]:
@@ -1775,6 +1780,16 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
     if template:
         edit += " Named apps that inherit this setting also change."
     return headline, cause, edit
+
+
+def app_decision(facts, rule, requirements):
+    decision = facts.get("decision")
+    if rule == "automatic_tools":
+        return approval_decision.ALREADY_APPROVED
+    constrained = any(isinstance(value, dict) and value.get("source") for value in (requirements or {}).values())
+    if constrained and decision in (approval_decision.YOU, approval_decision.AI):
+        return approval_decision.UNKNOWN
+    return decision
 
 
 def finding_words(risk, contexts):
@@ -3159,6 +3174,15 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
     footer = "" if compact or launch else f"*Rule {label} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"
     if "_footer" in risk and footer:
         footer = f"*Rule {label} · {risk['_footer']}*"
+    if footer and (decision := with_decision(risk)):
+        first = stories.setdefault(("decision", risk["decision"]), target)
+        same = stories.setdefault(("decision", decision), target)
+        if first != target and len(decision) > 40:
+            rest = "" if same != target else decision.partition(risk["decision"])[2]
+            decision = f"*Who decides:* As in [{first.removeprefix('Claude Code ')}](#{anchor(first)}).{rest}"
+        if ("decision-shown", target, decision) not in stories:
+            stories[("decision-shown", target, decision)] = target
+            footer = f"{decision}\n\n{footer}"
     return evidence, footer
 
 
@@ -3583,6 +3607,10 @@ def sarif_run(report):
             source = risk["entry"].partition(":")[0]
             properties.update(decision=risk["decision"], decisionFor=risk["decision_for"],
                               sandboxDecisions=report["sandbox_decisions"][source], sessionCheck=SESSION_CHECK)
+        elif "decision" in risk:
+            properties["decision"] = risk["decision"]
+            if check := risk.get("_who_check"):
+                properties["decisionCheck"] = check[0]
         results.append({"ruleId": rule, "level": "warning", "message": messages,
                         "locations": [location], "properties": properties})
     for item in report.get("selected_file", ()):
@@ -3651,6 +3679,7 @@ def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
     result["risks"] = [
         {**{key: value for key, value in risk.items() if not key.startswith("_")},
+         **({"decision_check": risk["_who_check"][0]} if "_who_check" in risk else {}),
          "explanation": "\n\n".join([
              " ".join(filter(None, (risk["explanation"], *export_notes(risk), risk.get("_skill_warning")))),
              *chalkbadger_data.finding_warning_lines(risk),

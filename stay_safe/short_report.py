@@ -5,6 +5,7 @@ import re
 import sys
 
 from . import approval_decision, claude, claude_startup, selected_file
+from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
@@ -93,6 +94,16 @@ def codex_action(risk, modes):
     if rule in ("saved_approval", "automatic_tools", "commands_without_prompts"):
         return 5, fallback_title(risk), ""
     return None
+
+
+def app_prompt(risk):
+    if risk["rule"] != "destructive_tools" or risk.get("decision") in (None, approval_decision.ALREADY_APPROVED):
+        return None
+    parts = risk["entry"].partition(":")[2].split(".")
+    if len(parts) != 4 or parts[0] != "apps" or parts[2] != "tools" or not all(
+            part.isprintable() and len(part) <= 24 for part in parts):
+        return "Use an app tool"
+    return f"Use the {parts[3]} tool of your {parts[1]} app"
 
 
 def fallback_title(risk):
@@ -302,6 +313,7 @@ def action_list(runs):
     routes = []
     sandboxes = {}
     qualified = {}
+    checks = {}
     flags = total = gaps = local = scripts = 0
     unrated = {"exact": 0, "broader": 0}
     for run, (report, files) in enumerate(runs):
@@ -311,17 +323,28 @@ def action_list(runs):
         for state in report.get("_connector_issues", ()):
             qualified[prefix + "github.create_issue", f"{state}, service identity not checked"] = None
         issues = report.get("_github_issues", {})
-        for state in issues.values():
+        prompts = {risk["entry"]: risk["decision"] for risk in report["risks"]
+                   if risk["rule"] == "destructive_tools" and "decision" in risk}
+        for entry, state in issues.items():
             if state:
+                if state.startswith("prompt") and entry in prompts:
+                    state = prompts[entry]
                 qualified[prefix + OPEN_ISSUE, state] = None
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
         local += len(LOCAL_COPY_GAPS.intersection(report["inspection_gaps"]))
         if claude and report.get("_edit_tools"):
             title = "Claude: Edit files" if len(runs) > 1 else "Edit files"
-            actions[3, title] = {"reason": "you approved " + series(report["_edit_tools"]), "ids": set(), "targets": {}}
+            decision, check = report.get("_edit_decision", (None, None))
+            actions[3, title] = {"reason": "you approved " + series(report["_edit_tools"]), "ids": set(), "targets": {},
+                                 "decisions": [decision]}
+            if check:
+                checks[check[1]] = None
         for rank, title in report.get("_skill_actions", ()):
             label = f"{agent}: {title}" if len(runs) > 1 else title
-            actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {}}
+            actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {},
+                                    "decisions": [settle(approval_decision.ALREADY_APPROVED, "any",
+                                                         [hook for hooks in report.get("_deciding", {}).values()
+                                                          for hook in hooks])[0]]}
             if title == SEND_FILES:
                 actions[rank, label]["commands"] = {("skill", entry): name for entry, name in report["_skill_commands"].items()}
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
@@ -392,6 +415,8 @@ def action_list(runs):
                     continue
                 choices = [(3, OPEN_ISSUE, "approved in app settings", [])]
             else:
+                if prompt := app_prompt(risk):
+                    qualified[prefix + prompt, risk["decision"]] = None
                 action = codex_action(risk, modes)
                 choices = [(*action, [])] if action else []
             for rank, title, reason, asks in choices:
@@ -401,6 +426,13 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
+                if claude:
+                    decision, check = action_decision(risk, title, report)
+                    item.setdefault("decisions", []).append(decision)
+                    if check:
+                        checks[check[1]] = None
+                elif risk["rule"] == "automatic_tools" or risk["entry"] in issues:
+                    item.setdefault("decisions", []).append(risk.get("decision"))
                 if title == "Install packages" and risk.get("_sharing_install"):
                     item["secondary"] = True
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
@@ -421,7 +453,7 @@ def action_list(runs):
     for _, item in ranked[:3]:
         for snapshot in item.get("sandboxes", ()):
             sandboxes.pop(snapshot, None)
-    return ranked, total, flags, gaps, local, unrated, scripts, routes, list(sandboxes.values()), qualified
+    return ranked, total, flags, gaps, local, unrated, scripts, routes, list(sandboxes.values()), qualified, list(checks)
 
 
 def read_failure(report):
@@ -475,8 +507,8 @@ UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
 
 
-def short_content(runs, startup=""):
-    actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified = action_list(runs)
+def short_content(runs, startup="", crowded=False):
+    actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
@@ -514,21 +546,38 @@ def short_content(runs, startup=""):
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
         width = max(len(key[1]) for key, _ in actions[:3])
+        decisions = [merge(item.get("decisions", ())) for _, item in actions[:3]]
+        shared = decisions[0] if len(set(decisions)) == 1 and len(actions) > 1 else None
         for number, ((_, title), item) in enumerate(actions, 1):
             covered.update(item["ids"])
             if number > 3:
                 continue
-            reason = item["reason"]
+            decision = decisions[number - 1]
+            if decision == approval_decision.ALREADY_APPROVED or decision == shared:
+                decision = None
+            reason = screen_reason(decision, item["reason"])
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
             if reason.startswith("don't start "):
                 indent = min(len(title) + 2, 77 - len(reason))
             line = f"{number}. {title.ljust(indent)}{reason}".rstrip()
-            if len(line) > 80:
+            cause = f"{number}. {title.ljust(max(len(title) + 2, min(width + 2, 77 - len(item['reason']))))}{item['reason']}"
+            if len(line) <= 80:
+                lines.append(line)
+            elif not decision:
                 lines.append(f"{number}. {title}  see --full for the approvals")
                 continue
-            lines.append(line)
+            elif len(cause) <= 80:
+                lines.extend([cause.rstrip()] if crowded else [cause.rstrip(), "    " + decision])
+            else:
+                lines.append(f"{number}. {title}  {decision}")
             for target, asks in item["targets"].items():
                 targets.setdefault(target, []).extend(asks)
+        if shared and shared != approval_decision.ALREADY_APPROVED and not crowded:
+            line = f"1-{min(len(actions), 3)}: {shared}"
+            if shared == approval_decision.UNKNOWN and checks and len(f"{line} Check {checks[0]}.") <= 80:
+                line += f" Check {checks.pop(0)}."
+                checks.clear()
+            lines.append(line)
         if sharing:
             lines.extend(sharing)
         elif not summarized:
@@ -549,7 +598,7 @@ def short_content(runs, startup=""):
         if not lines and not summarized and not chrome:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
-            elif not routes:
+            elif not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
                 lines.append("We didn't find anything risky that your agent can do without asking.")
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
@@ -579,6 +628,8 @@ def short_content(runs, startup=""):
     for title, state in qualified:
         line = f"{title}  {state}"
         lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
+    if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
+        lines.extend(screen_rows(f"Check {checks[0]}."))
     if flags:
         counts.append(f"Startup flags: {flags}.")
     if any(report.get("_private_requested") for report, _ in runs):
@@ -672,9 +723,9 @@ def can_read_logins(runs):
     return False
 
 
-def short_report(runs, args):
+def short_report(runs, args, crowded=False):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
-    lines, targets, routes, sandbox = short_content(runs)
+    lines, targets, routes, sandbox = short_content(runs, crowded=crowded)
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
@@ -712,6 +763,12 @@ def short_report(runs, args):
             footer -= 1
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     screen = gateway_screen(routes, lines)
+    edit_start = "Back up once and keep the first backup out of Git:"
+    if len(screen) > 24 and edit_start in lines and lines[lines.index(edit_start) - 1] == "" and any(
+            re.match(r"1-\d: |    (Another AI decides|We couldn't determine who decides)\.$", line) for line in lines):
+        del lines[lines.index(edit_start) - 1]
+        footer -= 1
+        screen = gateway_screen(routes, lines)
     if len(screen) > 24 and any(report.get("sandbox_decisions") for report, _ in runs):
         screen = list(filter(bool, screen))
         if len(screen) > 24 and SESSION in screen:
@@ -727,4 +784,8 @@ def short_report(runs, args):
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
+    if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
+                             for line in lines) and (
+            routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
+        return short_report(runs, args, crowded=True)
     return "\n".join([*screen, ""])

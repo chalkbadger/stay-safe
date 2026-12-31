@@ -174,6 +174,26 @@ class SelectedFileTests(ConfigCase, ReportRuns):
             ("auto mode", {}, {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", AI), True, []),
             ("ask rule is still a prompt", {"permissions": {"ask": ["Bash(curl:*)"]}}, DEFAULT,
              ("allowed", "allowed", YOU), True, []),
+            ("ask covering the whole approval", {"permissions": {"allow": ["Bash(curl:*)"], "ask": ["Bash(curl *)"]}},
+             DEFAULT, ("allowed", "allowed", YOU), True, []),
+            ("ask covering part of the approval", {"permissions": {"allow": ["Bash(curl:*)"],
+                                                                   "ask": ["Bash(curl https://x.example *)"]}},
+             DEFAULT, ("allowed", "allowed", APPROVED), True, []),
+            ("bypass mode with a whole-Bash ask", {"permissions": {"ask": ["Bash"]}},
+             {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", YOU), True, []),
+            ("bypass mode with an unrelated ask", {"permissions": {"ask": ["Write"]}},
+             {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", APPROVED), True, []),
+            ("auto mode with a whole-Bash ask", {"permissions": {"ask": ["Bash(*)"]}},
+             {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", YOU), True, []),
+            ("sandboxed Bash may skip a whole-Bash ask", {"permissions": {"ask": ["Bash"]}, "sandbox": {"enabled": True}},
+             {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", UNKNOWN), True, []),
+            ("unread plugin hooks", {"enabledPlugins": {"demo@market": True}}, DEFAULT,
+             ("allowed", "allowed", UNKNOWN), True, []),
+            ("classifier reviews every shell command", {"permissions": {"allow": ["Bash(curl:*)"]}},
+             {"permissions": {"defaultMode": "auto"}, "autoMode": {"classifyAllShell": True}},
+             ("allowed", "allowed", AI), True, []),
+            ("auto mode with an approved network command", {"permissions": {"allow": ["Bash(curl:*)"]}},
+             {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", APPROVED), True, []),
             ("hook decision unknown", {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
                 {"type": "command", "command": "true"}]}]}}, DEFAULT, ("allowed", "allowed", UNKNOWN), True, []),
         ]
@@ -403,7 +423,8 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                 self.assertNotIn("TRAPPED", run.stderr)
                 report = json.loads(run.stdout)
                 item, = report["selected_file"]
-                self.assertEqual(item["read"], "not decided")
+                decision = UNKNOWN if target == ".claude/settings.json" else BLOCKED
+                self.assertEqual((item["read"], item["decision"]), ("not decided", decision))
                 self.assertIn(skipped, report["inspection_gaps"])
                 self.assertEqual(self.findings(report), [])
         config = folder / "codex.toml"
@@ -435,7 +456,9 @@ class SelectedFileTests(ConfigCase, ReportRuns):
     def test_separate_project_roots_are_refused(self):
         home, folder = self.claude_case({}, DEFAULT, "roots")
         _, workspace = self.codex_case(NEVER + WORKSPACE.format("false"), "other-root")
-        for workspace_arg, status in ((str(workspace), 1), (".", 0)):
+        bare = self.root / "bare-root"
+        bare.mkdir()
+        for workspace_arg, status in ((str(workspace), 1), (str(bare), 1), (".", 0)):
             with self.subTest(workspace=workspace_arg):
                 run = run_home(home, "--agent", "claude", "--agent", "codex", "--workspace", workspace_arg,
                                "--records", FILE, "--format", "json", cwd=folder)
@@ -444,7 +467,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                     self.assertEqual(run.stdout, "")
                     self.assertTrue(run.stderr.startswith(
                         "With Claude Code, --records needs --workspace to name the folder you run in.\n"), run.stderr)
-                    for private in (*PRIVATE, str(workspace)):
+                    for private in (*PRIVATE, str(workspace), str(bare)):
                         self.assertNotIn(private, run.stderr)
 
     # Why: #1908
@@ -471,3 +494,24 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                          for location in item["logicalLocations"]]
                 self.assertTrue(names)
                 self.assertTrue(all(name.startswith("selected-file") for name in names), names)
+
+    # Why: #1908
+    def test_a_skipped_only_codex_config_keeps_an_undecided_codex_row(self):
+        workspace = self.root / "codex-home"
+        (workspace / ".codex").mkdir(parents=True)
+        (workspace / ".codex" / "config.toml").write_text(NEVER + WORKSPACE.format("true"), encoding="utf-8")
+        args = ("--agent", "codex", "--workspace", ".", "--records", ".codex/config.toml")
+        for fmt in ("json", "sarif"):
+            with self.subTest(format=fmt):
+                run = self.trapped(workspace, workspace, workspace / ".codex" / "config.toml", *args, "--format", fmt)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertNotIn("TRAPPED", run.stderr)
+                if fmt == "json":
+                    report = json.loads(run.stdout)
+                    self.assertEqual([(item["agent"], item["read"]) for item in report["selected_file"]],
+                                     [("Codex", "not decided")])
+                    self.assertIn("The selected file is also a scan input, so stay-safe skipped it.",
+                                  report["inspection_gaps"])
+                else:
+                    notes = [r for r in json.loads(run.stdout)["runs"][0]["results"] if r["ruleId"] == RULE]
+                    self.assertEqual([(r["level"], r["properties"]["read"]) for r in notes], [("note", "not decided")])

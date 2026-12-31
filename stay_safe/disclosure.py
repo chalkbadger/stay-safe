@@ -82,9 +82,9 @@ def read_rules(layers, key, tool, base, target, home, placed):
     return covered, unsure
 
 
-def whole_bash_denied(layers):
+def whole_bash_denied(layers, key="deny"):
     return any(isinstance(rule, str) and rule.strip() in ("Bash", "Bash(*)")
-               for _, data in layers for rule in strings(table(data.get("permissions")).get("deny")) or [])
+               for _, data in layers for rule in strings(table(data.get("permissions")).get(key)) or [])
 
 
 def sandbox_switches(layers):
@@ -156,11 +156,13 @@ def claude_mode(layers, implicit_auto, uncertain):
     return mode
 
 
-def stand_in_network_decision(send, mode, network_approved, unknown):
+def network_base(send, mode, network_approved, unknown, asked=None):
     if send == BLOCKED:
         return approval_decision.BLOCKED
-    if send == UNDECIDED or unknown:
+    if send == UNDECIDED or unknown or asked == "sandbox":
         return approval_decision.UNKNOWN
+    if asked:
+        return approval_decision.YOU
     if mode == "bypassPermissions" or network_approved:
         return approval_decision.ALREADY_APPROVED
     if mode == "auto":
@@ -168,6 +170,23 @@ def stand_in_network_decision(send, mode, network_approved, unknown):
     if mode in ("default", "manual", "acceptEdits"):
         return approval_decision.YOU
     return approval_decision.UNKNOWN
+
+
+def settle_claude(report, files):
+    from .claude_decisions import deciding_hooks, settle, unread_evidence
+    hooks = deciding_hooks(report, None, files) + unread_evidence(report, None, files)
+    for index, item in enumerate(report.get("selected_file", ())):
+        base = item["decision"]
+        if item.pop("_approved", False) and report.get("_classified"):
+            base = approval_decision.AI
+        decision, _ = settle(base, ["Bash"], hooks)
+        if decision == item["decision"]:
+            continue
+        report["selected_file"][index] = result(item["agent"], item["read"], item["send"], decision)
+        for risk in report["risks"]:
+            if risk["rule"] == SELECTED_FILE.id:
+                risk["explanation"] = risk["explanation"].replace(f"Command send: {item['decision']}",
+                                                                  f"Command send: {decision}")
 
 
 def bases(cwd, user_base):
@@ -184,7 +203,7 @@ def placed_read_rules(layers, locked, target, cwd, user_base, home):
 
 
 def claude_result(layers, locked, target, cwd, user_base, home, *, unread, implicit_auto, uncertain_mode,
-                  network_approved, unknown_hook, placed):
+                  network_approved, placed):
     if target is None:
         return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
     rule_layers = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
@@ -199,8 +218,12 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
     if unread:
         read = UNDECIDED
     mode = claude_mode(layers, implicit_auto, uncertain_mode)
-    decision = stand_in_network_decision(send, mode, network_approved, unread or unknown_hook)
-    return result("Claude Code", read, send, decision, how="network")
+    asked = ("sandbox" if sandbox_on else "ask") if whole_bash_denied(rule_layers, "ask") else None
+    decision = network_base(send, mode, network_approved, unread, asked)
+    item = result("Claude Code", read, send, decision, how="network")
+    if decision == approval_decision.ALREADY_APPROVED and mode != "bypassPermissions":
+        item["_approved"] = True
+    return item
 
 
 
@@ -299,6 +322,8 @@ __all__ = ["NAME"]
 def skip(report):
     report["risks"] = [risk for risk in report["risks"] if risk["rule"] != SELECTED_FILE.id]
     gaps = report["inspection_gaps"]
+    if not report["selected_file"]:
+        report["selected_file"].append(result(report["harness"], UNDECIDED, UNDECIDED, approval_decision.UNKNOWN))
     for index, item in enumerate(report["selected_file"]):
         source = item.get("source")
         prefix = f"{source}: " if source else ""
