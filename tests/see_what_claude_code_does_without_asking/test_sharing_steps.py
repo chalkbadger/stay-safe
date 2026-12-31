@@ -216,7 +216,7 @@ class BrowserSharing(StartupConfigCase):
                 with self.subTest(mode=mode, enabled=enabled):
                     self.write_config({CHROME: enabled})
                     report = json.loads(self.scan().stdout)
-                    paths = [r for r in report["risks"] if r["title"] == SHARE]
+                    paths = [r for r in report["risks"] if r.get("title") == SHARE]
                     self.assertEqual(bool(paths), enabled and mode in ("auto", "bypassPermissions"))
                     if paths:
                         self.assertIn("--no-chrome", paths[0]["advice"])
@@ -233,7 +233,7 @@ class BrowserSharing(StartupConfigCase):
         for name in ("computer-use", "browser"):
             self.write_config({"projects": {str(self.project.resolve()): {"enabledMcpServers": [name]}}})
             report = json.loads(self.scan().stdout)
-            path, = [r for r in report["risks"] if r["title"] == SHARE]
+            path, = [r for r in report["risks"] if r.get("title") == SHARE]
             self.assertEqual("computer-use" in path["advice"], name == "computer-use")
             self.assertNotIn("profile", path["advice"])
             self.assertEqual("each app" in json.dumps(report), name == "computer-use")

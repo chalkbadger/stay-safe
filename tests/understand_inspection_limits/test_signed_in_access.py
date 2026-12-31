@@ -19,7 +19,7 @@ class SignedInAccess(StartupConfigCase):
         self.write_config({CHROME: True}, root=config)
         env = {"CLAUDE_CONFIG_DIR": str(config)}
         report = json.loads(self.scan(**env).stdout)
-        warning, = [r for r in report["risks"] if r["title"] == SHARE]
+        warning, = [r for r in report["risks"] if r.get("title") == SHARE]
         self.assertIn(ACTION, warning["advice"])
         self.assertIn("terminal", warning["advice"])
         self.assertIn("site approval", warning["explanation"])
@@ -48,7 +48,7 @@ class SignedInAccess(StartupConfigCase):
             self.write_config(config)
             run = self.scan()
             self.assertEqual(run.returncode, 2 if config.get(CHROME) else 0)
-            warning, = [r for r in json.loads(run.stdout)["risks"] if r["title"] == SHARE]
+            warning, = [r for r in json.loads(run.stdout)["risks"] if r.get("title") == SHARE]
             self.assertIn("Not checked", warning["advice"])
             self.assertIn("claude.ai", warning["advice"])
             self.assertIn("session", warning["advice"])
