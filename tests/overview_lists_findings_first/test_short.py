@@ -194,7 +194,17 @@ class ShortReport(ConfigCase):
         self.assertIn("Also found: 1 finding in Claude Code settings.", result.stdout)
         self.assertIn("Not checked: 1.", result.stdout)
 
-    # Why: #1507
+    def backup_and_undo(self, text):
+        lines = text.splitlines()
+        start = lines.index("Back up once and keep the first backup out of Git:") + 1
+        backup = lines[start:start + 2]
+        self.assertEqual(backup, ["[ -e ~/claude-settings-backup.json ] ||",
+                                  "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)"])
+        copy, undo = [line for line in lines if "cp -" in line]
+        self.assertEqual(copy, backup[1])
+        return "\n".join(backup), undo
+
+    # Why: #1507, #1872
     def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
         sample = Path(__file__).with_name("sample")
         settings = self.home / ".claude/settings.json"
@@ -207,7 +217,7 @@ class ShortReport(ConfigCase):
         self.assertEqual(first.stdout + first.stderr, (sample / "screen.txt").read_text())
         before = settings.read_bytes()
         if os.name == "posix":
-            backup, undo = [line for line in first.stdout.splitlines() if "cp -" in line]
+            backup, undo = self.backup_and_undo(first.stdout)
             def apply(command):
                 result = subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, text=True, input="y\n",
                                         env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
@@ -555,7 +565,7 @@ class ShortReport(ConfigCase):
         self.assertNotIn("0 findings", unread)
         self.assertNotIn(clear, unread)
 
-    # Why: #1507
+    # Why: #1507, #1872
     def test_exact_approval_edits_rescan_and_restore_the_first_user_copy(self):
         path = self.home / ".claude/settings.json"
         path.parent.mkdir()
@@ -570,13 +580,17 @@ class ShortReport(ConfigCase):
         self.assertEqual(block, {"permissions": {"ask": rules}})
         self.assertEqual(path.read_bytes(), original)
         if os.name == "posix":
-            backup, undo = [line for line in before.stdout.splitlines() if "cp -" in line]
-            self.assertEqual(backup, "[ -e ~/claude-settings-backup.json ] || (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
+            backup, undo = self.backup_and_undo(before.stdout)
             self.assertEqual(undo, "cp -i ~/claude-settings-backup.json ~/.claude/settings.json")
             def apply(command):
                 subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, input=b"y\n", check=True,
                                env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
+            saved = self.home / "claude-settings-backup.json"
+            self.assertFalse(saved.exists())
+            path.chmod(0o644)
             apply(backup)
+            self.assertEqual(saved.read_bytes(), original)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         data = json.loads(original)
         merge(data, block)
         path.write_text(json.dumps(data))
@@ -590,7 +604,9 @@ class ShortReport(ConfigCase):
         self.assertNotIn("```json", after.stdout)
         self.assertEqual(json.loads(path.read_bytes()), data)
         if os.name == "posix":
+            self.assertNotEqual(path.read_bytes(), original)
             apply(backup)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
             self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), original)
             apply(undo)
             self.assertEqual(path.read_bytes(), original)
