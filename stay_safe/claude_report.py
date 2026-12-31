@@ -5,7 +5,7 @@ from pathlib import Path, PureWindowsPath
 
 from . import claude_env
 from .save import quote_path
-from . import chalkbadger_data, claude, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_asks, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, CREDENTIAL_NOTE, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -416,6 +416,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     env_matches = None
     if discovered and not cloud:
         env_matches = claude_env.check(permission_readers, source_scopes, resolution)
+    startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
+    covered_approvals = set() if cloud else claude_asks.covered_approvals(
+        permission_readers, source_scopes, discovered_files, entries, resolution, excluded,
+        settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
@@ -581,6 +585,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     gaps.extend(advisory_gaps)
     risks = (evaluate(entries) + mcp_read_only_warnings.findings(entries, read_only_catalog)
              + mcp_advisories.findings(entries, local_advisories))
+    risks = [risk for risk in risks if risk["rule"] != "saved_approval" or risk["entry"] not in covered_approvals]
     mitigations = {risk["entry"] for risk in risks if risk.get("_local_mitigation")}
     servers_unread = servers_bypass = False
     revision = provenance["source_revision"]
@@ -1151,7 +1156,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             and not any(entry["name"] == "permissions.defaultMode" for entry in entries))
         entries.extend(mode_omission(source, discovered, explains_auto, offer_edit, release)
                        for source, explains_auto in mode_omissions.items())
-    startup_scope, startup_risks, startup_gaps = claude_startup.inspect(discovered)
     if claude_startup.UNREADABLE in startup_gaps:
         inputs.skipped("Claude Code process", "Could not read the launch options.")
     elif discovered and claude_startup.OUTSIDE not in startup_scope and claude_startup.NO_PROCESS not in startup_gaps:

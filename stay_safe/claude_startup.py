@@ -131,8 +131,7 @@ def live_mode():
     return mode if digest == expected and mode in MODES and mode != "manual" else None
 
 
-def live_evidence():
-    mode = live_mode()
+def live_evidence(mode):
     if mode is None:
         return list(LIMIT), []
     scope = [
@@ -151,21 +150,42 @@ def live_evidence():
     return scope, risks
 
 
+def excluded_sources(options, names, mode):
+    sources = {"user", "project", "local"}
+    if mode == "dontAsk" or f"{MODE} dontAsk" in names:
+        return sources
+    excluded = set()
+    words = iter(options)
+    for word in words:
+        if word == b"--":
+            break
+        name, equals, value = word.partition(b"=")
+        if name in (b"--print", b"-p"):
+            return sources
+        if name == b"--permission-prompts" and (value if equals else next(words, b"")) == b"none":
+            return sources
+        if name == b"--setting-sources":
+            included = (value if equals else next(words, b"")).split(b",")
+            excluded.update(source for source in sources if source.encode() not in included)
+    return excluded
+
+
 def inspect(discovered):
     if not discovered:
-        return [SNAPSHOT, *LIMIT], [], []
+        return [SNAPSHOT, *LIMIT], [], [], set()
     if os.environ.get(MARKER) != "1":
-        return [OUTSIDE, *LIMIT], [], []
+        return [OUTSIDE, *LIMIT], [], [], set()
     try:
         options = running_options()
     except (OSError, ValueError, IndexError, ImportError, AttributeError):
-        return list(LIMIT), [], [UNREADABLE]
+        return list(LIMIT), [], [UNREADABLE], set()
     if options is None:
-        return list(LIMIT), [], [NO_PROCESS]
-    limits, live_risks = live_evidence()
+        return list(LIMIT), [], [NO_PROCESS], set()
+    mode = live_mode()
+    limits, live_risks = live_evidence(mode)
     names, unknown_mode = permissions(options)
     risks = [finding(name) for name in names if name in (OFF, ALLOW, BYPASS)]
     scope = [f"Claude Code started with `{name}`." for name in names if name not in (OFF, ALLOW, BYPASS)]
     if not names and not unknown_mode:
         scope.append("stay-safe found no supported permission options on this Claude Code session's launch.")
-    return [*scope, *limits], [*risks, *live_risks], [UNKNOWN_MODE] if unknown_mode else []
+    return [*scope, *limits], [*risks, *live_risks], [UNKNOWN_MODE] if unknown_mode else [], excluded_sources(options, names, mode)

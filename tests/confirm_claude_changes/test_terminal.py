@@ -56,8 +56,8 @@ class Terminal(FixCase):
         self.assertEqual((self.shared.read_bytes(), self.local.read_bytes()), unchanged)
         self.assertEqual(self.scans, 2)
         self.assertIn("Still open, change by hand: Edit files", text.split("Saved")[-1])
-        self.assertIn("1 other finding: python3 -m stay_safe --full", text)
-        self.assertNotIn("To change this by hand", text)
+        self.assertNotIn("other finding:", text)
+        self.assertIn("To change this by hand", text)
 
     # Why: #1839
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
@@ -77,7 +77,7 @@ class Terminal(FixCase):
     def test_user_and_project_rescan_show_remaining_delete_and_gap(self):
         for path in (self.settings, self.shared):
             self.settings.write_text('{"permissions":{"defaultMode":"default"}}')
-            self.write(path, "Bash(python3 *)", "Bash(rm *)")
+            self.write(path, "Bash(python3 *)", "Bash(rm *)", ask=["Bash(other *)"])
             code, text = self.command("yes\n", "no\n")
             self.assertIn("Saved", text)
             self.assertEqual(self.scans, 2)
@@ -137,7 +137,7 @@ class Terminal(FixCase):
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
     def test_exact_wrapper_and_delete_save_clear_actions_but_keep_the_scanner_gap(self):
         rules = ["Bash(env python3 *)", "Bash(rm -rf *)"]
-        self.write(self.settings, *rules)
+        self.write(self.settings, *rules, ask=["Bash(other *)"])
         before = self.command(args=[])[1]
         for action in ("Run any code", "Delete files"):
             self.assertIn(action, before)
@@ -145,7 +145,7 @@ class Terminal(FixCase):
         self.assertEqual(self.scans, 2)
         self.assertEqual(status, 2)
         self.assertEqual(json.loads(self.settings.read_bytes())["permissions"],
-                         {"defaultMode": "default", "allow": rules, "ask": rules})
+                         {"defaultMode": "default", "allow": rules, "ask": ["Bash(other *)", *rules]})
         after = result.split("Saved")[-1]
         self.assertIn("Not checked:", after)
         for action in ("Run any code", "Delete files"):

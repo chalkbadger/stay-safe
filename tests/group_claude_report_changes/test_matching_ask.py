@@ -53,7 +53,11 @@ class MatchingAsk(FixCase):
         self.check_pair(True)
         self.check_pair(False, "--config", self.settings, "--config", self.shared)
         self.shared.replace(self.local)
-        self.check_pair(False)
+        private = self.scan()
+        self.assertEqual([r["entry"] for r in self.findings_for_rule(private, "saved_approval")],
+                         ["settings-1:permissions.allow.1"])
+        self.assertIn("settings.local.json", str(private["inspection_gaps"]))
+        self.assertNotIn("permissions.ask", str(private["inspection_gaps"]))
         self.write(self.settings, PYTHON, ask=[PYTHON])
         self.check_pair(True, "--config", self.settings)
 
@@ -68,7 +72,9 @@ class MatchingAsk(FixCase):
             self.check_pair(False, source="settings-2")
         for options, covered in (([b"--setting-sources", b"project"], False),
                                  ([b"--setting-sources=user,project"], True),
-                                 ([b"--permission-mode=dontAsk"], False), ([b"-p"], False)):
+                                 ([b"--permission-mode=dontAsk"], False), ([b"-p"], False),
+                                 ([b"--permission-prompts", b"none"], False),
+                                 ([b"--permission-prompts=none"], False)):
             with self.subTest(options=options), patch.dict(os.environ, CLAUDECODE="1"), patch.object(
                     claude_startup, "running_options", return_value=options):
                 self.check_pair(covered, source="settings-2")
@@ -83,6 +89,11 @@ class MatchingAsk(FixCase):
             with self.subTest(permissions=permissions, extra=extra):
                 self.settings.write_text(json.dumps({"permissions": {**PAIR, **permissions}, **extra}))
                 self.check_pair(False)
+        self.settings.write_text(json.dumps({"permissions": PAIR, "hooks": HOOK, "disableAllHooks": True}))
+        self.check_pair(True)
+        self.settings.write_text(json.dumps({"permissions": PAIR, "hooks": {
+            "PermissionRequest": [{**HOOK["PermissionRequest"][0], "matcher": "Read"}]}}))
+        self.check_pair(True)
         plugin = "example@market"
         cache = self.settings.parent / "plugins"
         folder = cache / "cache/market/example/1"
@@ -114,7 +125,7 @@ class MatchingAsk(FixCase):
             path.write_bytes((sample / (name + ".json")).read_bytes())
         before = self.scan()
         code, ending = self.command(*["yes\n"] * 3)
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 0)
         self.assertIn("Now:    0 of those 3", ending)
         self.assertIn("fetch any web page", ending)
         self.assertIn("2 other findings", ending)
