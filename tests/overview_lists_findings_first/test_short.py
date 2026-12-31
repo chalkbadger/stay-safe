@@ -84,6 +84,73 @@ class ShortReport(ConfigCase):
             account["projects"] = {str(self.project.resolve()): {"disabledMcpServers": disabled}}
         (self.home / ".claude.json").write_text(json.dumps(account))
 
+    # Why: #1896
+    def test_connector_issue_policy_matches_full_and_stays_outside_ranked_actions(self):
+        app = "connector_0123456789abcdef0123456789abcdef"
+        agent_home(self.root, codex="")
+        for combined in (False, True):
+            if combined:
+                self.github_server()
+                tools = ["get_file_contents", "add_issue_comment", "merge_pull_request"]
+                permissions = {"defaultMode": "default", "allow": ["mcp__forge__" + tool for tool in tools]}
+                agent_home(self.root, claude=json.dumps({"permissions": permissions}))
+                self.project_startup("node .github/setup.js", env={"ANTHROPIC_BASE_URL": "https://violet.invalid"})
+            for mode in ("approve", "prompt"):
+                with self.subTest(combined=combined, mode=mode):
+                    (self.home / ".codex/config.toml").write_text(
+                        f'[apps.{app}]\nenabled = true\n[apps.{app}.tools."github.create_issue"]\n'
+                        f'approval_mode = "{mode}"\n')
+                    full = self.scan("--full")
+                    self.assertEqual(full.returncode, 2)
+                    self.assertIn(f'- Tool `github.create_issue` of app `{app}`: on, tool approval `{mode}`',
+                                  full.stdout.splitlines())
+                    result = self.scan()
+                    text = result.stdout
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("Not checked: 2.", text)
+                    self.assertIn("Also found: 2 more.", text)
+                    self.assertNotIn(app, text)
+                    self.assertNotIn("Open a GitHub issue", text)
+                    if combined:
+                        self.assertIn("Your agent can do 5 risky things", text)
+                        self.assertIn("1. Claude: " + WORM, text)
+                        self.assertIn("2. Claude: Merge a GitHub pull request", text)
+                        self.assertIn("3. Claude: Post a GitHub issue comment", text)
+                        self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
+                    else:
+                        self.assertIn("Your agent can do 1 risky thing", text)
+                        self.assertIn("1. Run an approved action without a prompt", text)
+                    self.assertLessEqual(len(text.splitlines()), 24)
+                    self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                    prefix = "Codex: " if combined else ""
+                    self.assertIn(f"{prefix}github.create_issue  {mode}, service identity not checked", text.splitlines())
+                    self.assertEqual(text.count("github.create_issue"), 1)
+
+    # Why: #1896
+    def test_connector_issue_limits_and_exact_name_in_selected_file(self):
+        app = "connector_0123456789abcdef0123456789abcdef"
+        path = self.root / "config.toml"
+        tool = f'apps.{app}.tools."github.create_issue"'
+        for setting, state in (
+            ("features.apps=false", "disabled (prompt configured)"),
+            (f"{tool}.enabled=false", "disabled (prompt configured)"),
+            (f'apps.{app}.enabled="private-value"', "policy uncertain (prompt configured)"),
+            (f'{tool}.approvals_reviewer="auto_review"', "prompt (AI review possible)"),
+        ):
+            with self.subTest(setting=setting):
+                path.write_text(f'{setting}\n{tool}.approval_mode="prompt"')
+                text = self.scan("--config", str(path)).stdout
+                self.assertNotIn("private-value", text)
+                self.assertNotIn(app, text)
+                self.assertIn(f"github.create_issue {state}, service identity not checked", " ".join(text.split()))
+        for key in (tool.replace('issue"', 'issues"'), tool.replace('"', ''), tool.replace(app, app[:-1]),
+                    tool.replace(app, "private-app"), tool.replace("github.create_issue", "private-tool")):
+            with self.subTest(key=key):
+                path.write_text(f'{key}.approval_mode="approve"')
+                text = self.scan("--config", str(path)).stdout
+                self.assertIn("See it all", text)
+                self.assertNotRegex(text, "github|GitHub|private-|connector_")
+
     # Why: #1884
     def test_github_prompt_identifies_possible_ai_review(self):
         agent_home(self.root, codex="")
