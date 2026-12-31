@@ -776,7 +776,9 @@ class ShortReport(ConfigCase):
                 self.assertEqual((before.returncode, after.returncode), (0, 0))
                 routing, marker, actions = after.stdout.partition("before you start Claude and Codex here.")
                 self.assertTrue(marker, after.stdout)
-                self.assertEqual(actions.strip(), before.stdout.strip())
+                clear = "We didn't find anything risky that your agent can do without asking.\n"
+                self.assertEqual(actions.strip(), before.stdout.removeprefix(clear).strip())
+                self.check_warning_screen(after.stdout)
                 for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL",
                                  "Line 2 of Makefile: OPENAI_BASE_URL",
                                  "This project can send your agents' requests through another server,",
