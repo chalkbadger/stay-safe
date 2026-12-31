@@ -94,9 +94,9 @@ class ShortReport(ConfigCase):
         for args in (("--agent", "claude"), ()):
             with self.subTest(args=args):
                 text = self.scan(*args, "--include-private").stdout
-                self.assertIn("~/.claude/settings.json: 1 rule may contain a credential", text)
-                self.assertIn(".claude/settings.json: 2 rules may contain a credential", text)
-                self.assertIn(".claude/settings.local.json: 1 rule contains a credential", text)
+                self.assertIn("~/.claude/settings.json: 1 rule may contain a login", text)
+                self.assertIn(".claude/settings.json: 2 rules may contain a login", text)
+                self.assertIn(".claude/settings.local.json: 1 rule contains a login", text)
                 self.assertEqual(text.count("Git"), 1)
                 self.assertIn("may already be shared", text)
                 self.assertNotIn("Orchid", text)
@@ -108,23 +108,33 @@ class ShortReport(ConfigCase):
         snapshot = self.config(json.dumps({"permissions": {"defaultMode": "default",
                                "allow": ["Bash(client --password=OrchidSynthetic)"]}}), "login.json")
         single = self.scan("--agent", "claude", "--config", str(snapshot)).stdout
-        self.assertIn("settings-1: 1 rule may contain a credential", single)
+        self.assertIn("settings-1: 1 rule may contain a login", single)
         self.assertNotIn("Also found", single)
         self.assertNotIn("didn't find anything risky", single)
+        possible = "Bash(client --password=OrchidSynthetic)"
+        known = "Bash(echo ghp_" + "Violet" * 6 + ")"
+        for rules, expected in (([possible, known], "1 rule contains a login, 1 more may."),
+                                ([known, possible, possible], "1 rule contains a login, 2 more may."),
+                                ([known, known], "2 rules contain a login.")):
+            snapshot.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+            text = self.scan("--agent", "claude", "--config", str(snapshot)).stdout
+            self.assertEqual([line for line in text.splitlines() if line.startswith("settings-1:")],
+                             ["settings-1: " + expected])
+            self.assertNotRegex(text, "Orchid|Violet|ghp_")
         summary = self.scan("--include-private", "--full").stdout.split("# Codex configuration diagnostic")[0]
         self.assertIn("4 rules", summary)
         self.assertIn("credential", summary)
         subprocess.run(["git", "add", ".claude/settings.local.json"], cwd=self.project, check=True, timeout=hang_guard())
         multiple = self.scan("--include-private").stdout
-        self.assertIn("Git: .claude/settings.local.json: 1 rule contains a credential.", multiple)
-        self.assertIn("Git: .claude/settings.json: 2 rules may contain a credential.", multiple)
+        self.assertIn("Git: .claude/settings.local.json: 1 rule contains a login.", multiple)
+        self.assertIn("Git: .claude/settings.json: 2 rules may contain a login.", multiple)
         self.assertNotIn("Git: ~/.claude/settings.json", multiple)
         self.assertEqual(multiple.count("may already be shared"), 1)
         self.assertLessEqual(len(multiple.splitlines()), 24)
         self.assertLessEqual(max(map(len, multiple.splitlines())), 80)
         both = self.scan("--agent", "claude", "--config", str(shared), "--config", str(local)).stdout.splitlines()
-        self.assertIn("settings-1: 2 rules may contain a credential.", both)
-        self.assertIn("settings-2: 1 rule contains a credential.", both)
+        self.assertIn("settings-1: 2 rules may contain a login.", both)
+        self.assertIn("settings-2: 1 rule contains a login.", both)
         self.assertEqual(both.count("Git tracks these files. Their logins may already be shared."), 1)
         index = self.project / ".git/index"
         for content in (b"DIRC\0\0\0\x05", None):
@@ -135,7 +145,7 @@ class ShortReport(ConfigCase):
             selected = self.scan("--agent", "claude", "--config", str(shared), "--config", "missing.json")
             self.assertEqual(selected.returncode, 2)
             self.assertIn("Couldn't read", selected.stdout)
-            self.assertIn("settings-1: 2 rules may contain a credential", selected.stdout)
+            self.assertIn("settings-1: 2 rules may contain a login", selected.stdout)
             self.assertNotIn("already be shared", selected.stdout)
             self.assertNotIn("didn't find anything risky", selected.stdout)
 
