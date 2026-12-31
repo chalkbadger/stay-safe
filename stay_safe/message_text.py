@@ -98,11 +98,17 @@ def screen(items):
     groups = {}
     for item in items:
         if "provider" in item:
-            key = item["provider"], item["server"], item["decision"]
-            groups.setdefault(key, []).append(SHORT[item["tool"]])
-    for (provider, server, decision), tools in groups.items():
-        yield f"Claude: {provider} {', '.join(tools)} ({server}): {decision}"
-    if any(provider == "Gmail" for provider, _, _ in groups):
+            key = item["provider"], item["server"]
+            decisions = groups.setdefault(key, {})
+            decisions.setdefault(item["decision"], []).append(SHORT[item["tool"]])
+    for (provider, server), decisions in groups.items():
+        if len(decisions) == 1:
+            (decision, tools), = decisions.items()
+            yield f"Claude: {provider} {', '.join(tools)} ({server}): {decision}"
+        else:
+            choices = " ".join(f"{', '.join(tools)}: {decision}" for decision, tools in decisions.items())
+            yield f"Claude: {provider} ({server}) {choices}"
+    if any(provider == "Gmail" for provider, _ in groups):
         yield "Gmail asks by default. Actual policy and all account access are unchecked."
     elif groups:
         yield AUTHORITY

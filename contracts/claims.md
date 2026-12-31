@@ -1511,7 +1511,7 @@ Tests: [test_message_text.py](../tests/see_if_a_selected_file_could_leave/test_m
 - A blocked or undecided read leaves the send permission visible without a disclosure warning. <!-- test_message_text.py::test_read_block_and_unknown_read_keep_the_send_permission_without_a_finding -->
 - A prompt leaves sending possible. A narrower block or unchecked rule leaves unrelated routes intact. <!-- test_message_text.py::test_user_prompt_and_narrow_deny_override_only_the_matching_project_grant -->
 - The tool permission must match a supported server in this scan. <!-- test_message_text.py::test_only_supported_operations_on_the_matching_enabled_server_count, test_message_text.py::test_a_user_server_needs_its_own_grant_and_separate_files_cannot_supply_it -->
-- The combined screen keeps Claude's message choices beside the selected file, three actions and overflow. <!-- test_message_text.py::test_combined_screen_keeps_message_choices_three_actions_and_overflow -->
+- The combined screen keeps Claude's message choices beside the selected file, three actions and overflow. <!-- test_message_text.py::test_combined_screen_keeps_message_choices_three_actions_and_overflow, test_message_text.py::test_blocked_email_and_comment_fit_beside_remaining_replies_on_the_combined_screen -->
 - The reports distinguish Claude's decision from Gmail's default prompt and leave account access unchecked. <!-- test_message_text.py::test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network -->
 
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
