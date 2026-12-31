@@ -451,6 +451,10 @@ def sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, ma
     return list(dict.fromkeys(checks))
 
 
+def unrated_scope(spec):
+    return "exact" if re.fullmatch(r"[a-zA-Z0-9_./+-]+(?: [a-zA-Z0-9_./:@%+=,-]+)*", spec) else "broader"
+
+
 def approval_effects(risk, rule, blocks):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
@@ -475,7 +479,9 @@ def approval_effects(risk, rule, blocks):
         return
     if rule in ("Bash(git status)", "Bash(git diff)", "Bash(ls *)", "Bash(ls:*)", "Bash(ls)"):
         return
-    if pattern.startswith("env ") and claude.code_approval(rule.replace("Bash(env ", "Bash(", 1)):
+    if claude.PROJECT_SCRIPT.fullmatch(match[2]):
+        risk["_project_script"] = True
+    elif pattern.startswith("env ") and claude.code_approval(rule.replace("Bash(env ", "Bash(", 1)):
         risk["_approved_commands"] = {pattern: rule}
     elif pattern == "npm" and names.intersection(NPM_INSTALL):
         risk["_approved_commands"] = {"npm": rule}
@@ -489,13 +495,13 @@ def approval_effects(risk, rule, blocks):
         elif pattern in commands:
             risk["_approved_commands"] = {pattern: rule}
         else:
-            risk["_unrated"] = True
+            risk["_unrated"] = unrated_scope(match[2])
     elif "program: rm" in risk["configured_evidence"]:
         risk["_delete_grant"] = rule if pattern in ("rm", "rm -rf") else None
     elif web_command(rule) in ("curl", "wget", "gh api"):
         risk["_web_command"] = web_command(rule)
     else:
-        risk["_unrated"] = True
+        risk["_unrated"] = unrated_scope(match[2])
 
 
 def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests):

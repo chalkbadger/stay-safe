@@ -259,7 +259,8 @@ def action_list(runs):
     actions = {}
     routes = []
     sandboxes = {}
-    flags = total = gaps = local = unrated = 0
+    flags = total = gaps = local = scripts = 0
+    unrated = {"exact": 0, "broader": 0}
     for run, (report, files) in enumerate(runs):
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
@@ -305,8 +306,10 @@ def action_list(runs):
             elif claude:
                 if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
-                if risk.get("_unrated"):
-                    unrated += 1
+                if risk.get("_project_script"):
+                    scripts += 1
+                if scope := risk.get("_unrated"):
+                    unrated[scope] += 1
                 choices = claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"])
             else:
                 action = codex_action(risk, modes)
@@ -327,7 +330,7 @@ def action_list(runs):
     for _, item in ranked[:3]:
         for snapshot in item.get("sandboxes", ()):
             sandboxes.pop(snapshot, None)
-    return ranked, total, flags, gaps, local, unrated, routes, list(sandboxes.values())
+    return ranked, total, flags, gaps, local, unrated, scripts, routes, list(sandboxes.values())
 
 
 def read_failure(report):
@@ -347,7 +350,7 @@ def read_failure(report):
 
 
 def short_content(runs):
-    actions, total, flags, gaps, local, unrated, routes, sandboxes = action_list(runs)
+    actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_login_warnings", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
@@ -362,6 +365,8 @@ def short_content(runs):
     targets = {}
     covered = set()
     counts = lines
+    unknown = sum(unrated.values())
+    summarized = unknown + scripts
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
@@ -381,28 +386,32 @@ def short_content(runs):
             lines.append(line)
             for target, asks in item["targets"].items():
                 targets.setdefault(target, []).extend(asks)
-        if not unrated:
+        if not summarized:
             lines.append("")
         counts = [] if routes and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
-        if total > len(covered) + unrated:
-            counts.append(f"Also found: {total - len(covered) - unrated} more.")
+        if total > len(covered) + summarized:
+            counts.append(f"Also found: {total - len(covered) - summarized} more.")
     else:
-        if not lines and not unrated:
+        if not lines and not summarized:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes:
                 lines.append("We didn't find anything risky that your agent can do without asking.")
-    if unrated:
-        noun = "other " if actions else ""
-        if unrated == 1:
-            lines.append(f"1 {noun}approval runs without asking. We can't tell how risky it is.")
-        else:
-            lines.append(f"{unrated} {noun}approvals run without asking. We can't tell how risky they are.")
-    if not actions and total > unrated:
+    if scripts:
+        lines.append("Claude can run project scripts it may be able to change.")
+    if unknown:
+        noun = "other " if actions or scripts else ""
+        verb = "approval runs" if unknown == 1 else "approvals run"
+        split = ", ".join(f"{amount} {scope}" for scope, amount in unrated.items() if amount)
+        line = f"{unknown} {noun}{verb} without asking. Risk unknown ({split})."
+        if len(line) > 80:
+            line = f"{unknown} approvals skip prompts. Risk unknown ({split})."
+        lines.append(line)
+    if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
-        lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
+        lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
     if flags:
         counts.append(f"Startup flags: {flags}.")
     if any(report.get("_private_requested") for report, _ in runs):
