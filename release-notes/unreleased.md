@@ -1,5 +1,7 @@
 # Unreleased
 
+- A linked shell startup file alone no longer makes a scan incomplete. Detailed Claude Code reports count `Read(~/**/.env)` toward home sandbox blocks and lead with sandbox host limits for broad curl approvals.
+
 - The bundled chalkbadger data now includes the published test of Deadstop as a Claude Code hook.
 
 - On Linux and macOS, `stay-safe fix` lets you review Claude Code shell prompts by risk, backs up your user settings and rescans. Use `stay-safe fix --undo` to remove identifiable additions.

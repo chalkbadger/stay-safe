@@ -557,8 +557,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         hooks = any(table(data.get("hooks")).get("PreToolUse") for _, data in layers)
         classify = any(table(data.get("autoMode")).get("classifyAllShell") is True
                        for scope, data in layers if scope != "project")
+        curl_only = not path and shell and all(web_command(rule) == "curl" for rule in rules)
         if active:
-            title, explanation, action, setup, advice = message(active, path, wildcard, hooks, classify, condition, enabled)
+            title, explanation, action, setup, advice = message(
+                active, path, wildcard, hooks, classify, condition, enabled, curl_only)
         else:
             title, explanation, action, setup, advice = NEAR, "", "", "", ""
         if path:
@@ -643,11 +645,14 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                    for key in ("httpProxyPort", "socksProxyPort")) for _, data in layers) and shell:
             advice += " Remove custom sandbox proxy ports or restrict hosts at the proxy."
         advice += extra
+        detail = advice
+        if curl_only:
+            detail = f"{shell_step(enabled)} because data could reach allowed sites. {advice}"
         for risk, _ in active:
             for key in ("_title", "_opening", "_allowance", "_export_notes"):
                 risk.pop(key, None)
             risk.update(title=title, explanation=explanation, advice=advice if path else f"{action}{setup} {advice}",
-                        _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=advice,
+                        _web_group=source or "discovery", _web_action=action, _web_setup=setup, _web_detail=detail,
                         _web_shell=shell)
         if path and npm_wait and open_steps.intersection(NPM_INSTALL):
             anchor["advice"] += npm_wait
@@ -678,7 +683,12 @@ LOCAL_CURL = re.compile(
     r"(?::[0-9]+)?(?:[/?#\s]|:?\*\)$)", re.IGNORECASE)
 
 
-def message(active, path, wildcard, hooks, classify, condition, enabled):
+def shell_step(enabled):
+    return ("List only the sites commands need" if enabled else
+            "Turn on the sandbox and list only the sites commands need")
+
+
+def message(active, path, wildcard, hooks, classify, condition, enabled, curl_only):
     rules = [rule for _, rule in active]
     commands = [web_command(rule) for rule in rules]
     labels = []
@@ -723,16 +733,15 @@ def message(active, path, wildcard, hooks, classify, condition, enabled):
         text += " The domain wildcard (v2.1.172+) can also allow every sandbox host from v2.1.186."
     actions, advice, setup = [], [], ""
     if shell:
-        actions.append("List only the sites commands need." if enabled else
-                       "Turn on the sandbox and list only the sites commands need.")
+        actions.append(shell_step(enabled) + ".")
         actions.append("In user settings set `sandbox.network.strictAllowlist` to `true`. "
                        "Limit `sandbox.network.allowedDomains`. Clear `sandbox.excludedCommands`.")
         switch = "" if enabled else "`sandbox.enabled` and "
         setup = f" Set {switch}`sandbox.failIfUnavailable` to `true` and `sandbox.allowUnsandboxedCommands` to `false`."
         if github:
             actions.append("Narrow `gh` if GitHub stays allowed.")
-        advice.append("Check WebFetch domains. "
-                      "Data could reach allowed sites.")
+        if not curl_only:
+            advice.append("Check WebFetch domains. Data could reach allowed sites.")
         if wildcard:
             advice.append("Use `WebFetch(domain:example.com)` to read one site. Require the host-limited sandbox for downloads. "
                           "Remove the wildcard and approve each local request or command to view a GitHub issue.")

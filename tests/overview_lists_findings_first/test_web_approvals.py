@@ -285,10 +285,9 @@ class WebApprovals(OverviewCase):
 
     # Why: #1700
     def test_applying_first_step_in_user_settings_clears_the_web_warning(self):
-        for mode in ("default", "auto"):
+        for mode, rule in (("default", "Bash(curl *)"), ("auto", "Bash(curl *)"), ("default", "Bash(curl:*)")):
             for enabled in (False, True):
-                with self.subTest(mode=mode, enabled=enabled):
-                    rule = "Bash(curl *)" if mode == "default" else "Bash(curl:*)"
+                with self.subTest(mode=mode, rule=rule, enabled=enabled):
                     data = dict(settings(rule, defaultMode=mode), sandbox={"enabled": enabled, "excludedCommands": ["curl *"]})
                     before = render(self.scan(data))
                     self.assertIn(TITLE, before)
