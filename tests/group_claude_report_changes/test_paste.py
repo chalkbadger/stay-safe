@@ -60,9 +60,9 @@ class Paste(ConfigCase):
         (home / ".claude/settings.json").write_text(json.dumps(block), encoding="utf-8")
         after = scan()
         self.assertNotIn("```json", after.stdout)
-        for text in (section(before.stdout, "What to change"), after.stdout):
+        for stage, text in (("before", section(before.stdout, "What to change")), ("after", after.stdout)):
             line = [row for row in text.splitlines() if "cache=.npm-cache" in row]
-            with self.subTest(stage="before" if text.startswith("##") else "after"):
+            with self.subTest(stage=stage):
                 self.assertEqual(len(line), 1)
                 for phrase in ("npm install", "writable cache", "project", ".npmrc"):
                     self.assertIn(phrase, line[0])
