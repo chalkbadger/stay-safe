@@ -45,6 +45,46 @@ class ShortReport(ConfigCase):
         settings["hooks"] = {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]}
         self.config(json.dumps(settings), folder / "settings.json")
 
+    # Why: #1880
+    def test_saved_logins_count_by_file_with_tracking_and_unread_settings(self):
+        agent_home(self.root, codex='approval_policy="never"\nsandbox_mode="danger-full-access"',
+                   claude='{"permissions":{"allow":["Bash(client --token faintOrchid)"]}}')
+        folder = self.project / ".claude"
+        folder.mkdir()
+        shared = folder / "settings.json"
+        shared.write_text('{"permissions":{"allow":["Bash(git status)", "Bash(PGPASSWORD=faintOrchid psql)",'
+                          '"Bash(client --password=faintOrchid)"]}}')
+        local = folder / "settings.local.json"
+        local.write_text('{"permissions":{"allow":["Bash(client --token=ghp_SyntheticOrchidFern123456789012345678)"]}}')
+        for args in (("init", "-q"), ("add", ".claude/settings.json")):
+            subprocess.run(["git", *args], cwd=self.project, check=True, timeout=hang_guard())
+        for args in (("--agent", "claude"), ()):
+            with self.subTest(args=args):
+                text = self.scan(*args, "--include-private").stdout
+                self.assertIn("~/.claude/settings.json: 1 rule may contain a credential", text)
+                self.assertIn(".claude/settings.json: 2 rules may contain a credential", text)
+                self.assertIn(".claude/settings.local.json: 1 rule contains a credential", text)
+                self.assertEqual(text.count("Git"), 1)
+                self.assertIn("may already be shared", text)
+                self.assertNotIn("Orchid", text)
+                self.assertNotIn("didn't find anything risky", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                if not args:
+                    self.assertIn("Codex", text)
+        summary = self.scan("--include-private", "--full").stdout.split("# Codex configuration diagnostic")[0]
+        self.assertIn("4 rules", summary)
+        self.assertIn("credential", summary)
+        index = self.project / ".git/index"
+        for content in (b"DIRC\0\0\0\x05", None):
+            index.write_bytes(content) if content else index.unlink()
+            selected = self.scan("--agent", "claude", "--config", str(shared), "--config", "missing.json")
+            self.assertEqual(selected.returncode, 2)
+            self.assertIn("Couldn't read", selected.stdout)
+            self.assertIn("settings-1: 2 rules may contain a credential", selected.stdout)
+            self.assertNotIn("already be shared", selected.stdout)
+            self.assertNotIn("didn't find anything risky", selected.stdout)
+
     # Why: #1871
     def test_worm_next_step_names_the_affected_agent(self):
         codex = report.inspect([self.config('approval_policy="never"\nsandbox_mode="danger-full-access"')])

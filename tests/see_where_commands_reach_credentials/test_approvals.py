@@ -164,3 +164,36 @@ class ClaudeSavedCredentials(ConfigCase):
                 self.assertIn("may contain a credential", output)
                 self.assertNotIn(VALUE, output + errors)
                 self.assertNotIn("Show me rule 1", output)
+
+    # Why: #1880
+    def test_login_shapes_distinguish_known_tokens_from_guesses_and_references(self):
+        for form in (*FORMS, "PGPASSWORD={} psql", "env DB_PASSWORD={} client", "api_key={} client",
+                     "client --password {}", "client --password={}", "client --token {}", "client --token={}",
+                     "curl --header='Authorization: Basic {}'", "wget --header 'Authorization: Bearer {}'",
+                     "git clone https://reader:{}@example.invalid/repo?view=1", "client postgres://user:{}@db.invalid"):
+            with self.subTest(form=form):
+                values = (VALUE, "ghp_SyntheticOrchidFern123456789012345678",
+                          "$KEY", "${KEY}", "$(read-key)", "`read-key`", "<token>", "YOUR_TOKEN_HERE",
+                          "{{password}}", "%KEY%", "REDACTED", "***", "some?", "", "''")
+                rules = [bash(form.format(value)) for value in values]
+                rows = inspect([self.config(settings(rules))])["risks"]
+                self.assertEqual([r["entry"] for r in rows if "contain" in r["explanation"]],
+                                 [LOCATION + "1", LOCATION + "2"])
+                self.assertIn("may contain a credential", rows[0]["explanation"])
+                self.assertIn("contains a credential", rows[1]["explanation"])
+
+    # Why: #1880
+    def test_token_and_login_in_one_approval_warn_once_and_options_need_values(self):
+        for command in ("client sk-syntheticOrchidFern123456789", "client --key=github_pat_syntheticOrchidFern123456789",
+                        "client --token=ghp_SyntheticOrchidFern123456789012345678 --password second"):
+            with self.subTest(command=command):
+                rows = inspect([self.config(settings([bash(command)]))])["risks"]
+                self.assertEqual([(r["entry"], "contains a credential" in r["explanation"]) for r in rows],
+                                 [(LOCATION + "1", True)])
+        for command in ("client --token --quiet", "client --password", "client -- --token text",
+                        "git clone git@host.invalid:project", "curl https://user@host.invalid",
+                        "client --token=*", "echo 'DB_PASSWORD=literal'", "curl -H 'Authorization: Bearer'"):
+            with self.subTest(command=command):
+                rows = inspect([self.config(settings([bash(command)]))])["risks"]
+                self.assertNotIn("contain a credential", json.dumps(rows))
+                self.assertNotIn("contains a credential", json.dumps(rows))

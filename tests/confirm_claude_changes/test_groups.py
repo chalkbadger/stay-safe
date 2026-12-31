@@ -203,3 +203,17 @@ class RiskGroups(FixCase):
             self.assertNotIn("To change this by hand", text)
         else:
             self.assertNotRegex(text, r"\d+ other findings?:")
+
+    # Why: #1880
+    def test_fix_leaves_login_for_manual_removal_and_only_adds_safe_ask(self):
+        login = "Bash(npm run ghp_OrchidSynthetic1234567890987654321Petal)"
+        self.write(self.settings, login, "Bash(rm *)")
+        code, text = self.command("yes\n", "yes\n")
+        self.assertIn(code, (0, 2))
+        self.assertIn("contains a credential", text)
+        self.assertIn("revoke", text.lower())
+        self.assertNotRegex(text, "Orchid|Petal|ghp_|npm run")
+        data = json.loads(self.settings.read_bytes())["permissions"]
+        self.assertEqual(data["allow"], [login, "Bash(rm *)"])
+        self.assertEqual(data["ask"], ["Bash(rm *)"])
+        self.assertIn("contains a credential", self.command(args=["--agent", "claude"])[1])
