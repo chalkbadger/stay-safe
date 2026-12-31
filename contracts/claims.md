@@ -307,6 +307,9 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - When a long script list continues in the full report, I still see the sandbox warning on the first screen. <!-- test_short.py::test_many_fallback_scripts_fit_and_keep_the_sandbox_warning -->
 - For a project launch, the short report lists the location and model address variable separately from actions without approval. <!-- test_short.py::test_project_launch_routes_name_the_location_and_setting_without_changing_actions -->
 - The short report separates a configured Claude project proxy with certificate changes or a Codex OpenAI address override from actions without approval. <!-- test_short.py::test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values, test_short.py::test_short_warning_includes_selected_addresses_and_excludes_inactive_overrides -->
+- I see a known worm command first in the numbered list. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes -->
+- After the project warnings, I see the worm counted once among the actions. <!-- test_short.py::test_crowded_screen_counts_the_worm_once_after_project_warnings -->
+- With an unrelated startup command, I still see bypass mode first. <!-- test_short.py::test_other_startup_command_keeps_bypass_first -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
 - Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
@@ -1009,6 +1012,7 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
 - When script locations would make the startup message too long, I still see the warning and where to find the rest. <!-- test_claude_plugin_startup.py::test_startup_keeps_the_warning_when_script_rows_fit_but_their_characters_do_not -->
+- At Claude Code startup I see a known worm command first in the numbered list. <!-- test_claude_plugin_startup.py::test_startup_lists_the_worm_first_even_with_other_approvals -->
 - I see the gateway warning alongside actions at startup. <!-- test_claude_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions, test_codex_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions -->
 - Both plugin startup notices show the short findings and point to the terminal for the full report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal, test_codex_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal -->
 - The startup notice points to a finding the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli, test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
