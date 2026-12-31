@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code scans now warn when a personal or project skill can let a hijacked agent reach other people through your account during the turn that uses the skill.
+
 - The short report now warns first when another server could control your agent's replies and commands. The full report explains how to remove an unfamiliar project proxy and check Claude Code's current address and proxy.
 
 - When a project startup hook matches a known worm command, the short report and Claude Code startup notice list it first among the numbered actions.

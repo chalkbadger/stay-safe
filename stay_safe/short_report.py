@@ -86,6 +86,9 @@ def approval_actions(risk):
 
 
 def claude_actions(risk, hooks, implicit):
+    if risk.get("_skill_grant"):
+        yield 1, "Share through your account", "during the turn that uses a skill", []
+        return
     yield from approval_actions(risk)
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())

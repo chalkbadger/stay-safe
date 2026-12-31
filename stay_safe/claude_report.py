@@ -275,7 +275,7 @@ def gateway_route(facts):
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
-            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
+            has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), skill_grants=(), project_entries=(),
             check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
@@ -1282,7 +1282,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
     prompted, edit_tools = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
-                       unread, settings_that_may_not_load, bypass_requests)
+                       unread, settings_that_may_not_load, bypass_requests, skill_grants, entries)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
@@ -1729,7 +1729,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
         if risk["entry"] == "project:env":
             kind = "file count"
-        elif risk["rule"] == FORKED_SKILL_HOOKS.id:
+        elif risk["rule"] == FORKED_SKILL_HOOKS.id or risk.get("_skill_grant"):
             kind = "skill frontmatter"
         elif risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
@@ -1745,7 +1745,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         target = f"{HARNESS} finding {number}"
         evidence, footer = finding_evidence(report, risk, kind, how, stories, target,
                                            number in compact_launches, separate and risk["rule"] == PROJECT_LAUNCH.id, observation)
-        if "_web_group" in risk:
+        if "_web_group" in risk and not risk.get("_skill_grant"):
             position = name.rsplit(".", 1)[-1]
             if report.get("_source_scopes", {}).get(source) == "managed":
                 location = next(row["configured_in"] for row in report["catalog"] if row["id"] == risk["entry"])
@@ -1991,6 +1991,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         groups.setdefault(source, []).append(f"- `{claude.INBOUND}`: unset. {note}")
     skill_labels = report.get("_skill_labels", {})
     for source, entries in groups.items():
+        if source == "skill-grant":
+            lines += ["**Skill approvals**", *entries, ""]
+            continue
         if source in skill_labels:
             lines += [f"**Discovered {skill_labels[source]} frontmatter (`{source}`)**", *entries, ""]
             continue

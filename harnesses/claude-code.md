@@ -264,6 +264,15 @@ Unsupported frontmatter, unreadable files, and skipped linked skills give inspec
 Skills below the starting folder, skills in a linked worktree's main checkout,
 and plugin skills are outside this check. Scans with `--config` omit skill discovery.
 
+The [field reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L426)
+accepts space- or comma-separated strings and YAML lists for `allowed-tools`.
+[The grant lasts one turn](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L635-L639).
+Stay Safe checks one skill at a time alongside the settings for the account-sharing warning.
+It applies the same ask and deny coverage as for saved approvals
+([recorded check](https://github.com/chalkbadger/stay-safe/issues/466#issuecomment-7969124557)).
+The parser accepts simple literal rules in a string, a block list or a single-line flow list.
+Unsupported grants give an inspection gap.
+
 ## Skill commands
 
 Claude Code can run [inline commands](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L745-L758)

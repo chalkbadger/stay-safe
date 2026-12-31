@@ -92,15 +92,68 @@ def hook_map(value, lines):
     return bool(handlers)
 
 
-def forked_hooks(text):
+def unquote(value):
+    if value.startswith(("'", '"')):
+        if len(value) < 2 or value[-1] != value[0] or value[0] in value[1:-1] or "\\" in value:
+            raise ValueError()
+        return value[1:-1]
+    return value
+
+
+def grant_rules(value, lines):
+    value = literal(value).strip()
+    if lines:
+        items = unindent(lines)
+        if value or any(not line.startswith("- ") for line in items):
+            raise ValueError()
+        rules = [unquote(literal(line[2:].strip())) for line in items]
+    elif value.startswith("[") and value.endswith("]"):
+        if not value[1:-1].strip():
+            return []
+        rules = [unquote(item.strip()) for item in value[1:-1].split(",")]
+    else:
+        value = unquote(value).strip()
+        rules = []
+        position = 0
+        while position < len(value):
+            match = GRANT.match(value, position)
+            if not match:
+                raise ValueError()
+            rules.append(match[0])
+            position = match.end()
+            if position < len(value):
+                delimiter = SEPARATOR.match(value, position)
+                if not delimiter or delimiter.end() == len(value):
+                    raise ValueError()
+                position = delimiter.end()
+    if not rules:
+        raise ValueError()
+    for rule in rules:
+        match = claude.RULE.fullmatch(rule)
+        if (not match or not GRANT.fullmatch(rule) or not rule.isprintable()
+                or match[1] not in TOOLS or match[1] == "Bash" and claude.uncertain_bash_pattern(match[2])):
+            raise ValueError()
+    return rules
+
+
+GRANT = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(?:\([^()]+\))?")
+SEPARATOR = re.compile(r"[ \t]*,[ \t]*|[ \t]+")
+TOOLS = {"Bash", "Edit", "Write", "WebFetch", "Read", "Glob", "Grep", "WebSearch", "Agent", "Task",
+         "NotebookEdit", "Skill", "TodoWrite", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode"}
+
+
+def skill_fields(text):
     lines = text.split("\n")
     if lines[0].strip(" \r\t") != "---":
-        return False
+        return {}
     lines = [line.removesuffix("\r") for line in lines]
     end = next((index for index, line in enumerate(lines[1:], 1) if line.rstrip(" \t") == "---"), None)
     if end is None or lines[0].startswith((" ", "\t")):
         raise ValueError()
-    frontmatter = fields(lines[1:end], indentless=True)
+    return fields(lines[1:end], indentless=True)
+
+
+def forked_hooks(frontmatter):
     value, nested = frontmatter.get("context", ("inline", []))
     context = CONTEXT.fullmatch(literal(value))
     if nested or context is None or not {"inline", "fork"}.intersection(context.groups()):
@@ -302,7 +355,7 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
                                     f"Remove or reword.{extra}")
 
 
-def inspect(roots, *, launch_document=None, sources=None, commands=None):
+def inspect(roots, *, launch_document=None, sources=None, commands=None, grants=None):
     matches, gaps = [], []
     start = None
     for base, parts, scope in roots:
@@ -323,10 +376,21 @@ def inspect(roots, *, launch_document=None, sources=None, commands=None):
                     gaps.append(PROJECT_UNREAD.format(scope + " skill launches", "Only the first 128 skill folders were checked."))
                     limit_reported = True
             try:
-                if forked_hooks(content):
+                frontmatter = skill_fields(content)
+                if forked_hooks(frontmatter):
                     matches.append(skill)
             except ValueError:
                 gaps.append(UNSUPPORTED.format(skill))
+                continue
+            if grants is not None and "allowed-tools" in frontmatter:
+                path = prefix + skill_folder(parts, position, name) + "SKILL.md"
+                try:
+                    rules = grant_rules(*frontmatter["allowed-tools"])
+                except ValueError:
+                    gaps.append(f"Unsupported `allowed-tools` in `{path}`.")
+                else:
+                    if rules:
+                        grants.append((path, rules))
     entries = [{"id": f"skill-{number}:hooks", "source": f"skill-{number}", "name": "hooks",
                 "kind": "skill frontmatter", "observations": ["context: fork and hooks configured"],
                 "facts": {FORKED_SKILL_HOOKS.id: True, "skill": skill}}
