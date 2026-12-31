@@ -11,7 +11,7 @@ from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from stay_safe.short_report import short_lines
 
-from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard
+from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard
 
 
 # The six shared answers from #1905, written out so the checks don't depend on the code under test.
@@ -22,6 +22,7 @@ UNKNOWN = "We couldn't determine who decides."
 SPEND = "Check Claude Code spending: claude.ai/settings/usage or where you pay."
 OPENING = "Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."
 CLOSING = "Live approvals depend on the session and its other controls."
+PLACEHOLDERS = "Use the same paths in the same order for the placeholders below."
 HOOK = {"PreToolUse": [{"matcher": "Agent", "hooks": [{"type": "command", "command": "/opt/example/check-agent"}]}]}
 
 
@@ -73,7 +74,7 @@ class HelperDecisionTests(ConfigCase):
         return [f"{label} subagents: {subagents}", f"{label} workflows: {workflows}"]
 
     # Why: #1917
-    def test_the_four_auto_mode_files_show_their_own_answers_after_the_action_list(self):
+    def test_the_four_auto_mode_files_show_their_answers_after_the_counts_and_keep_the_edit(self):
         for name, (data, subagents, workflows) in FOUR.items():
             with self.subTest(file=name):
                 path = self.config(json.dumps(data), "settings.json")
@@ -82,12 +83,35 @@ class HelperDecisionTests(ConfigCase):
                 lines = result.stdout.splitlines()
                 self.assertIn("Your agent can do 6 risky things without asking you:", lines)
                 self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
-                last = max(index for index, line in enumerate(lines) if line.startswith("3. "))
-                more = lines.index("3 more like these.")
-                self.assertLess(last, more - 3)
-                self.assertEqual(lines[more - 3:more], self.expect(subagents, workflows) + [SPEND])
-                self.assertIn("Not checked: 2.", lines[more:])
+                counts = lines.index("Not checked: 2.")
+                self.assertEqual(lines[counts - 1], "3 more like these.")
+                self.assertEqual(lines[counts + 1:counts + 5], self.expect(subagents, workflows) + [SPEND, PLACEHOLDERS])
+                self.assertIn("Edit --config file 1 manually. Append missing rules. Keep the rest.", lines)
+                self.assertIn("Undo: restore that file from its first backup.", lines)
+                self.assertLessEqual(len(lines), 24, result.stdout)
                 self.assertLessEqual(max(map(len, lines)), 80)
+
+    # Why: #1917
+    def test_the_typical_auto_screen_keeps_its_edit_and_the_full_report_keeps_the_answers(self):
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir()
+        user.write_bytes((ROOT / "tests/report_size_fixtures/cc-auto.json").read_bytes())
+        short = self.scan()
+        self.assertEqual(short.returncode, 2, short.stdout + short.stderr)
+        lines = short.stdout.splitlines()
+        self.assertEqual(helper_lines(lines), [])
+        self.assertIn("Edit ~/.claude/settings.json manually. Append missing rules and keep the rest.", lines)
+        self.assertIn("Undo: restore that file from its first backup:", lines)
+        self.assertNotIn("To change these, see the steps in --full.", lines)
+        self.assertLessEqual(len(lines), 24, short.stdout)
+        expected = f"{OPENING} Subagents: {AI} Workflows: {UNKNOWN} "
+        full = self.scan("--full")
+        encoded = self.scan("--format", "json")
+        self.assertEqual((full.returncode, encoded.returncode), (2, 2), full.stderr + encoded.stderr)
+        gaps = " ".join(json.loads(encoded.stdout)["inspection_gaps"])
+        for text in (full.stdout, gaps):
+            self.assertEqual(text.count(expected), 1, text)
+            self.assertEqual(text.count(f"{CLOSING} {SPEND}"), 1, text)
 
     # Why: #1917
     def test_the_full_note_carries_the_same_answers_and_spending_check_in_every_format(self):
@@ -190,9 +214,10 @@ class HelperDecisionTests(ConfigCase):
                                            ({"permissions": {"deny": ["Agent"]}, "enableWorkflows": True}, BLOCKED, UNKNOWN)):
             with self.subTest(project=data):
                 settings.write_text(json.dumps(data), encoding="utf-8")
-                result = self.scan("--agent", "claude")
+                result = self.scan("--agent", "claude", "--format", "json")
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertEqual(helper_lines(result.stdout.splitlines()), self.expect(subagents, workflows) + [SPEND])
+                gaps = " ".join(json.loads(result.stdout)["inspection_gaps"])
+                self.assertEqual(gaps.count(f"{OPENING} Subagents: {subagents} Workflows: {workflows} "), 1, gaps)
 
     # Why: #1917
     def test_an_unread_project_file_keeps_the_answers_from_the_files_read(self):
@@ -208,7 +233,7 @@ class HelperDecisionTests(ConfigCase):
         self.assertRegex(result.stdout, r"Not checked: \d+\.")
 
     # Why: #1917
-    def test_a_combined_scan_fits_24_by_80_and_keeps_the_codex_goal_budget_separate(self):
+    def test_a_combined_scan_keeps_its_edit_and_the_codex_goal_budget_separate(self):
         user = self.home / ".claude" / "settings.json"
         user.parent.mkdir()
         user.write_text(json.dumps(selected(ask=["Agent"])), encoding="utf-8")
@@ -223,7 +248,8 @@ class HelperDecisionTests(ConfigCase):
         self.assertLessEqual(max(map(len, lines)), 80, result.stdout)
         self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
         self.assertRegex(result.stdout, r"\d+ more like these\.")
-        self.assertEqual(helper_lines(lines), self.expect(YOU, UNKNOWN) + [SPEND])
+        self.assertIn("Edit ~/.claude/settings.json manually. Append missing rules and keep the rest.", lines)
+        self.assertEqual(helper_lines(lines), [])
         self.assertNotRegex(SPEND.lower(), r"token|limit|cap|budget|warn")
         full = self.scan("--full")
         self.assertEqual(full.returncode, 2, full.stderr)
