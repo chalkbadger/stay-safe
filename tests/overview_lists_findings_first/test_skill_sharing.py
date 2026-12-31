@@ -60,9 +60,14 @@ class SkillSharing(SkillCase):
         self.configure(allow=["Bash(git push *)"])
         text = self.reports()[1, "markdown"]
         self.assertIn(SHARE, text)
-        self.assertIn(".claude/skills/demo/SKILL.md", text)
-        self.assertNotIn("sample/SKILL.md", text)
-        self.assertIn("settings-1:permissions.allow.1", text)
+        summary = text.partition("Skills can approve these actions during use")[2].split("\n\n")[0]
+        self.assertIn("~/.claude/skills/sample/SKILL.md", summary)
+        self.assertIn("Bash(git push *)", summary)
+        self.assertNotIn("sample/SKILL.md", text.replace(summary, ""))
+        finding = text.split("### Claude Code finding 1")[1].split("### Claude Code finding 2")[0]
+        self.assertIn(SHARE, finding)
+        self.assertIn(".claude/skills/demo/SKILL.md", finding)
+        self.assertIn("settings-1:permissions.allow.1", finding)
         selected = run_home(self.home, "--agent", "claude", "--config", str(self.settings), cwd=self.project)
         self.assertEqual(selected.returncode, 0, selected.stderr)
         self.assertNotIn(SHARE, selected.stdout)
