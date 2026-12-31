@@ -447,6 +447,13 @@ def short_content(runs, startup=""):
     if failure:
         lines.extend([f"Couldn't read {failure},",
                       "so this can't tell what your agent can do without asking."])
+    notifications = [risk for report, _ in runs if report["harness"] == "Codex"
+                     for risk in report["risks"]
+                     if risk["rule"] == "configured_program" and risk["entry"].endswith(":notify")]
+    if notifications:
+        lines.extend(["When a turn ends, the local `notify` program can receive your messages for",
+                      "that turn and Codex’s final reply. We can’t tell if it forwards them."])
+        total -= len(notifications)
     uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
     if uncertain:
         lines.append("We can't tell which mode Claude Code will use.")
