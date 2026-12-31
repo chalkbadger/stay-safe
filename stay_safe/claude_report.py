@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
-from . import claude_env, claude_web, disclosure
+from . import claude_env, claude_web, disclosure, message_text
 from .selected_file import absolute
 from .save import quote_path
 from . import chalkbadger_data, claude, claude_asks, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
@@ -343,10 +343,11 @@ def selected_file_result(place, readers, scopes, resolution, hosted, discovered_
                   or (resolution and resolution.uncertain) or may_not_load)
     hook = any(handler.get("event") in ("PreToolUse", "PermissionRequest")
                for entry in entries if entry["kind"] == "hook" for handler in entry["facts"].get("handlers", ()))
-    return disclosure.claude_result(layers, locked, *place, unread=unread, implicit_auto=implicit_auto,
+    item = disclosure.claude_result(layers, locked, *place, unread=unread, implicit_auto=implicit_auto,
                                     uncertain_mode=uncertain_mode,
                                     network_approved=any(rule not in claude_web.FETCH for rule in web),
                                     unknown_hook=hook, placed=[])
+    return item, unread, hook
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -1419,16 +1420,26 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                           or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps)))
     selected_results = []
     if selected_place is not None:
-        item = selected_file_result(selected_place, permission_readers, source_scopes, resolution, hosted or cloud,
-                                    discovered_files, gaps, sources_read, project_unread, settings_that_may_not_load,
-                                    entries, implicit_auto, uncertain_mode)
+        item, uncertain, hook = selected_file_result(
+            selected_place, permission_readers, source_scopes, resolution, hosted or cloud, discovered_files,
+            gaps, sources_read, project_unread, settings_that_may_not_load, entries, implicit_auto, uncertain_mode)
         gaps.extend(disclosure.gaps(item))
-        if disclosure.discloses(item):
+        permissions = permission_layers(permission_readers, source_scopes, resolution)[1]
+        messages = list(message_text.routes(entries, eligible, coverage, permissions, item["read"],
+                                            uncertain, hook, gaps))
+        for route in messages:
+            if route["send"] == disclosure.UNDECIDED:
+                gaps.append(f"Check the server and permission rules for {route['rule']}.")
+        possible = [route for route in messages if disclosure.discloses(route)]
+        if disclosure.discloses(item) or possible:
             entries.append({"id": SELECTED_ENTRY, "source": SELECTED_ENTRY.partition(":")[0], "name": "selected file",
                             "kind": "selected file", "observations": [], "facts": {}})
+        if disclosure.discloses(item):
             risks.append(disclosure.finding(item, SELECTED_ENTRY))
+        if possible:
+            risks.append(message_text.finding(possible, SELECTED_ENTRY))
         item.pop("_how", None)
-        selected_results.append(item)
+        selected_results.extend([item, *messages])
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     prompted, edit_tools, skill_actions, skill_details = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,

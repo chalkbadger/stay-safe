@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup, selected_file
+from . import message_text, approval_decision, claude, claude_startup, selected_file
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
@@ -464,8 +464,12 @@ def short_content(runs, startup=""):
                 lines.extend(screen_rows(answer))
         lines.append(SESSION)
     for report, _ in runs:
-        for item in report.get("selected_file", ()):
-            lines.extend(screen_rows(item["summary"]))
+        selected = report.get("selected_file", ())
+        for item in selected:
+            if "provider" not in item:
+                lines.extend(screen_rows(item["summary"]))
+        for line in message_text.screen(selected):
+            lines.extend(screen_rows(line))
     targets = {}
     covered = set()
     counts = lines
@@ -685,4 +689,6 @@ def short_report(runs, args):
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
+    if len(screen) > 24 and any(item.get("provider") for report, _ in runs for item in report.get("selected_file", ())):
+        screen = list(filter(bool, screen))
     return "\n".join([*screen, ""])

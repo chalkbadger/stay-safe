@@ -3159,7 +3159,10 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
 
 def markdown(report, files=None, **options):
     text = harness_markdown(report, files, **options)
-    lines = [f"- {item['summary']}" for item in report.get("selected_file", ())]
+    from . import message_text
+    selected = report.get("selected_file", ())
+    lines = [f"- {item['summary']}" for item in selected]
+    lines.extend(f"- {note}" for note in message_text.notes(selected))
     if not lines:
         return text
     heading, _, rest = text.partition("\n\n")
