@@ -247,4 +247,4 @@ class RiskGroups(FixCase):
         data = json.loads(self.settings.read_bytes())["permissions"]
         self.assertEqual(data["allow"], [login, "Bash(rm *)"])
         self.assertEqual(data["ask"], ["Bash(rm *)"])
-        self.assertIn("contains a credential", self.command(args=["--agent", "claude"])[1])
+        self.assertIn("contains a login", self.command(args=["--agent", "claude"])[1])

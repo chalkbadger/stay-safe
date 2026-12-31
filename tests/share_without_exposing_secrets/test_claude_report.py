@@ -172,11 +172,15 @@ class ClaudeReportSecretsTests(ConfigCase):
                     if options == ("--save",):
                         errors += text
                         text = (checkout / REPORT).read_text(encoding="utf-8")
-                self.assertIn("contains a credential", text)
-                self.assertIn("may contain a credential", text)
-                self.assertIn("settings-1", text)
-                self.assertIn("settings-2: 1 rule contains a credential", text)
-                self.assertIn("5 rules may contain a credential", text)
+                if options:
+                    self.assertIn("contains a credential", text)
+                    self.assertIn("may contain a credential", text)
+                    self.assertIn("settings-1", text)
+                    self.assertIn("settings-2: 1 rule contains a credential", text)
+                    self.assertIn("5 rules may contain a credential", text)
+                else:
+                    self.assertIn("settings-1: 1 rule contains a login, 5 more may.", text.splitlines())
+                    self.assertIn("settings-2: 1 rule contains a login.", text.splitlines())
                 self.assertIn("revoke", text.lower())
                 self.assertNotIn("didn't find anything risky", text)
                 for word in ("Lavender", "Dahlia", "Lily", "Daisy", "Peony", "Hyacinth", "Begonia", "Poppy", "sk-ant-",

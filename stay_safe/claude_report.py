@@ -282,12 +282,17 @@ def login_warnings(risks, paths, files):
             groups.setdefault(source, {}).setdefault(note, []).append(risk)
     tracked = [source for source in groups if source in paths and tracked_settings(paths[source])]
     all_tracked = len(tracked) == len(groups) > 1
-    lines = []
+    lines, short = [], []
     total = 0
     for source, kinds in groups.items():
         label = files.get(source) or source
         if not all_tracked and len(tracked) > 1 and source in tracked:
             label = f"Git: {label}"
+        known = len(kinds.get(claude.KNOWN_CREDENTIAL, ()))
+        possible = len(kinds.get(claude.CREDENTIAL_NOTE, ()))
+        verb = "contains" if known == 1 else "contain" if known else "may contain"
+        extra = f", {possible} more may" if known and possible else ""
+        short.append(f"{label}: {count(known or possible, 'rule', 'rules')} {verb} a login{extra}.")
         start = len(lines)
         for note, group in kinds.items():
             total += len(group)
@@ -301,12 +306,14 @@ def login_warnings(risks, paths, files):
             lines.append("Git tracks this file. Its logins may already be shared." if len(tracked) == 1 else
                          "Git tracks these files. Their logins may already be shared." if all_tracked else
                          "Logins in files marked Git may already be shared.")
+            short.append(lines[-1])
             first["_export_notes"] = (*first.get("_export_notes", ()), lines[-1])
     if lines:
         advice = "Revoke logins with the issuer. Remove those allow rules by hand."
         lines.append(advice)
+        short.append(advice)
         first["advice"] += " " + advice
-    return total, lines
+    return total, lines, short
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -1439,7 +1446,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if any(risk["rule"] == PROJECT_LAUNCH.id for risk in risks):
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
-    login_count, warnings = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
+    login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
     return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
             "_protection_notes": protections,
             "sources": inputs.entries,
@@ -1447,6 +1454,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_selection_count": 0 if discovered else len(paths),
             "_edit_tools": edit_tools,
             "_login_warnings": warnings,
+            "_short_logins": short_logins,
             "_login_count": login_count,
             "_skill_actions": skill_actions,
             "_skill_note": skill_note,
