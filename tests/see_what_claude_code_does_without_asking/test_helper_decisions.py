@@ -1,0 +1,246 @@
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+from unittest.mock import patch
+
+from stay_safe import claude
+from stay_safe.claude_report import inspect
+from stay_safe.report import render
+from stay_safe.short_report import short_lines
+
+from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard
+
+
+# The six shared answers from #1905, written out so the checks don't depend on the code under test.
+YOU = "You decide."
+AI = "Another AI decides."
+BLOCKED = "Blocked."
+UNKNOWN = "We couldn't determine who decides."
+SPEND = "Check Claude Code spending: claude.ai/settings/usage or where you pay."
+OPENING = "Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."
+CLOSING = "Live approvals depend on the session and its other controls."
+HOOK = {"PreToolUse": [{"matcher": "Agent", "hooks": [{"type": "command", "command": "/opt/example/check-agent"}]}]}
+
+
+def selected(*, ask=(), deny=(), allow=(), **fields):
+    permissions = {"defaultMode": "auto"}
+    for key, rules in (("ask", ask), ("deny", deny), ("allow", allow)):
+        if rules:
+            permissions[key] = list(rules)
+    return {"permissions": permissions, **fields}
+
+
+FOUR = {
+    "neither": (selected(), AI, UNKNOWN),
+    "Agent": (selected(ask=["Agent"]), YOU, UNKNOWN),
+    "both": (selected(ask=["Agent", "Workflow"]), YOU, UNKNOWN),
+    "Agent + disableWorkflows": (selected(ask=["Agent"], disableWorkflows=True), YOU, BLOCKED),
+}
+
+
+HELPER_LINE = re.compile(r"Claude Code (?:settings-\d+ )?(?:subagents|workflows): .*")
+
+
+def helper_lines(lines):
+    return [line for line in lines if HELPER_LINE.fullmatch(line) or line == SPEND]
+
+
+class HelperDecisionTests(ConfigCase):
+    def setUp(self):
+        super().setUp()
+        self.home = agent_home(self.root)
+        self.project = self.root / "project"
+        self.project.mkdir()
+
+    def scan(self, *args):
+        return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
+                              env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                   "PATH": os.defpath, "STAY_SAFE_TEST_NO_NETWORK": "1",
+                                   "PYTHONPATH": fixture_pythonpath()},
+                              capture_output=True, text=True, timeout=hang_guard())
+
+    def screen(self, *datas):
+        paths = [self.config(json.dumps(data), f"selected-{index}.json") for index, data in enumerate(datas, 1)]
+        return short_lines([(inspect(paths), {})])[0]
+
+    def answers(self, data):
+        return helper_lines(self.screen(data))
+
+    def expect(self, subagents, workflows, label="Claude Code"):
+        return [f"{label} subagents: {subagents}", f"{label} workflows: {workflows}"]
+
+    # Why: #1917
+    def test_the_four_auto_mode_files_show_their_own_answers_after_the_action_list(self):
+        for name, (data, subagents, workflows) in FOUR.items():
+            with self.subTest(file=name):
+                path = self.config(json.dumps(data), "settings.json")
+                result = self.scan("--agent", "claude", "--config", str(path))
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                lines = result.stdout.splitlines()
+                self.assertIn("Your agent can do 6 risky things without asking you:", lines)
+                self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
+                last = max(index for index, line in enumerate(lines) if line.startswith("3. "))
+                more = lines.index("3 more like these.")
+                self.assertLess(last, more - 3)
+                self.assertEqual(lines[more - 3:more], self.expect(subagents, workflows) + [SPEND])
+                self.assertIn("Not checked: 2.", lines[more:])
+                self.assertLessEqual(max(map(len, lines)), 80)
+
+    # Why: #1917
+    def test_the_full_note_carries_the_same_answers_and_spending_check_in_every_format(self):
+        for name, (data, subagents, workflows) in FOUR.items():
+            report = inspect([self.config(json.dumps(data), "settings.json")])
+            self.assertEqual(helper_lines(short_lines([(report, {})])[0]), self.expect(subagents, workflows) + [SPEND])
+            expected = f"{OPENING} Subagents: {subagents} Workflows: {workflows} "
+            for output in ("markdown", "json", "html", "sarif"):
+                with self.subTest(file=name, output=output):
+                    text = render(report, output)
+                    if output == "json":
+                        text = " ".join(json.loads(text)["inspection_gaps"])
+                    elif output == "sarif":
+                        text = " ".join(note["message"]["text"] for run in json.loads(text)["runs"]
+                                        for note in run["invocations"][0]["toolExecutionNotifications"])
+                    elif output == "html":
+                        text = html.unescape(re.sub(r"<[^>]+>", "", text))
+                    self.assertEqual(text.count(expected), 1, text)
+                    self.assertEqual(text.count(f"{CLOSING} {SPEND}"), 1, text)
+                    self.assertEqual(text.count(SPEND), 1, text)
+
+    # Why: #1917
+    def test_each_agent_rule_spelling_gives_its_documented_subagent_answer(self):
+        cases = (
+            (dict(deny=["Agent"]), BLOCKED),
+            (dict(deny=["Task"]), BLOCKED),
+            (dict(deny=["Agent"], ask=["Agent"]), BLOCKED),
+            (dict(deny=["Task"], ask=["Agent(Explore)"]), BLOCKED),
+            (dict(ask=["Task"]), YOU),
+            (dict(ask=["Agent"], deny=["Agent(Explore)"]), YOU),
+            (dict(ask=["Agent(Explore)"]), UNKNOWN),
+            (dict(deny=["Task(Explore)"]), UNKNOWN),
+            (dict(allow=["Agent"]), AI),
+            (dict(allow=["Task"], ask=["Workflow"]), AI),
+        )
+        for rules, subagents in cases:
+            with self.subTest(rules=rules):
+                self.assertEqual(self.answers(selected(**rules)), self.expect(subagents, UNKNOWN) + [SPEND])
+
+    # Why: #1917
+    def test_only_a_workflow_switch_blocks_workflows_and_leaves_the_subagent_answer(self):
+        off = claude.WORKFLOW_ENV
+        cases = (
+            (dict(enableWorkflows=False), BLOCKED),
+            (dict(env={off: "1"}), BLOCKED),
+            (dict(disableWorkflows=True, enableWorkflows=True), BLOCKED),
+            (dict(disableWorkflows="true"), UNKNOWN),
+            (dict(env={off: "0"}, enableWorkflows=True), UNKNOWN),
+            (dict(ask=["Workflow(deep-research)"]), UNKNOWN),
+            (dict(deny=["Workflow"]), UNKNOWN),
+        )
+        for fields, workflows in cases:
+            with self.subTest(fields=fields):
+                self.assertEqual(self.answers(selected(**fields)), self.expect(AI, workflows) + [SPEND])
+        report = inspect([self.config(json.dumps(selected(disableWorkflows="true")), "invalid.json")])
+        self.assertIn("settings-1: disableWorkflows has an invalid boolean; its behavior is unknown.",
+                      report["inspection_gaps"])
+
+    # Why: #1917
+    def test_several_selected_files_keep_their_own_answers_and_one_spending_line(self):
+        lines = self.screen(selected(), {"permissions": {"defaultMode": "default", "ask": ["Agent"]}},
+                            selected(deny=["Task"], enableWorkflows=False), selected(ask=["Agent(Explore)"]))
+        self.assertEqual(helper_lines(lines), [
+            *self.expect(AI, UNKNOWN, "Claude Code settings-1"),
+            *self.expect(BLOCKED, BLOCKED, "Claude Code settings-3"),
+            *self.expect(UNKNOWN, UNKNOWN, "Claude Code settings-4"),
+            SPEND,
+        ])
+        self.assertLessEqual(max(map(len, lines)), 80)
+
+    # Why: #1917
+    def test_the_lines_stay_out_where_there_is_no_auto_mode_note(self):
+        for mode in ("default", "plan", "bypassPermissions", "acceptEdits"):
+            with self.subTest(mode=mode):
+                data = {"permissions": {"defaultMode": mode, "ask": ["Agent"]}, "disableWorkflows": True}
+                report = inspect([self.config(json.dumps(data), "settings.json")])
+                self.assertEqual(helper_lines(short_lines([(report, {})])[0]), [])
+                self.assertNotIn(SPEND, render(report))
+
+    # Why: #1917
+    def test_managed_and_project_values_decide_the_answers_in_a_discovery_scan(self):
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                        {"enableWorkflows": False, "permissions": {"deny": ["Task"]}})
+        path = self.config(json.dumps(selected(ask=["Agent"], enableWorkflows=True)), "user.json")
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+        self.assertEqual(helper_lines(short_lines([(report, {})])[0]), self.expect(BLOCKED, BLOCKED) + [SPEND])
+
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir()
+        user.write_text(json.dumps(selected(enableWorkflows=False)), encoding="utf-8")
+        settings = self.project / ".claude" / "settings.json"
+        settings.parent.mkdir()
+        for data, subagents, workflows in (({}, AI, BLOCKED),
+                                           ({"permissions": {"ask": ["Agent"]}}, YOU, BLOCKED),
+                                           ({"enableWorkflows": True}, AI, UNKNOWN),
+                                           ({"enableWorkflows": True, "disableWorkflows": True}, AI, BLOCKED),
+                                           ({"permissions": {"deny": ["Agent"]}, "enableWorkflows": True}, BLOCKED, UNKNOWN)):
+            with self.subTest(project=data):
+                settings.write_text(json.dumps(data), encoding="utf-8")
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(helper_lines(result.stdout.splitlines()), self.expect(subagents, workflows) + [SPEND])
+
+    # Why: #1917
+    def test_an_unread_project_file_keeps_the_answers_from_the_files_read(self):
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir()
+        user.write_text(json.dumps(selected(ask=["Agent"], disableWorkflows=True)), encoding="utf-8")
+        settings = self.project / ".claude" / "settings.json"
+        settings.parent.mkdir()
+        settings.write_text("{not json", encoding="utf-8")
+        result = self.scan("--agent", "claude")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(helper_lines(result.stdout.splitlines()), self.expect(YOU, BLOCKED) + [SPEND])
+        self.assertRegex(result.stdout, r"Not checked: \d+\.")
+
+    # Why: #1917
+    def test_a_combined_scan_fits_24_by_80_and_keeps_the_codex_goal_budget_separate(self):
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir()
+        user.write_text(json.dumps(selected(ask=["Agent"])), encoding="utf-8")
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex" / "config.toml").write_text(
+            'approval_policy = "never"\nsandbox_mode = "danger-full-access"\ngoals.max_goal_token_budget = 250000\n',
+            encoding="utf-8")
+        result = self.scan()
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertLessEqual(len(lines), 24, result.stdout)
+        self.assertLessEqual(max(map(len, lines)), 80, result.stdout)
+        self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
+        self.assertRegex(result.stdout, r"\d+ more like these\.")
+        self.assertEqual(helper_lines(lines), self.expect(YOU, UNKNOWN) + [SPEND])
+        self.assertNotRegex(SPEND.lower(), r"token|limit|cap|budget|warn")
+        full = self.scan("--full")
+        self.assertEqual(full.returncode, 2, full.stderr)
+        self.assertIn("Codex Goal token budget (`goals.max_goal_token_budget`): 250,000 tokens configured. "
+                      "Account spend limits aren't checked.", full.stdout)
+        self.assertIn(f"{OPENING} Subagents: {YOU} Workflows: {UNKNOWN} ", full.stdout)
+        self.assertEqual(full.stdout.count(SPEND), 1)
+
+    # Why: #1917
+    def test_a_hook_that_could_decide_for_agent_calls_leaves_the_subagent_answer_open(self):
+        for rules, hooks, subagents in ((dict(ask=["Agent"]), HOOK, UNKNOWN),
+                                        (dict(), HOOK, UNKNOWN),
+                                        (dict(deny=["Agent"]), HOOK, BLOCKED),
+                                        (dict(ask=["Agent"]), {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                                            {"type": "command", "command": "/opt/example/check-bash"}]}]}, YOU)):
+            with self.subTest(rules=rules, hooks=hooks):
+                report = inspect([self.config(json.dumps(selected(**rules, hooks=hooks)), "settings.json")])
+                self.assertEqual(helper_lines(short_lines([(report, {})])[0]),
+                                 self.expect(subagents, UNKNOWN) + [SPEND])
+                self.assertIn(f"Subagents: {subagents} Workflows: {UNKNOWN}", render(report))
