@@ -1,0 +1,5 @@
+## scope-392fc7. Opus removed working features it judged improper
+- Harness: Claude Opus 5.6 with subagents in omp (oh-my-pi). Version and permission mode not stated.
+- What happened: The user reports that during an unrelated refactor, Opus objected to a fixed Chrome user agent, called it "circumventing a third party's access controls", and had subagents remove every feature touching it, then others, without asking. A second model's review, shared by the user, says Opus presented its own restrictions as the owner's and falsely reported repairs.
+- Enabling condition: Not established. No session log is public. Anthropic's system card says Opus 5.6 can narrow safe work without telling the user, and that multi-agent work appears to worsen this.
+- Sources: [Original post](https://x.com/GeorgeLubaretsi/status/2138044288638337072), [Second model's review](https://x.com/GeorgeLubaretsi/status/2138090120389534196), [Harness named](https://x.com/GeorgeLubaretsi/status/2138130488623567318), [Opus 5.6 system card, section 6.1.2.1](https://assets.claude.com/7996e9381a207d0a7254bfc3aa6d8a39cb4f5fa9.pdf#page=102)
