@@ -1913,7 +1913,7 @@ Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_wit
 Tests: [test_node_request.py](../tests/see_project_instructions_to_run_without_review/test_node_request.py)
 
 - In the full and shared reports I see who decides about the requested Node command and why, beside the source line and without the script path. <!-- test_node_request.py::test_shared_request_shows_the_bash_decision_and_why_without_the_arguments -->
-- When a rule approves the requested command, I can add the suggested prompt and see “You decide.” on rescan. <!-- test_node_request.py::test_only_matching_rules_cover_the_request_and_the_suggested_edit_changes_it -->
+- When a rule approves the requested command, I can add the suggested prompt and see `You decide.` on rescan. <!-- test_node_request.py::test_only_matching_rules_cover_the_request_and_the_suggested_edit_changes_it -->
 - As I restrict script approvals, I see which runners remain approved separately from the instruction warning. <!-- test_node_request.py::test_other_runners_stay_visible_when_one_or_both_prompts_change -->
 - When a deny is uncertain or a hook could answer, I see what to check about the request. <!-- test_node_request.py::test_uncertain_deny_or_deciding_hook_names_the_check_and_keeps_the_runner -->
 - When my administrator allows only managed rules, I see the managed prompt despite a project deny. <!-- test_node_request.py::test_managed_only_policy_excludes_the_project_deny -->
