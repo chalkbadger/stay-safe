@@ -1223,7 +1223,9 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
 CODE_PREFIXES = (*INTERPRETERS, "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
-                 "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx")
+                 "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx",
+                 "awk", "env", "powershell")
+PROJECT_SCRIPT = re.compile(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*")
 PUSH_COMMAND = "git push"
 FORCE_PUSH_RULES = ("git push *--force*", "git push -f*", "git push * -f*")
 BRANCH_PUSH_RULES = {branch: (f"git push * {branch}", f"git push *:{branch}") for branch in ("main", "master")}
@@ -2210,7 +2212,7 @@ class SettingsReader(Reader):
                 facts["auto_drops_code"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True
-            if not self.private and re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
+            if not self.private and PROJECT_SCRIPT.fullmatch(spec):
                 facts["runner_command"] = "npm run test" if spec == "npm test" else spec
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)
         elif found[1] == "WebFetch":
