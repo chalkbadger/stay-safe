@@ -187,6 +187,9 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
         scope = " ".join(json.loads(self.scan("json").stdout)["scope"])
         self.assertIn("--include-private", scope)
         self.assertNotIn(hint, scope)
+        included = json.loads(self.scan("json", "--include-private").stdout)
+        self.assertIn(".claude/settings.local.json", included["auto_memory"]["sources"].values())
+        self.assertEqual([entry["observations"] for entry in included["catalog"] if entry["name"] == ENABLED], [["false"]])
         self.assertIn(hint, " ".join(full_scope().split()))
         for output in ("markdown", "json"):
             with self.subTest(output=output):

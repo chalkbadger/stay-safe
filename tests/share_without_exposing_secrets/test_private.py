@@ -36,3 +36,20 @@ class PrivateOutput(ConfigCase):
                 output += page
             self.assertIn("git push", scan.stdout)
             self.assertNotRegex(output.lower(), "orchard|kiwitask|violet|hiddenarg|orchidserver|petaltool|fake_login")
+
+    # Why: #1871
+    def test_private_runner_does_not_link_the_matching_launch(self):
+        from tests.support import run_home
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        folder = self.root / "project"
+        path = folder / ".claude/settings.json"
+        path.parent.mkdir(parents=True)
+        (folder / "package.json").write_text('{"scripts":{"kiwiTask":"claude --dangerously-skip-permissions -p hi"}}')
+        path.write_text('{"permissions":{"allow":["Bash(npm run kiwiTask)"]}}')
+        shared = run_home(home, cwd=folder)
+        path.rename(path.parent / "settings.local.json")
+        private = run_home(home, "--include-private", cwd=folder)
+        self.assertIn("[Launch 1]", shared.stdout)
+        self.assertIn("saved_approval", private.stdout)
+        self.assertNotIn("[Launch 1]", private.stdout)
+        self.assertNotIn("kiwiTask", private.stdout + private.stderr)

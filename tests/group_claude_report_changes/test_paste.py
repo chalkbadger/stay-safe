@@ -629,7 +629,7 @@ class Paste(ConfigCase):
                 discovery = run_home(home, cwd=project)
                 self.assertEqual(discovery.returncode, 2)
                 args = ("--agent", "claude", "--config", ".claude/settings.local.json")
-                self.assertIn(" ".join(args), discovery.stdout)
+                self.assertIn("--full --include-private", discovery.stdout)
                 selected = run_home(home, *args, cwd=project)
                 self.assertEqual(selected.returncode, 0)
                 data = json.loads(original)
