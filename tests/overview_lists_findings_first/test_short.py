@@ -291,6 +291,7 @@ class ShortReport(ConfigCase):
                 prefix = r"\d+\. " if state == "approved" else ""
                 self.assertRegex(result.stdout, "(?m)^" + prefix + "Open a GitHub issue +" + state)
                 self.assertEqual(result.stdout.count("Open a GitHub issue"), 1)
+                self.assertNotIn("github.create_issue", result.stdout)
                 if not switch:
                     self.assertIn("2 risky things" if mode == "approve" else "1 risky thing", result.stdout)
                     self.assertIn("Also found: 2 more.", result.stdout)
