@@ -39,6 +39,71 @@ class ShortReport(ConfigCase):
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
+    # Why: #1906
+    def test_file_sending_names_the_remaining_approvals(self):
+        curl, api = "Bash(curl *)", "Bash(gh api *)"
+        both = [curl, api]
+        pair = "curl and GitHub CLI"
+        path = self.root / "settings.json"
+        for allow, limits, reason in (
+            ([curl], {}, "curl"), ([api], {}, "GitHub CLI"),
+            (both, {}, pair), (both[::-1], {}, pair),
+            (["Bash(gh api:*)", "Bash(curl:*)", "Bash(curl https://private.invalid/*)"],
+             {"ask": ["Bash(curl https://private.invalid/*)"]}, pair),
+            (both, {"ask": [curl]}, "GitHub CLI"), (both, {"deny": [curl]}, "GitHub CLI"),
+            (both, {"ask": [api]}, "curl"), (both, {"deny": [api]}, "curl"),
+            (both, {"ask": both}, ""), (both, {"deny": both}, ""),
+        ):
+            with self.subTest(allow=allow, limits=limits):
+                data = {"permissions": {"defaultMode": "default", "allow": allow, **limits},
+                        "env": {"ANTHROPIC_BASE_URL": "https://gateway.invalid"}}
+                self.config(json.dumps(data), path)
+                result = self.scan("--agent", "claude", "--config", str(path))
+                self.assertEqual(result.returncode, 2 if "deny" in limits else 0, result.stdout)
+                self.assertTrue(result.stdout.startswith("Someone else could control"))
+                self.assertNotIn(".invalid", result.stdout)
+                self.assertEqual("Not checked:" in result.stdout, "deny" in limits)
+                rows = re.findall(r"^\d+\. Send your files out +(.+)$", result.stdout, re.M)
+                self.assertEqual(rows, ["you approved " + reason] if reason else [])
+
+    # Why: #1906
+    def test_separate_file_sending_approvals_and_unread_snapshot(self):
+        first, second = self.root / "one.json", self.root / "two.json"
+        args = "--agent", "claude", "--config", str(first), "--config", str(second)
+        self.config('{"permissions":{"defaultMode":"default","allow":["Bash(curl *)"]}}', first)
+        unread = self.scan(*args)
+        self.assertEqual(unread.returncode, 2)
+        self.assertIn("Couldn't read a selected settings file", unread.stdout)
+        self.assertIn("curl", unread.stdout)
+        self.assertNotIn("GitHub CLI", unread.stdout)
+        self.config('{"permissions":{"defaultMode":"default","allow":["Bash(gh api *)"],"ask":["Bash(curl *)"]}}', second)
+        result = self.scan(*args)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("file 1: curl, file 2: GitHub CLI", result.stdout)
+        self.assertEqual(result.stdout.count("Send your files out"), 1)
+
+    # Why: #1906
+    def test_file_sending_keeps_runner_and_names_overflow_on_combined_screen(self):
+        agent_home(self.root, claude="", codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+        rules = ["Bash(curl *)", "Bash(gh api *)", "Bash(node *)", "Bash(rm *)"]
+        for extra in ([], ["Bash(git push *)"]):
+            with self.subTest(extra=extra):
+                data = {"permissions": {"defaultMode": "default", "allow": rules + extra},
+                        "env": {"ANTHROPIC_BASE_URL": "https://gateway.invalid"}}
+                self.config(json.dumps(data), self.home / ".claude/settings.json")
+                result = self.scan()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                text = result.stdout
+                self.assertTrue(text.startswith("Someone else could control"))
+                self.assertIn("1. Claude: Run any code", text)
+                self.assertIn("A hijacked agent could reach other people", text)
+                self.assertIn("Claude: Delete files", text)
+                self.assertIn("1 more like these." if extra else "3. Claude: Send your files out", text)
+                self.assertIn("curl and GitHub CLI", text)
+                self.assertIn("--full", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
     # Why: #466
     def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
         settings = self.home / ".claude/settings.json"
