@@ -24,7 +24,7 @@ def group_claude_findings(risks):
         if claude_startup.is_startup_flag(risk):
             flags.append(risk)
             continue
-        if "_web_group" in risk or (risk["rule"] == "saved_approval" and claude.CREDENTIAL_NOTE not in risk["configured_evidence"]):
+        if "_web_group" in risk or (risk["rule"] == "saved_approval" and not claude.credential_note(risk["configured_evidence"])):
             source = ("web", risk["_web_group"]) if "_web_group" in risk else risk["entry"].partition(":")[0]
             group = sources.setdefault(source, [])
             group.append(risk)

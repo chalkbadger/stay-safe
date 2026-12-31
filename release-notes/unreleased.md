@@ -1,5 +1,6 @@
 # Unreleased
 
+- Claude Code reports flag logins in saved Bash approvals, count affected rules by file and warn when Git tracks the file. Revoke the login and remove the rule by hand.
 - The short report flags Claude Code approvals for project scripts and splits approvals of unknown risk into exact commands and broader rules. Open arguments for `awk`, `env` and `powershell` now trigger the warning about running code.
 
 - Claude Code scans now show actions a personal or project skill approves while in use and identify skill rules that let a hijacked agent reach other people through your account.

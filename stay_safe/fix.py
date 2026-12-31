@@ -81,6 +81,8 @@ def outcome(groups, after):
     for report, files in after:
         claude = report["harness"] == HARNESS
         if claude:
+            for line in report.get("_login_warnings", ()):
+                print(line)
             if report.get("_private_requested"):
                 full += " --include-private"
             unread = any(item["status"] == "skipped" and item["source"].endswith(("settings.json", "settings.local.json"))

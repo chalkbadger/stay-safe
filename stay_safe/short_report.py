@@ -384,7 +384,8 @@ UNRATED_PREFIX = "We can't rate"
 
 def short_content(runs, startup=""):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes = action_list(runs)
-    lines = []
+    lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
+    total -= sum(report.get("_login_count", 0) for report, _ in runs)
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
     if failure:
         lines.extend([f"Couldn't read {failure},",
