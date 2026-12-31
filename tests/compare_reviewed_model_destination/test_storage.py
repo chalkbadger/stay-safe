@@ -1,3 +1,4 @@
+import errno
 import os
 import stat
 import sys
@@ -105,6 +106,21 @@ class StorageTests(DestinationCase):
         self.assertEqual((stat.S_IMODE(new.st_mode), new.st_nlink), (0o600, 1))
         self.assertEqual(os.pread(handle, 4096, 0), before)
         self.assertNotEqual(saved.read_bytes(), before)
+        self.assertEqual(self.compare(0), comparison(SAME))
+
+    # Why: #1911
+    def test_a_failed_staging_write_leaves_only_the_earlier_review(self):
+        self.settings("https://gw-one.example.test")
+        self.save()
+        saved = self.saved_file()
+        before = saved.read_bytes()
+        self.settings("https://gw-two.example.test")
+        with patch("stay_safe.fix_files.os.fsync", side_effect=OSError(errno.ENOSPC, "fixture")):
+            self.assertEqual(self.inline("save"), (1, "", NOT_SAVED_STORE))
+        self.assertEqual(self.store_files(), [saved.name])
+        self.assertEqual(saved.read_bytes(), before)
+        self.assertEqual(self.inline("save")[0], 0)
+        self.assertEqual(self.store_files(), [saved.name])
         self.assertEqual(self.compare(0), comparison(SAME))
 
     # Why: #1911

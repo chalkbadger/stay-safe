@@ -1,6 +1,6 @@
 import os
 
-from tests.destination_support import (CHANGED, MISSING, NO_REVIEW, OTHER, SAME, SAME_NONE, UNREADABLE, VALUE,
+from tests.destination_support import (GATEWAY, CHANGED, MISSING, NO_REVIEW, OTHER, SAME, SAME_NONE, UNREADABLE, VALUE,
                                        DestinationCase, comparison)
 
 
@@ -19,14 +19,16 @@ class OriginTests(DestinationCase):
                                ("http://gw-one.example.test:80", "HTTP://gw-one.example.test"),
                                ("https://gw-one.example.test:8443", "https://gw-one.example.test:8443/"),
                                ("https://[2001:DB8::1]", "https://[2001:db8::1]:443"),
-                               ("https://user@gw-one.example.test", "https://other:secret@gw-one.example.test")):
+                               ("https://user@gw-one.example.test", "https://other:secret@gw-one.example.test"),
+                               ("https://bücher.example.test", "https://BÜCHER.example.test")):
             with self.subTest(saved=saved, current=current):
                 self.check(saved, current, 0, comparison(SAME))
         for saved, current in (("https://gw-one.example.test", "http://gw-one.example.test"),
                                ("https://gw-one.example.test", "https://gw-one.example.test:8443"),
                                ("http://gw-one.example.test", "http://gw-one.example.test:443"),
                                ("https://gw-one.example.test", "https://gw-one.example.test."),
-                               ("https://gw-one.example.test", "https://gw-one.example.tes")):
+                               ("https://gw-one.example.test", "https://gw-one.example.tes"),
+                               ("https://gw-one.example.test:8443", "http://gw-one.example.test:8443")):
             with self.subTest(saved=saved, current=current):
                 self.check(saved, current, 3, comparison(CHANGED))
 
@@ -46,12 +48,13 @@ class OriginTests(DestinationCase):
         for current in (123, "", " https://gw-one.example.test", "https://gw-one.example.test\n", "https://[::1",
                         "ftp://gw-one.example.test", "gw-one.example.test", "https:gw-one.example.test",
                         "https:///gw-one.example.test", "https://gw-one.example.test:99999",
+                        "https://gw-one.example.test|", "https://gw-one.example%2etest", "https://[fe80::1%25eth0]",
+                        "https://gw-one.example.test^", "https://[gw-one.example.test]",
                         "https://gw-one.example.test\\@gw-two.example.test", "file:///tmp/socket", None):
             with self.subTest(current=current):
                 expected = [VALUE] if current is not None else [MISSING]
                 self.check("https://gw-one.example.test", current, 2, comparison(expected, warning=current is not None))
-        for raw in ("{", "[]", '{"env": {"ANTHROPIC_BASE_URL": "https://a.example.test", "ANTHROPIC_BASE_URL": "https://b.example.test"}}',
-                    '{"env": ["ANTHROPIC_BASE_URL"]}', '{"env": {"ANTHROPIC_BASE_URL": NaN}}'):
+        for raw in ("{", "[]", '{"env": ["ANTHROPIC_BASE_URL"]}', '{"env": {"ANTHROPIC_BASE_URL": NaN}}'):
             with self.subTest(raw=raw):
                 self.settings("https://gw-one.example.test")
                 self.assertEqual(self.inline("save")[0], 0)
@@ -92,6 +95,7 @@ class OriginTests(DestinationCase):
         self.settings("https://gw-one.example.test")
         self.assertEqual(self.inline("save")[0], 0)
         for current, reason in (("ftp://gw-two.example.test", VALUE[len("Comparison unavailable: "):]),
+                                ("https://gw-two.example.test|", VALUE[len("Comparison unavailable: "):]),
                                 ({"ANTHROPIC_BASE_URL": "https://gw-two.example.test",
                                   "ANTHROPIC_VERTEX_BASE_URL": "https://gw-two.example.test"},
                                  OTHER[len("Comparison unavailable: "):])):
@@ -100,3 +104,19 @@ class OriginTests(DestinationCase):
                 self.assertEqual(self.inline("save"), (1, "", f"Not saved: {reason}\n"))
                 self.settings("https://GW-ONE.example.test/other")
                 self.assertEqual(self.inline(), (0, comparison(SAME), ""))
+
+    # Why: #1911
+    def test_duplicate_keys_are_read_as_the_ordinary_scan_reads_them_and_keep_the_gateway_warning(self):
+        for raw, status, result in (
+                ('{"includeCoAuthoredBy": true, "includeCoAuthoredBy": false, '
+                 '"env": {"ANTHROPIC_BASE_URL": "https://gw-one.example.test"}}', 0, SAME),
+                ('{"env": {"ANTHROPIC_BASE_URL": "https://gw-two.example.test", '
+                 '"ANTHROPIC_BASE_URL": "https://gw-one.example.test"}}', 0, SAME),
+                ('{"env": {"ANTHROPIC_BASE_URL": "https://gw-one.example.test", '
+                 '"ANTHROPIC_BASE_URL": "https://gw-two.example.test"}}', 3, CHANGED)):
+            with self.subTest(raw=raw):
+                self.settings("https://gw-one.example.test")
+                self.assertEqual(self.inline("save")[0], 0)
+                self.settings(raw=raw)
+                self.assertEqual(self.inline(), (status, comparison(result), ""))
+                self.assertEqual(self.scan("--agent", "claude").stdout.splitlines()[:len(GATEWAY)], GATEWAY)
