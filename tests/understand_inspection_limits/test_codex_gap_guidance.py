@@ -11,7 +11,7 @@ from tests.support import section
 
 
 class CodexGapGuidanceTests(unittest.TestCase):
-    # Why: #1331, #1335, #1349, #958, #1645, #1646, #1648
+    # Why: #1331, #1335, #1349, #958, #1645, #1646, #1648, #1851
     def test_codex_reader_gaps_get_guidance(self):
         calls = set()
         emitted = set()
@@ -51,7 +51,7 @@ class CodexGapGuidanceTests(unittest.TestCase):
                  "windows": {"sandbox": "elevated"}, "permissions": {"example": {"filesystem": {"example": "deny"}}},
                  "shell_environment_policy": {"inherit": False, "ignore_default_excludes": "", "include_only": []},
                  "projects": {"one": {"trust_level": "untrusted"}, "two": False}, "profiles": {"demo": {}, "bad": False},
-                 "model_provider": False, "notify": False, "web_search": False, "features": {"apps": "true"},
+                 "model_provider": False, "openai_base_url": False, "notify": False, "web_search": False, "features": {"apps": "true"},
                  "hooks": {"SessionStart": False, "SessionEnd": [False]}, "apps": {"_default": False},
                  "plugins": {}, "unrecognized": False, "otel": {"headers_helper": "example"},
                  "mcp_servers": {"invalid": False}},

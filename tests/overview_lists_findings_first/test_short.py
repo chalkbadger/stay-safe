@@ -491,3 +491,52 @@ class ShortReport(ConfigCase):
         fixture.point_to(fixture.executable(fixture.versions / "2.1.227"))
         path.write_text("{}")
         self.assertNotIn("starts in auto mode", self.scan().stdout)
+
+    # Why: #1850, #1851
+    def test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values(self):
+        folder = self.project / ".claude"
+        folder.mkdir()
+        settings = folder / "settings.json"
+        codex = self.home / ".codex"
+        codex.mkdir()
+        base = 'approval_policy="never"\nsandbox_mode="danger-full-access"\n'
+        self.config(base + 'openai_base_url="https://private-openai.invalid"', codex / "config.toml")
+        for env in ({"https_proxy": "https://private-proxy.invalid", "NODE_EXTRA_CA_CERTS": "/private-cert"},
+                    {"HTTP_PROXY": "http://private-proxy.invalid", "NODE_TLS_REJECT_UNAUTHORIZED": "0",
+                     "ANTHROPIC_BASE_URL": "https://private-endpoint.invalid"}):
+            with self.subTest(names=list(env)):
+                self.config(json.dumps({"env": env}), settings)
+                text = self.scan().stdout
+                actions, marker, routing = text.partition("Configured model routing")
+                self.assertTrue(marker, text)
+                self.assertIn("Run any command anywhere", actions)
+                self.assertNotIn("openai_base_url", actions)
+                self.assertIn("config-1: openai_base_url", routing)
+                self.assertIn("settings-1: project proxy", routing)
+                self.assertIn("extra CA configured" if "NODE_EXTRA_CA_CERTS" in env else "certificate checks disabled",
+                              routing)
+                for key in env:
+                    self.assertIn(key, routing)
+                    self.assertNotIn(key, actions)
+                self.assertIn("could rewrite model replies", routing)
+                self.assertNotIn("private-", text)
+                self.assertNotIn("without asking", routing)
+                for agent, key in (("claude", "project proxy"), ("codex", "openai_base_url")):
+                    notice = self.scan("--agent", agent, "--startup-summary").stdout
+                    self.assertIn(key, notice)
+                    self.assertNotIn("private-", notice)
+
+    # Why: #1850, #1851
+    def test_short_routing_notice_excludes_legacy_addresses_and_inactive_overrides(self):
+        folder = self.project / ".claude"
+        folder.mkdir()
+        self.config('{"env":{"ANTHROPIC_BASE_URL":"private-endpoint","HTTPS_PROXY":"private-proxy"}}',
+                    folder / "settings.json")
+        codex = self.home / ".codex"
+        codex.mkdir()
+        self.config('openai_base_url="private-override"\nmodel_provider="other"\n'
+                    '[model_providers.other]\nbase_url="private-address"', codex / "config.toml")
+        text = self.scan().stdout
+        self.assertNotIn("Configured model routing", text)
+        self.assertNotIn("private-", text)
+        self.assertIn("Also found:", text)

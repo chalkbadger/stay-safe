@@ -638,6 +638,12 @@
     "entry": "apps.files"
   },
   {
+    "setting": "openai_base_url",
+    "value": "nonempty string with OpenAI",
+    "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nopenai_base_url=\"https://example.invalid\"",
+    "entry": "openai_base_url"
+  },
+  {
     "setting": "model_provider",
     "value": "string",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\nmodel_provider=\"openai\"",

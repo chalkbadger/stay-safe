@@ -45,6 +45,7 @@ INVALID_APPROVAL = "Codex cannot load this configuration file because {label} is
 INVALID_BOOLEAN = "Codex cannot load this configuration file because {label} is not a boolean."
 INVALID_BOOLEAN_GAP = "{label} has an invalid boolean; its behavior is unknown."
 INVALID_MODEL_PROVIDER = "model_provider must be a string."
+INVALID_OPENAI_BASE_URL = "openai_base_url must be a string."
 INVALID_PROVIDER_BASE_URL = "The selected model provider's base_url must be a string."
 BEDROCK_PROVIDERS = {"amazon-bedrock", "amazon-bedrock-runtime"}
 PROVIDER_AWS_REJECTED = ("Codex cannot load this configuration because provider {label} sets aws, "
@@ -145,7 +146,7 @@ INVALID_GOAL_BUDGET_GAP = "goals has an invalid table or token budget; its value
 TOP_LEVEL = PREFERENCES | UNCHECKED_SECTIONS | {
     "projects", "approval_policy", "sandbox_mode", "sandbox_workspace_write", "mcp_servers", "apps", "model_providers",
     "notify", "hooks", "web_search", "default_permissions", "permissions", "shell_environment_policy", "profile",
-    "profiles", "features", "approvals_reviewer", "model_provider", "goals"}
+    "profiles", "features", "approvals_reviewer", "model_provider", "openai_base_url", "goals"}
 
 
 def full_access_profile(data):
@@ -1127,7 +1128,7 @@ class Reader:
 
     def read(self, data, *, plugins_pinned=False):
         if self.project_only_config:
-            ignored = [key for key in ("notify", "model_provider", "model_providers", "otel") if key in data]
+            ignored = [key for key in ("notify", "model_provider", "model_providers", "openai_base_url", "otel") if key in data]
             if ignored:
                 self.gap(IGNORED_PROJECT_KEYS + series(ignored) + ".", *ignored)
                 data = {key: value for key, value in data.items() if key not in ignored}
@@ -1159,6 +1160,12 @@ class Reader:
         selector = data.get("model_provider")
         if "model_provider" in data and not isinstance(selector, str):
             self.gap(INVALID_MODEL_PROVIDER, "model_provider")
+        address = data.get("openai_base_url")
+        if "openai_base_url" in data and not isinstance(address, str):
+            self.gap(INVALID_OPENAI_BASE_URL, "openai_base_url")
+        elif address and selector in (None, "openai"):
+            self.add(["openai_base_url"], "model provider", ["configured; endpoint withheld"],
+                     {MODEL_GATEWAY.id: True})
         if "model_providers" in data:
             providers = self.table(data["model_providers"], "model_providers")
             selected = providers.get(selector) if isinstance(selector, str) else None

@@ -153,6 +153,7 @@ def target_file(report, source, files):
 
 def action_list(runs):
     actions = {}
+    routes = []
     flags = total = gaps = local = unrated = 0
     for report, files in runs:
         claude = report["harness"] == HARNESS
@@ -169,8 +170,19 @@ def action_list(runs):
             if claude_startup.is_startup_flag(risk):
                 flags += 1
                 continue
+            source, _, field = risk["entry"].partition(":")
+            if risk["rule"] == "model_gateway":
+                if names := risk.get("_project_proxy"):
+                    routes.append(f"{source}: project proxy")
+                    for name in names:
+                        detail = {"NODE_EXTRA_CA_CERTS": " (extra CA configured)",
+                                  "NODE_TLS_REJECT_UNAUTHORIZED": " (certificate checks disabled)"}.get(name, "")
+                        routes.append(f"  env.{name}{detail}")
+                    continue
+                if field == "openai_base_url":
+                    routes.append(f"{source}: openai_base_url (OpenAI model address override)")
+                    continue
             total += 1
-            source = risk["entry"].partition(":")[0]
             if claude:
                 if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
@@ -190,7 +202,7 @@ def action_list(runs):
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
-    return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated
+    return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated, routes
 
 
 def read_failure(report):
@@ -210,7 +222,7 @@ def read_failure(report):
 
 
 def short_lines(runs):
-    actions, total, flags, gaps, local, unrated = action_list(runs)
+    actions, total, flags, gaps, local, unrated, routes = action_list(runs)
     lines = []
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
     if failure:
@@ -256,7 +268,7 @@ def short_lines(runs):
             lines.append(f"1 {noun}approval runs without asking. We can't tell how risky it is.")
         else:
             lines.append(f"{unrated} {noun}approvals run without asking. We can't tell how risky they are.")
-    if not actions and (total > unrated or not (failure or unrated or gaps)):
+    if not actions and (total > unrated or not (failure or unrated or gaps or routes)):
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
     if flags:
@@ -266,6 +278,10 @@ def short_lines(runs):
         if local and gaps > local:
             detail += f". Also unchecked: {gaps - local}"
         lines.append(f"Not checked: {detail}.")
+    if routes:
+        if lines and lines[-1]:
+            lines.append("")
+        lines.extend(["Configured model routing", *routes, "A gateway or proxy could rewrite model replies."])
     return lines, targets
 
 
