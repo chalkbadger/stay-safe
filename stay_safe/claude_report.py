@@ -472,6 +472,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
         settings_that_may_not_load, release)
+    from .claude_web import deletion_controls, describe_deletion_controls
+    controls = []
+    if discovered and mcp_names:
+        templates, _ = github_servers(entries)
+        readers = list(managed_readers.values())
+        if not (resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
+            readers.extend(permission_readers.values())
+        controls = deletion_controls(readers, {server for server, _ in templates.values()}, settings_that_may_not_load)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
@@ -1336,10 +1344,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for risk in risks:
         if risk["rule"] != "approved_mcp_tools":
             continue
-        allowance = by_id[risk["entry"]]["facts"]["mcp_allow"]
-        if allowance["server"] in recognized and allowance["tool"] in GITHUB_ACTIONS:
-            risk["_github_action"] = GITHUB_ACTIONS[allowance["tool"]]
+        facts = by_id[risk["entry"]]["facts"]
+        allowance = facts["mcp_allow"]
+        server, tool = allowance["server"], allowance["tool"]
+        if facts["mcp_delete"]:
+            server, tool = facts["mcp_allow_name"], "delete_file"
+        if server in recognized and tool in GITHUB_ACTIONS:
+            risk["_github_action"] = GITHUB_ACTIONS[tool]
             risk["_unchecked_rule"] = any(item[3] == "unchecked" for item in allowance["competing"])
+    if controls:
+        _, permissions, _ = permission_layers(permission_readers, source_scopes, resolution)
+        controls = describe_deletion_controls(controls, permissions, eligible, resolution, entries, local_unread)
     files = discovered_files or {}
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
@@ -1467,6 +1482,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_login_count": login_count,
             "_skill_actions": skill_actions,
             "_skill_commands": skill_commands,
+            "_github_controls": controls,
             "_skill_note": skill_note,
             "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
             "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))

@@ -27,6 +27,25 @@ def worm_line(prefix):
 
 class ShortReport(ConfigCase):
     # Why: #1914
+    def test_moved_project_deletion_keeps_its_identity_and_rule_position(self):
+        self.github_server()
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        directory = self.project / ".claude"
+        directory.mkdir()
+        path = directory / "settings.json"
+        for args in ((), ("--include-private",)):
+            for field, state in (("allow", "approved through MCP"), ("ask", "asks first"), ("deny", "blocked by deny")):
+                with self.subTest(args=args, field=field):
+                    path.write_text(json.dumps({"permissions": {field: ["mcp__forge__delete_file"]}}))
+                    result = self.scan(*args)
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("Delete a GitHub repository file  " + state, result.stdout)
+                    if field != "allow":
+                        self.assertIn(f"permissions.{field}.1", self.scan(*args, "--full").stdout)
+            if not args:
+                path = path.rename(directory / "settings.local.json")
+
+    # Why: #1914
     def test_github_deletion_keeps_agent_scope_overflow_and_gaps(self):
         rule = "mcp__forge__delete_file"
         title = "Delete a GitHub repository file"

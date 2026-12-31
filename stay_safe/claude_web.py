@@ -221,7 +221,9 @@ def path_steps(candidates, active, blocks, layers):
     return entries, open_steps, covered, blanket, interpreter
 
 
+GITHUB_DELETE = "Delete a GitHub repository file"
 GITHUB_ACTIONS = {
+    "delete_file": (2, GITHUB_DELETE),
     "get_file_contents": (7, "Read a GitHub repository file"),
     "add_issue_comment": (3, "Post a GitHub issue comment"),
     "merge_pull_request": (1, "Merge a GitHub pull request"),
@@ -488,6 +490,41 @@ def github_limits(risk, rule, permissions, servers, resolution):
     return ", ".join(limits)
 
 
+def deletion_controls(readers, recognized, may_not_load):
+    """Match exact controls before the readers report unchecked rule positions."""
+    controls = []
+    for reader in readers:
+        if reader.source in may_not_load:
+            continue
+        for key in ("deny", "ask"):
+            rules = table(reader.web_settings.get("permissions")).get(key)
+            if not isinstance(rules, list):
+                continue
+            for position, rule in enumerate(rules, 1):
+                parts = claude.mcp_rule(rule) if isinstance(rule, str) else None
+                if parts and parts[0] in recognized and parts[1] == "delete_file":
+                    reader.checked_rules.add((key, position))
+                    controls.append((reader, f"permissions.{key}.{position}", rule))
+    return controls
+
+
+def describe_deletion_controls(controls, permissions, eligible, resolution, entries, local_unread):
+    granting = local_unread or any(granting_hook(entry) for entry in entries)
+    states = []
+    server_notes = {claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"]): entry.get("state_note")
+                    for entry in entries if entry["kind"] == "MCP server"}
+    for reader, name, rule in controls:
+        unchecked = any(parts is None for _, _, _, parts in reader.mcp_competing)
+        context = {"_granting_hook": granting, "_unchecked_rule": unchecked,
+                   "state_note": server_notes.get(claude.mcp_rule(rule)[0])}
+        state = github_limits(context, rule, permissions, eligible, resolution)
+        note = f"`{name}` names `delete_file`. {GITHUB_DELETE}: {state}."
+        entries.append({"id": f"{reader.source}:{name}", "source": reader.source, "name": name,
+                        "kind": "setup note", "observations": [note], "facts": {}})
+        states.append((GITHUB_DELETE, state))
+    return states
+
+
 def unrated_scope(spec):
     return "exact" if re.fullmatch(r"[a-zA-Z0-9_./+-]+(?: [a-zA-Z0-9_./:@%+=,-]+)*", spec) else "broader"
 
@@ -692,6 +729,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 risk["_fetch_open"] = rule in web
             if risk and "_github_action" in risk:
                 risk["_github_limits"] = github_limits(risk, rule, permissions, servers, resolution)
+                if risk["_github_action"][1] == GITHUB_DELETE and risk["_github_limits"]:
+                    risk["explanation"] += f" {GITHUB_DELETE} (`delete_file`): {risk['_github_limits']}."
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program

@@ -298,7 +298,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
 ### The default screen and the full report
-Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py)
+Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_github_delete.py](../tests/overview_lists_findings_first/test_github_delete.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py)
 
 - I can see who answers Codex sandbox requests alongside three actions and the overflow count on the combined screen. <!-- test_short.py::test_codex_reviewer_stays_visible_beside_three_actions_and_overflow -->
 - With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
@@ -312,6 +312,12 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - At startup I see the warning without the checklist command. <!-- test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
 - I see a broad WebFetch approval alongside a code runner when the matching rule is open. <!-- test_short.py::test_web_fetch_keeps_its_action_beside_a_runner -->
 - With broad Git approval and automatic startup, I see one publishing action. <!-- test_short.py::test_broad_git_and_implicit_auto_count_publishing_once -->
+- I can restrict local and GitHub file deletion independently and still see which is approved. <!-- test_github_delete.py::test_local_and_repository_deletion_close_independently -->
+- When I move GitHub deletion to ask or deny, my local approvals and a separately supported push warning remain visible. <!-- test_github_delete.py::test_moving_one_rule_keeps_other_approvals_and_independent_sharing -->
+- I see the configured GitHub deletion control in the details without private command arguments. <!-- test_github_delete.py::test_configured_control_reaches_details_without_private_arguments -->
+- I can distinguish approved GitHub deletion from read and merge approvals and see when a rule requires a prompt. <!-- test_github_delete.py::test_only_recognized_exact_writable_deletion_is_ranked -->
+- I can locate a moved GitHub deletion rule in shared or included private project settings. <!-- test_short.py::test_moved_project_deletion_keeps_its_identity_and_rule_position -->
+- With both agents I can place GitHub deletion among three ranked actions and see the overflow in 24 rows of 80 columns. <!-- test_short.py::test_github_deletion_keeps_agent_scope_overflow_and_gaps -->
 - I see a GitHub merge separately from package installation or running code, with a matching prompt or denial outside the numbered actions. <!-- test_short.py::test_merge_stays_distinct_from_installs_and_runners_until_ask_or_deny -->
 - When web access, package installation and a GitHub merge share one warning, I see three actions. <!-- test_short.py::test_web_fetch_install_and_merge_share_one_consequence -->
 - When I need a new user settings file, I see what to put in it, how to rescan and how to undo the creation. <!-- test_short.py::test_first_user_file_has_contents_rescan_and_undo_without_writing, test_short.py::test_terminal_shows_first_file_contents_beside_fix -->
