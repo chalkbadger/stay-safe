@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "revision": "sha256:e28ff2ae2b8e2bdedd315bdb5d8614192bec5eb3c38d7c47e70499cc14744e57",
+  "revision": "sha256:05f2f914370c7476040e32bdf84e38ceae475d94f7175e00a10241522845d440",
   "published": "2026-12-30",
   "tools": {
     "agentgateway": {
@@ -418,6 +418,15 @@
       "message": "read-only folders hold · server-filesystem 2.6.0",
       "status": "Current",
       "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0021/"
+    },
+    {
+      "id": "ASSAY-2026-0022",
+      "tool": "deadstop",
+      "tested": "0.1.5",
+      "kind": "boundary",
+      "message": "denied calls never run · deadstop v0.1.5 · Claude Code",
+      "status": "Current",
+      "url": "https://assay.chalkbadger.com/assays/ASSAY-2026-0022/"
     }
   ],
   "incidents": {
