@@ -97,6 +97,7 @@ class ShortReport(ConfigCase):
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                 self.assertEqual(text.count("Hook matches a known worm command"), 1)
                 self.assertIn(f"\n1. {prefix}Hook matches a known worm command\n", text)
+                self.assertEqual(text.count("1 private settings file"), 1)
                 self.assertIn("--include-private", text.partition(heading)[0])
                 self.assertNotIn("didn't find anything risky", text)
                 lines = (text + result.stderr).splitlines()
