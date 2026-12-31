@@ -638,6 +638,71 @@ class ShortReport(ConfigCase):
                    codex=(fixtures / "codex-ww.toml").read_text())
         self.assertIn("Not checked: 1.", self.scan().stdout)
 
+    # Why: #1878
+    def test_project_script_approvals_share_one_private_warning(self):
+        # npm test, npm run and make goals: harnesses/claude-code.md#approvals-that-work-together
+        scripts = ["Bash(npm test)", "Bash(npm run violet:lint)", "Bash(make violet-build)"]
+        def settings(rules, **extra):
+            return json.dumps({"permissions": {"defaultMode": "default", "allow": rules, **extra}})
+        path = self.config(settings([]), "chosen.json")
+        args = ("--agent", "claude", "--config", str(path))
+        for rules in [[rule] for rule in scripts] + [scripts]:
+            with self.subTest(rules=rules):
+                path.write_text(settings(rules))
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("run project scripts", result.stdout)
+                self.assertIn("may be able to change", result.stdout)
+                self.assertEqual(result.stdout.count("project scripts"), 1)
+                self.assertNotRegex(result.stdout, "violet|how risky|didn't find|Run any code|Also found")
+                if rules == scripts[:1]:
+                    self.assertLessEqual(len(result.stdout), 198)
+                for key in ("ask", "deny"):
+                    path.write_text(settings(rules, **{key: rules}))
+                    self.assertNotIn("run project scripts", self.scan(*args).stdout)
+        path.write_text(settings(scripts + ["Bash(awk *)", "Bash(example-command *)"]))
+        for fmt in ("markdown", "json", "sarif"):
+            full = self.scan(*args, "--full", "--format", fmt)
+            self.assertEqual(full.returncode, 0, full.stderr)
+            self.assertNotIn("violet", full.stdout)
+            self.assertIn("A matched command can run other programs", full.stdout)
+            self.assertIn("A hijacked agent could reach other people", full.stdout)
+            self.assertIn("permissions.allow.5", full.stdout)
+        agent_home(self.root, codex="", claude=settings([]))
+        self.config(settings(scripts + ["Bash(env:*)"]), self.project / ".claude/settings.local.json")
+        combined = self.scan("--include-private")
+        self.assertIn("Claude: Run any code", combined.stdout)
+        self.assertIn("run project scripts", combined.stdout)
+        self.assertNotRegex(combined.stdout + combined.stderr, "violet|didn't find")
+
+    # Why: #1878
+    def test_mixed_approvals_keep_unverified_forms_counted(self):
+        def scan(commands, *extra):
+            data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({c})" for c in commands]}}
+            path = self.config(json.dumps(data), "chosen.json")
+            return self.scan("--agent", "claude", "--config", str(path), *extra).stdout
+        unknown = ["env true", "awk 1", "powershell -Version", "timeout 5 true", "find *", "xargs *",
+                   "timeout:*", "/bin/awk *", "awk*", "env true *", "npm run -h", "make -n",
+                   "make a && echo b", "npm test ; echo b", "npm run a | cat", "make a=b", "npm run a *",
+                   "sort -o out", "sed -i x", "sed 1e", "git -c a=b", "find . -delete", "rg --pre x"]
+        text = scan(unknown)
+        self.assertIn(f"{len(unknown)} approvals run without asking", text)
+        self.assertNotRegex(text, "Run any code|project scripts|didn't find")
+        mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs *", "timeout:*",
+                 "env *", "find *", "awk *", "ls *", "sort *", "example-command *"]
+        text = scan(mixed)
+        self.assertIn("Run any code", text)
+        self.assertIn("5 other approvals run without asking", text)
+        self.assertEqual(text.count("project scripts"), 1)
+        self.assertNotRegex(text, "violet|didn't find")
+        self.assertLessEqual(len(text), 768)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        unread = scan(mixed, "--config", str(self.root / "absent.json"))
+        self.assertIn("Couldn't read", unread)
+        self.assertIn("run project scripts", unread)
+        self.assertNotIn("didn't find", unread)
+
     # Why: #1507
     def test_unrated_approvals_alone_mixed_covered_and_read_only(self):
         settings = self.home / ".claude/settings.json"
