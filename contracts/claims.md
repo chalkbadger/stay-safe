@@ -247,6 +247,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - Project bypass follows the native launcher version. <!-- test_short.py::test_project_bypass_follows_the_launcher_version -->
 - Startup flags stay separate and an unrecognized file gets no paste block. <!-- test_short.py::test_startup_flags_and_unsupported_targets_stay_separate -->
 - The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
+- The short report separates a configured Claude project proxy with certificate changes or a Codex OpenAI address override from actions without approval. <!-- test_short.py::test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values, test_short.py::test_short_routing_notice_excludes_legacy_addresses_and_inactive_overrides -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
 - Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->

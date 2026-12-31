@@ -758,7 +758,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if risk["rule"] == MODEL_GATEWAY.id:
             route = gateway_route(entry["facts"])
             if entry["facts"]["proxy_settings"]:
-                risk["_project_proxy"] = True
+                risk["_project_proxy"] = entry["facts"]["proxy_settings"] + entry["facts"]["endpoints"]
             risk["explanation"] = (risk["explanation"].format(route=route, tool="Claude Code") +
                                    " When the Bash sandbox is on, it limits what those commands can access, "
                                    "and narrow allow rules limit what runs without asking.")
