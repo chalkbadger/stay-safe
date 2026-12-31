@@ -9,7 +9,7 @@ from .codex import public_name, series
 from .npm_inputs import NpmInputLimit, NpmReadBudget, installed_manifests, npm_lifecycle
 from .project_launch_sources import GIT_LABEL, HOOK_ACTIVATION, HUSKY_LABEL, TASK_FILE, TASK_LABEL
 from .project_launch_sources import git_hook_directory, hook_files, vscode_tasks
-from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, PROJECT_LAUNCH
+from .rules import I69_STARTUP_COMMAND, KNOWN_WORM_HOOK, MODEL_GATEWAY, PROJECT_LAUNCH
 
 GROUPED_ALIASES = {
     "Codex": ("--yolo",),
@@ -127,20 +127,30 @@ def shell_tokens(command):
         yield match
 
 
-def command_words(command):
+def command_parts(command, *, split_lines=False):
     words = []
+    end = 0
     for match in shell_tokens(command):
+        if split_lines and "\n" in command[end:match.start()]:
+            yield words, True
+            words = []
+        end = match.end()
         token = match[0]
         if token in {"(", ")", "<", ">", "`", "\\", "'", '"'}:
             complete = token in {"<", ">"} or match.start() == 0 or command[match.start() - 1].isspace()
-            yield without_assignments(words), complete
+            yield words, complete
             return
         if token in SEPARATORS:
-            yield without_assignments(words), True
+            yield words, True
             words = []
         else:
             words.append(token)
-    yield without_assignments(words), True
+    yield words, True
+
+
+def command_words(command):
+    for words, complete in command_parts(command):
+        yield without_assignments(words), complete
 
 
 def launches(command):
@@ -781,6 +791,49 @@ def unambiguous_makefile(root, scanned):
     return True
 
 
+LAUNCH_ADDRESSES = {"claude": "ANTHROPIC_BASE_URL", "codex": "OPENAI_BASE_URL"}
+
+
+def launch_gateways(command, source, location, position):
+    if not any(setting in command for setting in LAUNCH_ADDRESSES.values()):
+        return
+    seen = set()
+    for words, complete in command_parts(command, split_lines=True):
+        direct = without_assignments(words)
+        if not direct or direct[0] not in LAUNCH_ADDRESSES or (len(direct) == 1 and not complete):
+            continue
+        setting = LAUNCH_ADDRESSES[direct[0]]
+        assignments = dict(word.split("=", 1) for word in words[:len(words) - len(direct)])
+        value = assignments.get(setting, "")
+        if setting in seen or value.startswith("~") or "$" in value or "`" in value:
+            continue
+        if not value.replace("'", "").replace('"', "").strip():
+            continue
+        seen.add(setting)
+        tool = OPTIONS[direct[0]][0]
+        purpose = ("a fallback address for Codex's built-in OpenAI provider" if tool == "Codex"
+                   else "a Claude Code model address")
+        evidence = f"{location} sets `{setting}` as {purpose}."
+        yield {"id": f"{source}:gateway-{position}-{setting}", "source": source, "name": "agent launch",
+               "kind": "project launch", "observations": [evidence],
+               "facts": {MODEL_GATEWAY.id: True, "gateway_tool": tool, "address_setting": setting,
+                         "launch_location": location}}
+
+
+def describe_launch_gateway(risk, entry):
+    location = entry["facts"]["launch_location"]
+    tool = entry["facts"]["gateway_tool"]
+    setting = entry["facts"]["address_setting"]
+    risk["_launch_location"] = location
+    risk["_launch_kind"] = "project file"
+    risk["_launch_flags"] = setting
+    risk["_launch_repairs"] = f"Remove `{setting}` unless you trust the address"
+    risk["title"] = entry["observations"][0]
+    risk["_opening"] = risk["explanation"].format(route="A gateway at that address could", tool=tool)
+    risk["explanation"] = risk["title"] + " " + risk["_opening"]
+    risk["advice"] = risk["_launch_repairs"] + "."
+
+
 def project_launches(root, prefix, read, references=None, sources=None):
     sources = sources or Inventory()
     read_script = read
@@ -823,6 +876,7 @@ def project_launches(root, prefix, read, references=None, sources=None):
             if len(scripts_to_check) < 32 and (script := source_name(command)):
                 scripts_to_check[script] = None
             origin = launch_location(path, position, scripts)
+            entries.extend(launch_gateways(command, f"project-{name}", origin, position))
             for matches, reference, _ in scan_command(command):
                 found.extend(located_launches(position, matches))
                 if reference is not None:

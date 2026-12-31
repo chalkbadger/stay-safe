@@ -18,7 +18,7 @@ from .instructions import (
 from .model_shell import MODEL_CREDENTIALS
 from .project_launches import (
     AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE, ScriptReferences,
-    describe_gemini_signature, describe_launch, hook_launches, launch_entries,
+    describe_gemini_signature, describe_launch, describe_launch_gateway, hook_launches, launch_entries,
 )
 from .launcher_guard import LOCAL_SETUP
 from .provenance import (
@@ -756,6 +756,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"], risk["advice"] = env_messages(
                 entry["facts"], entry["source"] in settings_that_may_not_load)
         if risk["rule"] == MODEL_GATEWAY.id:
+            if entry["facts"].get("gateway_tool"):
+                describe_launch_gateway(risk, entry)
+                continue
             route = gateway_route(entry["facts"])
             if entry["facts"]["proxy_settings"]:
                 risk["_project_proxy"] = entry["facts"]["proxy_settings"] + entry["facts"]["endpoints"]
