@@ -276,6 +276,11 @@ Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_t
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
 
+### Skill approvals
+Tests: [test_skill_grants.py](../tests/understand_inspection_limits/test_skill_grants.py)
+
+- I see when a skill or its approvals could not be checked. <!-- test_skill_grants.py::test_unknown_grant_or_unreadable_skill_prevents_a_clean_scan -->
+
 ### Shared by these checks
 Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py), [test_web_approvals.py](../tests/overview_lists_findings_first/test_web_approvals.py), [test_saved_approvals.py](../tests/overview_lists_findings_first/test_saved_approvals.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
 
@@ -344,6 +349,13 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - The hook count covers hooks that can block, change or approve a tool call, leaving out session-start hooks. <!-- test_terminal.py::test_command_hook_overviews_count_only_hooks_that_can_decide -->
 
 ### Sharing paths in the opening
+Tests: [test_skill_sharing.py](../tests/overview_lists_findings_first/test_skill_sharing.py)
+
+- The account warning identifies the skill approvals and the turn they cover. <!-- test_skill_sharing.py::test_one_skill_leads_once_with_turn_and_shareable_rules -->
+- A skill can complete the path with my settings, but separate skills stay separate and a matching ask or deny closes the path. <!-- test_skill_sharing.py::test_only_settings_can_supply_a_missing_step_and_blocks_win -->
+- I can locate the skill without seeing private arguments or a token-like folder name. <!-- test_skill_sharing.py::test_custom_home_and_private_arguments -->
+
+### Sharing paths in settings
 Tests: [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py)
 
 - I see first when my approvals together could let outside text run code and reach other people through my account. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->
