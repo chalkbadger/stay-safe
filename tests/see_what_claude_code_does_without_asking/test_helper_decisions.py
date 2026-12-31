@@ -313,7 +313,7 @@ class HelperDecisionTests(ConfigCase):
         self.assertEqual(helper_lines(short.stdout.splitlines()), [])
         report = inspect([path])
         self.assertIn(f"settings-1: {claude.CLEANUP_PERIOD_GAP}", report["inspection_gaps"])
-        self.assertIn(f"{OPENING} Subagents: {AI} Workflows: {BLOCKED} ", render(report))
+        self.assertIn(f"{OPENING} Subagents: {AI} Workflows: {UNKNOWN} Check `settings-1` (may not load). ", render(report))
         control = inspect([self.config(json.dumps(selected(disableWorkflows=True, cleanupPeriodDays=30)), "control.json")])
         self.assertEqual(helper_lines(short_lines([(control, {})])[0]), self.expect(AI, BLOCKED) + [SPEND])
 

@@ -1170,18 +1170,24 @@ def subagent_decision(layers):
     return approval_decision.AI
 
 
-def helper_decisions(sources, readers, scopes, resolution, source):
+def helper_decisions(sources, readers, scopes, resolution, source, unloaded, files):
     from .claude_web import permission_layers
-    disabled, _ = usage_controls(sources, readers)
-    _, permissions, _ = permission_layers(readers, scopes, resolution, source)
-    return subagent_decision(permissions), approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN
+    loaded = {key: reader for key, reader in readers.items() if key not in unloaded}
+    answers = []
+    for chosen in (readers, loaded):
+        disabled, _ = usage_controls(sources, chosen)
+        _, permissions, _ = permission_layers(chosen, scopes, resolution, source)
+        answers.append((subagent_decision(permissions), approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN))
+    skipped = " ".join(f"`{(files or {}).get(name, name)}`" for name in sources if name in unloaded)
+    return [(answer, "") if answer == alone or answer not in (approval_decision.BLOCKED, approval_decision.YOU)
+            else (approval_decision.UNKNOWN, f" Check {skipped} (may not load).") for answer, alone in zip(*answers)]
 
 
 def subagent_workflow_advice(sources, readers, usage_asks, decisions):
     configured = set().union(*(usage_asks.get(source, ()) for source in sources))
     disabled, forced = usage_controls(sources, readers)
     advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents.",
-              f"Subagents: {decisions[0]} Workflows: {decisions[1]}"]
+              f"Subagents: {decisions[0][0]}{decisions[0][1]} Workflows: {decisions[1][0]}{decisions[1][1]}"]
     for tool in claude.USAGE_ASK_TOOLS:
         alias = next((name for name in claude.AGENT_TOOLS if name in configured), None) if tool == "Agent" else None
         if tool in configured or alias:
