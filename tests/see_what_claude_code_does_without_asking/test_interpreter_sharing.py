@@ -4,6 +4,7 @@ from html import unescape
 
 from stay_safe import claude_report
 from stay_safe.report import render, render_all
+from stay_safe.short_report import short_lines
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.overview_lists_findings_first.test_web_approvals import LOCK, settings
 from tests.sharing_support import NEAR, SHARE, SharingCase
@@ -184,6 +185,28 @@ class InterpreterSharing(SharingCase):
                 self.assertIn(f"Outside auto mode, a script could still push. {NEAR}", restored["explanation"])
                 self.assertNotIn("running scripts", render(report))
                 self.assertNotIn(SHARE, render(report))
+
+    # Why: #1878
+    def test_open_command_runners_warn_and_respect_covered_prefixes(self):
+        for program in ("awk", "env", "powershell"):
+            for suffix in (" *", ":*"):
+                rule = f"Bash({program}{suffix})"
+                data = settings(rule)
+                with self.subTest(rule=rule):
+                    for report in (self.scan(data), self.discovery(data, {}, {}), self.discovery({}, data, {}),
+                                   self.discovery({}, {}, data)):
+                        self.assertIn("Run any code", "\n".join(short_lines([(report, {})])[0]))
+                        for fmt in ("markdown", "json", "sarif"):
+                            text = render(report, fmt)
+                            self.assertIn(SHARE, text)
+                            self.assertIn(rule, text)
+                    for key in ("ask", "deny"):
+                        block = {key: [f"Bash({program} *)"]}
+                        held = self.scan(settings(rule, **block))
+                        self.assertNotIn("Run any code", "\n".join(short_lines([(held, {})])[0]))
+                        self.assertNotIn(SHARE, render(held))
+                        separate = self.scan(data, settings(**block))
+                        self.assertIn(SHARE, render(separate))
 
     # Why: #1827
     def test_code_approval_leads_in_discovery_and_private_reports(self):

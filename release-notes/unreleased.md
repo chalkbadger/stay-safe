@@ -1,6 +1,8 @@
 # Unreleased
 
 - The short report names GitHub file reads, issue comments and pull request merges approved through Claude Code MCP, and shows whether Codex prompts or approves opening a GitHub issue.
+- The short report flags Claude Code approvals for project scripts and splits approvals of unknown risk into exact commands and broader rules. Open arguments for `awk`, `env` and `powershell` now trigger the warning about running code.
+
 - Claude Code scans now show actions a personal or project skill approves while in use and identify skill rules that let a hijacked agent reach other people through your account.
 
 - Use `--include-private` to check your private Claude Code settings and approvals together with user and project settings. The report leaves out private names, addresses and command arguments.
