@@ -705,7 +705,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if approval_unset else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
         if unresolved and source_scopes.get(source) == "managed":
-            gaps.append(f"{discovered_files[source]}: {AUTO_APPROVAL_UNSET}")
+            label = next(managed_labels[path] for path, reader in managed_readers.items() if reader.source == source)
+            gaps.append(f"{label}: {AUTO_APPROVAL_UNSET}")
     usage_asks = {}
     for entry in entries:
         if tool := entry["facts"].get("usage_ask"):
