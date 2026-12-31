@@ -640,7 +640,6 @@ class ShortReport(ConfigCase):
 
     # Why: #1878
     def test_project_script_approvals_share_one_private_warning(self):
-        # npm test, npm run and make goals: harnesses/claude-code.md#approvals-that-work-together
         scripts = ["Bash(npm test)", "Bash(npm run violet:lint)", "Bash(make violet-build)"]
         def settings(rules, **extra):
             return json.dumps({"permissions": {"defaultMode": "default", "allow": rules, **extra}})
@@ -669,6 +668,7 @@ class ShortReport(ConfigCase):
             self.assertIn("A hijacked agent could reach other people", full.stdout)
             self.assertIn("permissions.allow.5", full.stdout)
         agent_home(self.root, codex="", claude=settings([]))
+        (self.project / ".claude").mkdir(exist_ok=True)
         self.config(settings(scripts + ["Bash(env:*)"]), self.project / ".claude/settings.local.json")
         combined = self.scan("--include-private")
         self.assertIn("Claude: Run any code", combined.stdout)

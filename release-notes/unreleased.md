@@ -1,5 +1,7 @@
 # Unreleased
 
+- The short report flags Claude Code approvals for project scripts you may want to review. Open arguments for `awk`, `env` and `powershell` now trigger the warning about running code.
+
 - Use `--include-private` to check your private Claude Code settings and approvals together with user and project settings. The report leaves out private names, addresses and command arguments.
 - A linked shell startup file alone no longer makes a scan incomplete. Detailed Claude Code reports count `Read(~/**/.env)` toward home sandbox blocks and lead with sandbox host limits for broad curl approvals.
 - The short report now warns first when another server could control your agent's replies and commands. The full report explains how to remove an unfamiliar project proxy and check Claude Code's current address and proxy.

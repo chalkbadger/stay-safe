@@ -475,7 +475,9 @@ def approval_effects(risk, rule, blocks):
         return
     if rule in ("Bash(git status)", "Bash(git diff)", "Bash(ls *)", "Bash(ls:*)", "Bash(ls)"):
         return
-    if pattern.startswith("env ") and claude.code_approval(rule.replace("Bash(env ", "Bash(", 1)):
+    if claude.PROJECT_SCRIPT.fullmatch(match[2]):
+        risk["_project_script"] = True
+    elif pattern.startswith("env ") and claude.code_approval(rule.replace("Bash(env ", "Bash(", 1)):
         risk["_approved_commands"] = {pattern: rule}
     elif pattern == "npm" and names.intersection(NPM_INSTALL):
         risk["_approved_commands"] = {"npm": rule}

@@ -4,6 +4,7 @@ from html import unescape
 
 from stay_safe import claude_report
 from stay_safe.report import render, render_all
+from stay_safe.short_report import short_lines
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.overview_lists_findings_first.test_web_approvals import LOCK, settings
 from tests.sharing_support import NEAR, SHARE, SharingCase
@@ -187,9 +188,6 @@ class InterpreterSharing(SharingCase):
 
     # Why: #1878
     def test_open_command_runners_warn_and_respect_covered_prefixes(self):
-        # POSIX env utility and awk system(), PowerShell -Command, Claude Bash patterns:
-        # harnesses/claude-code.md#approvals-that-work-together
-        from stay_safe.short_report import short_lines
         for program in ("awk", "env", "powershell"):
             for suffix in (" *", ":*"):
                 rule = f"Bash({program}{suffix})"
