@@ -899,12 +899,16 @@ def selected_target(parser, args, argv, agents):
     roots = [Path(args.workspace)] if args.workspace is not None else []
     if not files and agents != ["codex"]:
         roots.append(Path("."))
+    try:
+        separate = len({selected_file.identity(root) for root in roots}) > 1
+    except OSError:
+        separate = False
+    if separate:
+        parser.exit(1, selected_file.ROOTS)
     for root in roots:
         if error := selected_file.locate(root, pieces):
             parser.exit(1, error)
     try:
-        if len({selected_file.identity(root) for root in roots}) > 1:
-            parser.exit(1, selected_file.ROOTS)
         target = roots[0].joinpath(*pieces)
         info = target.lstat()
         selected_file.GUARD.set((info.st_dev, info.st_ino), selected_file.identity(target.parent), pieces[-1])

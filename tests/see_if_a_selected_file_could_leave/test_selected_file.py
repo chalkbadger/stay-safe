@@ -435,7 +435,9 @@ class SelectedFileTests(ConfigCase, ReportRuns):
     def test_separate_project_roots_are_refused(self):
         home, folder = self.claude_case({}, DEFAULT, "roots")
         _, workspace = self.codex_case(NEVER + WORKSPACE.format("false"), "other-root")
-        for workspace_arg, status in ((str(workspace), 1), (".", 0)):
+        bare = self.root / "bare-root"
+        bare.mkdir()
+        for workspace_arg, status in ((str(workspace), 1), (str(bare), 1), (".", 0)):
             with self.subTest(workspace=workspace_arg):
                 run = run_home(home, "--agent", "claude", "--agent", "codex", "--workspace", workspace_arg,
                                "--records", FILE, "--format", "json", cwd=folder)
@@ -444,7 +446,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                     self.assertEqual(run.stdout, "")
                     self.assertTrue(run.stderr.startswith(
                         "With Claude Code, --records needs --workspace to name the folder you run in.\n"), run.stderr)
-                    for private in (*PRIVATE, str(workspace)):
+                    for private in (*PRIVATE, str(workspace), str(bare)):
                         self.assertNotIn(private, run.stderr)
 
     # Why: #1908
@@ -471,3 +473,24 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                          for location in item["logicalLocations"]]
                 self.assertTrue(names)
                 self.assertTrue(all(name.startswith("selected-file") for name in names), names)
+
+    # Why: #1908
+    def test_a_skipped_only_codex_config_keeps_an_undecided_codex_row(self):
+        workspace = self.root / "codex-home"
+        (workspace / ".codex").mkdir(parents=True)
+        (workspace / ".codex" / "config.toml").write_text(NEVER + WORKSPACE.format("true"), encoding="utf-8")
+        args = ("--agent", "codex", "--workspace", ".", "--records", ".codex/config.toml")
+        for fmt in ("json", "sarif"):
+            with self.subTest(format=fmt):
+                run = self.trapped(workspace, workspace, workspace / ".codex" / "config.toml", *args, "--format", fmt)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertNotIn("TRAPPED", run.stderr)
+                if fmt == "json":
+                    report = json.loads(run.stdout)
+                    self.assertEqual([(item["agent"], item["read"]) for item in report["selected_file"]],
+                                     [("Codex", "not decided")])
+                    self.assertIn("The selected file is also a scan input, so stay-safe skipped it.",
+                                  report["inspection_gaps"])
+                else:
+                    notes = [r for r in json.loads(run.stdout)["runs"][0]["results"] if r["ruleId"] == RULE]
+                    self.assertEqual([(r["level"], r["properties"]["read"]) for r in notes], [("note", "not decided")])
