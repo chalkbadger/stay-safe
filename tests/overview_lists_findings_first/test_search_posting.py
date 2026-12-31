@@ -75,9 +75,13 @@ class SearchPosting(ConfigCase):
 
     # Why: #1912
     def test_prompt_rescan_leaves_search_and_reviewer_visible(self):
-        for reviewer, decision in (("user", "You decide."), ("auto_review", "Another AI decides.")):
-            with self.subTest(reviewer=reviewer):
-                config = BASE.replace("user", reviewer) + LIVE + APPROVE
+        for reviewer, tool, sandbox_decision, issue_decision in (
+            ("user", "", "You decide.", "You decide."),
+            ("auto_review", "", "Another AI decides.", "Another AI decides."),
+            ("user", f'{TOOL}.approvals_reviewer = "auto_review"\n', "You decide.", "Another AI decides."),
+        ):
+            with self.subTest(reviewer=reviewer, tool=tool):
+                config = BASE.replace("user", reviewer) + LIVE + APPROVE + tool
                 self.path.write_text(config, encoding="utf-8")
                 before = opening(inspect([self.path]))
                 self.assertIn(EDIT, before)
@@ -86,10 +90,8 @@ class SearchPosting(ConfigCase):
                 text = opening(report)
                 self.assertNotIn(WARNING, text)
                 self.assertIn("Live web search", text)
-                self.assertRegex(text, r"Open a GitHub issue +prompt")
-                if reviewer == "auto_review":
-                    self.assertIn("prompt (AI review possible)", text)
-                self.assertIn("Requests to leave the sandbox: " + decision, text)
+                self.assertIn(f"Open a GitHub issue  prompt. {issue_decision}", text.splitlines())
+                self.assertIn("Requests to leave the sandbox: " + sandbox_decision, text)
                 self.assertNotRegex(text, r"(?m)^\d+\. Open a GitHub issue")
                 self.assertNotIn(WARNING, render(report))
 
@@ -144,6 +146,10 @@ class SearchPosting(ConfigCase):
             self.assertNotIn("private-value", text)
         first.write_text(BASE + 'web_search="disabled"\n' + EDIT, encoding="utf-8")
         self.assertNotIn(WARNING, opening(inspect([first])))
+        second.write_text(BASE + LIVE, encoding="utf-8")
+        split_prompt = opening(inspect([first, second]))
+        self.assertIn("Open a GitHub issue  prompt", split_prompt.splitlines())
+        self.assertIn("Live web search configured in config-2.", split_prompt.splitlines())
 
     # Why: #1912
     def test_combined_screen_preserves_sharing_publishing_and_overflow(self):

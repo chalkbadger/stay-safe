@@ -324,9 +324,12 @@ def action_list(runs):
         issues = report.get("_github_issues", {})
         prompts = {risk["entry"]: risk["decision"] for risk in report["risks"]
                    if risk["rule"] == "destructive_tools" and "decision" in risk}
+        search_prompts = report.get("_search_posting_prompts", {})
         for entry, state in issues.items():
             if state:
-                if state.startswith("prompt") and entry in prompts:
+                if entry in search_prompts:
+                    state = f"prompt. {search_prompts[entry]}"
+                elif state.startswith("prompt") and entry in prompts:
                     state = prompts[entry]
                 qualified[prefix + OPEN_ISSUE, state] = None
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))

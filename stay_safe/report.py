@@ -279,23 +279,32 @@ def sandbox_decisions(entry, entries, rejected, conflict):
     return approval_decision.ALREADY_APPROVED, lines
 
 
-def search_posting(entries, risks, separate):
+def search_posting(entries, risks, separate, rejected, requirements):
     live = [entry["source"] for entry in entries.values() if entry["name"] == "web_search"
             and entry["observations"] == ["live"]]
     if not live:
         return {}
+    prompts = {}
+    for entry in entries.values():
+        facts = entry["facts"]
+        if (entry["source"] in live and entry["source"] not in rejected
+                and facts.get("github_issue", "").startswith("prompt")):
+            decision = app_decision(facts, "destructive_tools", requirements)
+            if decision:
+                prompts[entry["id"]] = decision
+    prompt_rows = {"_search_posting_prompts": prompts} if prompts else {}
     approved = {entry["source"] for risk in risks if risk["rule"] == "automatic_tools"
                 and (entry := entries[risk["entry"]])["facts"].get("github_issue") == ""}
     paired = [source for source in live if source in approved]
     if not paired:
-        return {"_live_search": live}
+        return {"_live_search": live, **prompt_rows}
     lines = ["Live web results could influence what Codex posts through your GitHub account.",
              'Set apps.github.tools.create_issue.approval_mode = "prompt" for review.',
              'A reviewer can allow the post. Restore "approve" to undo.',
              "Sign-in and posting were not checked."]
     if separate:
         lines.insert(0, "Live search and issue approval in " + ", ".join(paired) + ":")
-    return {"search_posting": lines}
+    return {"search_posting": lines, **prompt_rows}
 
 
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
@@ -536,7 +545,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "_project_files": project_files,
-            **search_posting(by_id, risks, len(paths) > 1),
+            **search_posting(by_id, risks, len(paths) > 1, rejected_sources, system_requirements),
             **({"sandbox_decisions": {source: lines for source, (_, lines) in decisions.items()}} if decisions else {}),
             "_connector_issues": [entry["facts"]["connector_issue"] for entry in entries
                                   if "connector_issue" in entry.get("facts", {})],
