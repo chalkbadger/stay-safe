@@ -317,3 +317,19 @@ class HelperDecisionTests(ConfigCase):
         control = inspect([self.config(json.dumps(selected(disableWorkflows=True, cleanupPeriodDays=30)), "control.json")])
         self.assertEqual(helper_lines(short_lines([(control, {})])[0]), self.expect(AI, BLOCKED) + [SPEND])
 
+
+    # Why: #1917
+    def test_the_first_screen_leaves_the_lines_out_when_the_mode_is_uncertain(self):
+        asks = ["Agent", "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)", "Bash(gh release create *)",
+                "Bash(rm *)", "Bash(claude plugin*)"]
+        auto = self.config(json.dumps(selected(ask=asks)), "auto.json")
+        unset = self.config("{}", "unset.json")
+        short = self.scan("--agent", "claude", "--config", str(auto), "--config", str(unset))
+        self.assertEqual(short.returncode, 2, short.stdout + short.stderr)
+        lines = short.stdout.splitlines()
+        self.assertIn("We can't tell which mode Claude Code will use.", lines)
+        self.assertEqual(helper_lines(lines), [])
+        self.assertLessEqual(len(lines), 16, short.stdout)
+        full = self.scan("--agent", "claude", "--config", str(auto), "--config", str(unset), "--full")
+        self.assertEqual(full.returncode, 2, full.stderr)
+        self.assertEqual(full.stdout.count(f"{OPENING} Subagents: {YOU} Workflows: {UNKNOWN} "), 1, full.stdout)
