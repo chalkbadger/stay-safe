@@ -221,6 +221,7 @@ def path_steps(candidates, active, blocks, layers):
 
 GITHUB_WRITES = ("merge_pull_request", "push_files", "create_or_update_file", "delete_file")
 UNCERTAIN = "Check whether MCP allows sharing."
+SHARING_GAP = "Stay Safe couldn't fully check {} for sharing."
 
 
 def tool_pattern_matches(target, pattern):
@@ -707,10 +708,11 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             checks = sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, may_not_load)
             outgoing = reaches_account(path)
             inbound = open_steps.intersection((*RUN, *INSTALL))
+            gap = ""
             if outgoing or uncertain or checks or inbound or source in bypass_requests:
                 if rules and not skill:
                     explanation = title + " " + explanation
-                gap = "Stay Safe couldn't fully check " + series(checks) + " for sharing." if checks else ""
+                gap = SHARING_GAP.format(series(checks)) if checks else ""
                 if uncertain:
                     gap = " ".join(filter(None, (UNCERTAIN, gap)))
                 if source in bypass_requests and not outgoing:
@@ -745,6 +747,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 active = members[:1]
                 anchor = active[0][0]
             anchor["_sharing"] = True
+            anchor["_sharing_gap"] = gap
             if (direct or prompts) and not skill:
                 covered = set()
                 for block in blocks:
