@@ -615,3 +615,14 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         self.settings(home, interview, {"permissions": {"deny": [DENY_TRADING]}, "sandbox": CLOSED})
         report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
         self.assertEqual((rows, self.findings(report)), ([SHUT], []))
+        self.settings(home, interview, {"sandbox": CLOSED}, user)
+        report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
+        risk, = self.findings(report)
+        self.assertIn("Commands can read other project 1 with your account's access: `sandbox.filesystem.disabled` is "
+                      "`true` and `sandbox.filesystem.denyRead` doesn't cover it.", risk["explanation"])
+        self.assertIn("To block commands, remove `sandbox.filesystem.disabled` from your user or managed settings and "
+                      "add `//FOLDER` to `sandbox.filesystem.denyRead`, with FOLDER the other project's absolute path.",
+                      risk["advice"])
+        self.settings(home, interview, {"sandbox": {**CLOSED, "filesystem": {"denyRead": ["//<zq-trading>"]}}})
+        report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
+        self.assertEqual(rows, [("blocked", "allowed")])

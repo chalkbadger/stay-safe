@@ -28,6 +28,8 @@ CAUSES = {
     "sandbox.enabled": "`sandbox.enabled` isn't `true`",
     "sandbox.allowUnsandboxedCommands": "`sandbox.allowUnsandboxedCommands` isn't `false`",
     "sandbox.filesystem.disabled": "`sandbox.filesystem.disabled` is `true`",
+    "sandbox.filesystem.disabled+denyRead": "`sandbox.filesystem.disabled` is `true` and `sandbox.filesystem.denyRead` "
+                                            "doesn't cover {them}",
     "sandbox.filesystem.allowRead": "`sandbox.filesystem.allowRead` reopens {them}",
     "sandbox.filesystem.denyRead": "`sandbox.filesystem.denyRead` doesn't cover {them}",
     "permissions.deny": "no `permissions.deny` rule covers {them}",
@@ -45,7 +47,9 @@ ADVICE = {
 }
 REOPENED = ("To block commands, remove or narrow the `sandbox.filesystem.allowRead` entry that reopens the other "
             "project.")
-DISABLED = "To block commands, set `sandbox.filesystem.disabled` to `false`."
+DISABLED = "To block commands, remove `sandbox.filesystem.disabled` from your user or managed settings."
+DISABLED_DENY = (f"To block commands, remove `sandbox.filesystem.disabled` from your user or managed settings and add "
+                 f"`//FOLDER` to `sandbox.filesystem.denyRead`, {FOLDER}.")
 CODEX_ADVICE = "Run this project where commands can't read your other projects, such as under a separate account."
 INSIDE = "\0"
 
@@ -239,7 +243,8 @@ def finding(items, entry):
             if state == ALLOWED:
                 causes.setdefault(cause, []).append(one["project"])
                 causes_seen.add(cause)
-                if cause not in ("sandbox.filesystem.allowRead", "sandbox.filesystem.disabled"):
+                if cause not in ("sandbox.filesystem.allowRead", "sandbox.filesystem.disabled",
+                                 "sandbox.filesystem.disabled+denyRead"):
                     open_routes.add(route)
         for cause, projects in causes.items():
             access = " with your account's access" if route == COMMANDS else ""
@@ -256,6 +261,7 @@ def claude_advice(open_routes, causes):
     parts = [ADVICE[frozenset(open_routes)]] if open_routes else []
     parts += [REOPENED] if "sandbox.filesystem.allowRead" in causes else []
     parts += [DISABLED] if "sandbox.filesystem.disabled" in causes else []
+    parts += [DISABLED_DENY] if "sandbox.filesystem.disabled+denyRead" in causes else []
     return " ".join(parts)
 
 
@@ -312,10 +318,62 @@ def _outside_block(layers):
                for _, data in layers)
 
 
-def _reopened(layers, base, target, folder, home):
-    return any(covers(entry, kind="sandbox", base=base(scope), target=target, home=home) is True
-               or inside(entry, "sandbox", base(scope), folder, home)
-               for scope, entry in _sandbox_entries(layers, "allowRead"))
+def _length(path):
+    pieces = list(path)
+    while pieces and pieces[-1] == "**":
+        pieces.pop()
+    return len(pieces)
+
+
+def _without(layers, keys):
+    stripped = []
+    for scope, data in layers:
+        sandbox = disclosure.table(data.get("sandbox"))
+        filesystem = disclosure.table(sandbox.get("filesystem"))
+        if any(key in filesystem for key in keys):
+            data = {**data, "sandbox": {**sandbox, "filesystem": {
+                key: value for key, value in filesystem.items() if key not in keys}}}
+        stripped.append((scope, data))
+    return stripped
+
+
+def _filesystem_off(layers):
+    managed = [data for scope, data in layers if scope == "managed"]
+    managed_only = any("filesystem" in disclosure.table(data.get("sandbox")) or any(
+        isinstance(entry, dict) and entry.get("mode") == "deny"
+        for entry in disclosure.strings(disclosure.table(disclosure.table(data.get("sandbox")).get("credentials")).get(
+            "files")) or []) for data in managed)
+    allowed = ("managed",) if managed_only else ("user", "managed")
+    value = None
+    for scope, data in layers:
+        if scope in allowed:
+            setting = disclosure.table(disclosure.table(data.get("sandbox")).get("filesystem")).get("disabled")
+            value = setting if setting is not None else value
+    return value
+
+
+def _reopening(layers, rule_layers, base, target, folder, home):
+    denies = [_anchored(entry, "sandbox", base(scope), home) for scope, entry in _sandbox_entries(layers, "denyRead")
+              if covers(entry, kind="sandbox", base=base(scope), target=target, home=home) is True]
+    denies += [_anchored(text, "rule", base(scope), home) for scope, text in _read_patterns(rule_layers)
+               if covers(text, kind="rule", base=base(scope), target=target, home=home) is True]
+    narrowest = max((_length(path) for path in denies if path is not None), default=None)
+    state = BLOCKED
+    if any("allowRead" in (filesystem := disclosure.table(disclosure.table(data.get("sandbox")).get("filesystem")))
+           and disclosure.strings(filesystem["allowRead"]) is None for _, data in layers):
+        return UNDECIDED
+    for scope, entry in _sandbox_entries(layers, "allowRead"):
+        if inside(entry, "sandbox", base(scope), folder, home):
+            return ALLOWED
+        hit = covers(entry, kind="sandbox", base=base(scope), target=target, home=home)
+        path = _anchored(entry, "sandbox", base(scope), home)
+        if hit is None or (hit and (path is None or narrowest is None or WILDCARDS.intersection("".join(path)))):
+            state = UNDECIDED
+        elif hit and _length(path) > narrowest:
+            return ALLOWED
+        elif hit and _length(path) == narrowest:
+            state = UNDECIDED
+    return state
 
 
 def _command_cause(layers, base, target, folder, home):
@@ -324,11 +382,6 @@ def _command_cause(layers, base, target, folder, home):
         return "sandbox.enabled"
     if switches.get("allowUnsandboxedCommands") is not False:
         return "sandbox.allowUnsandboxedCommands"
-    if any(disclosure.table(disclosure.table(data.get("sandbox")).get("filesystem")).get("disabled") is True
-           for _, data in layers):
-        return "sandbox.filesystem.disabled"
-    if _reopened(layers, base, target, folder, home):
-        return "sandbox.filesystem.allowRead"
     return "sandbox.filesystem.denyRead"
 
 
@@ -346,13 +399,25 @@ def claude_routes(layers, locked, folder, cwd, user_base, home, *, unread, place
         tool = UNDECIDED
     sandbox_unsure = any(inside(entry, "sandbox", base(scope), folder, home)
                          for scope, entry in _sandbox_entries(layers, "denyRead"))
+    cause = None
     if disclosure.whole_bash_denied(rule_layers):
         commands = BLOCKED
     else:
-        commands = disclosure.command_reads(layers, base, target, home, covered, unsure or sandbox_unsure)
-        if commands == BLOCKED and _reopened(layers, base, target, folder, home):
+        plain = _without(layers, ("allowRead", "disabled"))
+        commands = disclosure.command_reads(plain, base, target, home, covered, unsure or sandbox_unsure)
+        switches = disclosure.sandbox_switches(plain)
+        sandboxed = switches.get("enabled") is True and switches.get("allowUnsandboxedCommands") is False
+        off = _filesystem_off(layers)
+        if sandboxed and off is True:
+            cause = "sandbox.filesystem.disabled" if commands != ALLOWED else "sandbox.filesystem.disabled+denyRead"
             commands = ALLOWED
-    cause = _command_cause(layers, base, target, folder, home) if commands == ALLOWED else None
+        elif sandboxed and off is not None and off is not False:
+            commands = UNDECIDED
+        elif commands == BLOCKED:
+            commands = _reopening(layers, rule_layers, base, target, folder, home)
+            cause = "sandbox.filesystem.allowRead" if commands == ALLOWED else None
+        if commands == ALLOWED and cause is None:
+            cause = _command_cause(plain, base, target, folder, home)
     if block and cause in ("sandbox.filesystem.denyRead", "sandbox.filesystem.allowRead"):
         commands, cause = UNDECIDED, None
     return {COMMANDS: (commands, cause),
@@ -409,4 +474,3 @@ def codex_read(data, folder, home):
 def codex_routes(data, names, workspace, home):
     home_parts = absolute(home) if home else None
     return [{COMMANDS: codex_read(data, place(workspace, name), home_parts)} for name in names]
-
