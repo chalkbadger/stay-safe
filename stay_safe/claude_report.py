@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
-from . import claude_env, claude_web, disclosure
+from . import claude_env, claude_web, disclosure, other_projects
 from .selected_file import absolute
 from .save import quote_path
 from . import chalkbadger_data, claude, claude_asks, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
@@ -349,11 +349,24 @@ def selected_file_result(place, readers, scopes, resolution, hosted, discovered_
                                     unknown_hook=hook, placed=[])
 
 
+def other_project_items(others, place, readers, scopes, resolution, discovered_files, gaps, sources_read,
+                        project_unread, may_not_load):
+    layers, locked = selected_layers(readers, scopes, resolution)
+    settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
+    unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
+                  or (resolution and resolution.uncertain) or may_not_load)
+    _, cwd, user, home = place
+    folders = [cwd[:-1] + (name,) if cwd and len(cwd) > 1 else None for name in others]
+    return [other_projects.item("Claude Code", number, other_projects.claude_routes(
+        layers, locked, folder, cwd, user, home, unread=unread, placed=[]))
+        for number, folder in enumerate(folders, 1)]
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), skill_grants=(), project_entries=(),
             check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False, private=None, rerun=None,
-            selected=None):
+            selected=None, others=None):
     private = private or {}
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
@@ -500,9 +513,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if discovered and not cloud:
         env_matches = claude_env.check(permission_readers, source_scopes, resolution)
     selected_place = None
-    if selected is not None:
-        selected_place = selected_file_place(selected, plugin_home)
-        placed = disclosure.placed_read_rules(*selected_layers(permission_readers, source_scopes, resolution), *selected_place)
+    other_place = selected_file_place((), plugin_home) if others is not None else None
+    if selected is not None or other_place is not None:
+        layers = selected_layers(permission_readers, source_scopes, resolution)
+        placed = []
+        if selected is not None:
+            selected_place = selected_file_place(selected, plugin_home)
+            placed = disclosure.placed_read_rules(*layers, *selected_place)
+        if other_place is not None and other_place[1] and len(other_place[1]) > 1:
+            for name in others:
+                folder = other_place[1][:-1] + (name, other_projects.INSIDE)
+                placed += disclosure.placed_read_rules(*layers, folder, *other_place[1:])
         for data, key, position in placed:
             reader = next((r for r in permission_readers.values() if r.web_settings is data), None)
             if reader:
@@ -1429,6 +1450,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risks.append(disclosure.finding(item, SELECTED_ENTRY))
         item.pop("_how", None)
         selected_results.append(item)
+    other_results = []
+    if other_place is not None:
+        other_results = other_project_items(others, other_place, permission_readers, source_scopes, resolution,
+                                            discovered_files, gaps, sources_read, project_unread,
+                                            settings_that_may_not_load)
+        gaps.extend(other_projects.gaps(other_results))
+        if risk := other_projects.finding(other_results, other_projects.ENTRY):
+            entries.append({"id": other_projects.ENTRY, "source": other_projects.ENTRY.partition(":")[0],
+                            "name": other_projects.KIND, "kind": other_projects.KIND, "observations": [], "facts": {}})
+            risks.append(risk)
+        other_projects.public(other_results)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     prompted, edit_tools, skill_actions, skill_details = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
@@ -1531,6 +1563,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_implicit_auto": implicit_auto,
             "_uncertain_mode": uncertain_mode,
             **({"selected_file": selected_results} if selected is not None else {}),
+            **({"other_projects": other_results} if others is not None else {}),
             "_new_user_asks": bool(discovered and not (cloud or hosted or proposal.locked or resolution and resolution.uncertain)
                                    and any(scope == "user" and by_id.get(f"{source}:settings", {}).get("observations") == ["absent"]
                                            for source, scope in source_scopes.items())),

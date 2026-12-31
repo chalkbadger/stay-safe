@@ -1,0 +1,283 @@
+import os
+from pathlib import Path
+import stat
+
+from . import claude, codex_permissions, disclosure
+from .disclosure import ALLOWED, BLOCKED, UNDECIDED
+from .rules import OTHER_PROJECTS
+from .selected_file import WILDCARDS, absolute, covers, glob_match, parts
+
+OPTION = "--other-project"
+PLACEHOLDER = "../NAME"
+ENTRY = "other-projects:other_projects"
+KIND = "other projects"
+INVALID = f"{OPTION} needs one folder beside the project, as ../NAME. Use --help.\n"
+FULL = f"Use the full {OPTION} option.\n"
+REPEATED = "Select each other project once.\n"
+LINK = "A selected other project is a link. Select the folder it points to.\n"
+MISSING = "Each other project must be an existing folder beside the project.\n"
+UNREADABLE = "A selected other project couldn't be checked.\n"
+NEEDS_ROOT = f"{OPTION} needs Claude Code discovery or --workspace DIR for Codex.\n"
+OVERLAP = "A file the scan would read is inside a selected other project. Keep scan inputs outside it.\n"
+NO_WORKSPACE = "Codex: other projects need --workspace DIR and weren't checked."
+TITLE = "Code you run in this project could read your other projects."
+COMMANDS, FILE_TOOLS = "commands", "file_tools"
+ROUTES = {COMMANDS: ("Commands", "by command"), FILE_TOOLS: ("File tools", "with file tools")}
+CAUSES = {
+    "sandbox.enabled": "`sandbox.enabled` isn't `true`",
+    "sandbox.allowUnsandboxedCommands": "`sandbox.allowUnsandboxedCommands` isn't `false`",
+    "sandbox.filesystem.disabled": "`sandbox.filesystem.disabled` is `true`",
+    "sandbox.filesystem.allowRead": "`sandbox.filesystem.allowRead` reopens {them}",
+    "sandbox.filesystem.denyRead": "`sandbox.filesystem.denyRead` doesn't cover {them}",
+    "permissions.deny": "no `permissions.deny` rule covers {them}",
+    "sandbox_mode": "`sandbox_mode` lets them read outside this project",
+    "default_permissions": "`default_permissions` lets them read outside this project",
+}
+SWITCHES = ("set `sandbox.enabled` and `sandbox.failIfUnavailable` to `true` and "
+            "`sandbox.allowUnsandboxedCommands` to `false`.")
+FOLDER = "with FOLDER the other project's absolute path"
+ADVICE = {
+    frozenset({COMMANDS, FILE_TOOLS}): f"To block both routes, add `Read(//FOLDER/**)` to `permissions.deny`, {FOLDER}, "
+                                       f"and {SWITCHES}",
+    frozenset({FILE_TOOLS}): f"To block file tools, add `Read(//FOLDER/**)` to `permissions.deny`, {FOLDER}.",
+    frozenset({COMMANDS}): f"To block commands, add `//FOLDER` to `sandbox.filesystem.denyRead`, {FOLDER}, and {SWITCHES}",
+}
+CODEX_ADVICE = "Run this project where commands can't read your other projects, such as under a separate account."
+# A child name inside the selected folder: a rule that covers it covers every file in the folder.
+INSIDE = "\0"
+
+
+def spelled_out(argv):
+    return any(item == OPTION or item.startswith(OPTION + "=") for item in argv)
+
+
+def folder_name(value):
+    if not isinstance(value, str) or not value.startswith("../"):
+        return None
+    pieces = parts(value[3:])
+    return pieces[0] if pieces and len(pieces) == 1 else None
+
+
+def locate(root, name):
+    project = Path(root).absolute()
+    if project.parent == project or project.name == name:
+        return INVALID if project.name == name else MISSING
+    try:
+        info = (project.parent / name).lstat()
+    except FileNotFoundError:
+        return MISSING
+    except OSError:
+        return UNREADABLE
+    if stat.S_ISLNK(info.st_mode) or (os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        return LINK
+    return None if stat.S_ISDIR(info.st_mode) else MISSING
+
+
+def place(root, name):
+    project = absolute(root)
+    return project[:-1] + (name,) if project and len(project) > 1 else None
+
+
+def within(path, folder):
+    inner = absolute(path)
+    if inner is None or folder is None:
+        return inner is None
+    size = len(folder)
+    return len(inner) >= size and [piece.casefold() for piece in inner[:size]] == [piece.casefold() for piece in folder]
+
+
+def numbers(projects):
+    if len(projects) == 1:
+        return f"other project {projects[0]}"
+    return f"other projects {', '.join(map(str, projects[:-1]))} and {projects[-1]}"
+
+
+def summary(agent, number, commands, file_tools=None, source=None):
+    label = f"{agent} {source}" if source else agent
+    line = f"Other project {number}, {label}: command read {commands}."
+    return line + (f" File-tool read {file_tools}." if file_tools is not None else "")
+
+
+def item(agent, number, routes, source=None):
+    commands, file_tools = routes[COMMANDS][0], routes.get(FILE_TOOLS, (None,))[0]
+    return {"agent": agent, **({"source": source} if source else {}), "project": number, COMMANDS: commands,
+            **({FILE_TOOLS: file_tools} if file_tools is not None else {}),
+            "summary": summary(agent, number, commands, file_tools, source), "_routes": routes}
+
+
+def evidence(one):
+    routes = [f"command {one[COMMANDS]}"] + ([f"file tools {one[FILE_TOOLS]}"] if FILE_TOOLS in one else [])
+    return f"{one['project']}: {', '.join(routes)}"
+
+
+def gaps(items, prefix=""):
+    return [f"{prefix}Reading other project {one['project']} {ROUTES[route][1]} wasn't decided."
+            for one in items for route in (COMMANDS, FILE_TOOLS) if one.get(route) == UNDECIDED]
+
+
+def finding(items, entry):
+    if not any(state == ALLOWED for one in items for state, _ in one["_routes"].values()):
+        return None
+    lines, open_routes = [], set()
+    for route in (COMMANDS, FILE_TOOLS):
+        causes = {}
+        for one in items:
+            state, cause = one["_routes"].get(route, (None, None))
+            if state == ALLOWED:
+                causes.setdefault(cause, []).append(one["project"])
+                open_routes.add(route)
+        for cause, projects in causes.items():
+            access = " with your account's access" if route == COMMANDS else ""
+            reason = CAUSES[cause].format(them="it" if len(projects) == 1 else "them")
+            lines.append(f"{ROUTES[route][0]} can read {numbers(projects)}{access}: {reason}.")
+    agent = items[0]["agent"]
+    return {"rule": OTHER_PROJECTS.id, "entry": entry, "title": TITLE, "explanation": " ".join(lines),
+            "configured_evidence": [evidence(one) for one in items], "incidents": list(OTHER_PROJECTS.incidents),
+            "advice": ADVICE[frozenset(open_routes)] if agent == "Claude Code" else CODEX_ADVICE}
+
+
+def public(items):
+    for one in items:
+        one.pop("_routes", None)
+    return items
+
+
+def _anchored(text, kind, base, home):
+    if not isinstance(text, str) or text != text.strip() or "\\" in text or text.startswith("!"):
+        return None
+    if text.startswith("//"):
+        anchor, rest = ("/",), text[2:]
+    elif text.startswith("~/"):
+        if home is None:
+            return None
+        anchor, rest = tuple(home), text[2:]
+    elif text.startswith("/") and kind == "sandbox":
+        anchor, rest = ("/",), text[1:]
+    else:
+        if base is None:
+            return None
+        anchor, rest = tuple(base), (text.removeprefix("/") if kind == "rule" else text).removeprefix("./")
+    pieces = [piece for piece in rest.split("/") if piece not in ("", ".")]
+    return None if ".." in pieces else anchor + tuple(pieces)
+
+
+def inside(text, kind, base, folder, home):
+    path = _anchored(text, kind, base, home)
+    if path is None or len(path) <= len(folder):
+        return False
+    return all(glob_match(name, piece) if WILDCARDS.intersection(piece) else name.casefold() == piece.casefold()
+               for name, piece in zip(folder, path))
+
+
+def _read_patterns(layers):
+    for scope, data in layers:
+        for rule in disclosure.strings(disclosure.table(data.get("permissions")).get("deny")) or []:
+            match = claude.RULE.fullmatch(rule.strip()) if isinstance(rule, str) else None
+            if match and match[1] == "Read":
+                yield scope, match[2]
+
+
+def _sandbox_entries(layers, key):
+    for scope, data in layers:
+        filesystem = disclosure.table(disclosure.table(data.get("sandbox")).get("filesystem"))
+        for entry in disclosure.strings(filesystem.get(key)) or []:
+            yield scope, entry
+
+
+def _outside_block(layers):
+    return any(disclosure.table(data.get("permissions")).get("blockReadsOutsideWorkingDirectories") is True
+               for _, data in layers)
+
+
+def _command_cause(layers, base, target, home):
+    switches = disclosure.sandbox_switches(layers)
+    if switches.get("enabled") is not True:
+        return "sandbox.enabled"
+    if switches.get("allowUnsandboxedCommands") is not False:
+        return "sandbox.allowUnsandboxedCommands"
+    if any(disclosure.table(disclosure.table(data.get("sandbox")).get("filesystem")).get("disabled") is True
+           for _, data in layers):
+        return "sandbox.filesystem.disabled"
+    if any(covers(entry, kind="sandbox", base=base(scope), target=target, home=home) is True
+           for scope, entry in _sandbox_entries(layers, "allowRead")):
+        return "sandbox.filesystem.allowRead"
+    return "sandbox.filesystem.denyRead"
+
+
+def claude_routes(layers, locked, folder, cwd, user_base, home, *, unread, placed):
+    if folder is None or unread:
+        return {COMMANDS: (UNDECIDED, None), FILE_TOOLS: (UNDECIDED, None)}
+    rule_layers = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
+    base = disclosure.bases(cwd, user_base)
+    target = folder + (INSIDE,)
+    covered, unsure = disclosure.read_rules(rule_layers, "deny", "Read", base, target, home, placed)
+    unsure |= any(inside(text, "rule", base(scope), folder, home) for scope, text in _read_patterns(rule_layers))
+    tool = BLOCKED if covered else UNDECIDED if unsure else ALLOWED
+    # The read block isn't counted: folders added with --add-dir in a session stay readable and the scan can't see them.
+    block = _outside_block(layers)
+    if tool == ALLOWED and block:
+        tool = UNDECIDED
+    sandbox_unsure = any(inside(entry, "sandbox", base(scope), folder, home)
+                         for scope, entry in _sandbox_entries(layers, "denyRead"))
+    if disclosure.whole_bash_denied(rule_layers):
+        commands = BLOCKED
+    else:
+        commands = disclosure.command_reads(layers, base, target, home, covered, unsure or sandbox_unsure)
+    cause = _command_cause(layers, base, target, home) if commands == ALLOWED else None
+    if block and cause in ("sandbox.filesystem.denyRead", "sandbox.filesystem.allowRead"):
+        commands, cause = UNDECIDED, None
+    return {COMMANDS: (commands, cause),
+            FILE_TOOLS: (tool, "permissions.deny" if tool == ALLOWED else None)}
+
+
+def _touches(path, folder, home):
+    if WILDCARDS.intersection(path):
+        return True
+    if path.startswith(":"):
+        root, _, sub = path.partition("/")
+        if root in codex_permissions.WORKSPACE_ROOTS:
+            return ".." in sub.split("/")
+        return root not in (":tmpdir", ":minimal")
+    if path == "~" or path.startswith("~/"):
+        if home is None:
+            return True
+        pieces = tuple(home) + tuple(piece for piece in path[2:].split("/") if piece)
+    elif path.startswith("/") and "\\" not in path:
+        pieces = ("/",) + tuple(piece for piece in path.split("/") if piece)
+    else:
+        return True
+    if any(piece in (".", "..") for piece in pieces):
+        return True
+    size = min(len(pieces), len(folder))
+    return [piece.casefold() for piece in pieces[:size]] == [piece.casefold() for piece in folder[:size]]
+
+
+def codex_read(data, folder, home):
+    from .codex import SANDBOXES, full_access_profile
+    profile = "default_permissions" in data
+    if full_access_profile(data) or (not profile and data.get("sandbox_mode") == "danger-full-access"):
+        return ALLOWED, "default_permissions" if profile else "sandbox_mode"
+    if (profile and "sandbox_mode" in data) or "profile" in data or folder is None:
+        return UNDECIDED, None
+    if not profile:
+        mode = data.get("sandbox_mode")
+        return (ALLOWED, "sandbox_mode") if isinstance(mode, str) and mode in SANDBOXES else (UNDECIDED, None)
+    resolved = codex_permissions.selected_profile(data)
+    filesystem = resolved[0].get("filesystem", {}) if resolved else None
+    if not isinstance(filesystem, dict):
+        return UNDECIDED, None
+    root = None
+    for path, access in codex_permissions.filesystem_entries(filesystem):
+        if not isinstance(access, str) or access not in codex_permissions.ACCESS_PRIORITY or not isinstance(path, str):
+            return UNDECIDED, None
+        if path == ":root":
+            root = access
+        elif access in ("deny", "none") and _touches(path, folder, home):
+            return UNDECIDED, None
+    return (ALLOWED, "default_permissions") if root in ("read", "write") else (UNDECIDED, None)
+
+
+def codex_routes(data, names, workspace, home):
+    home_parts = absolute(home) if home else None
+    return [{COMMANDS: codex_read(data, place(workspace, name), home_parts)} for name in names]
+

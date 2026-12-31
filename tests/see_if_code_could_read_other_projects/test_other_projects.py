@@ -112,7 +112,7 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         config.write_text(self.fill(home, text), encoding="utf-8")
         others = [part for folder in selected for part in ("--other-project", f"../{folder}")]
         return self.run_cli("--agent", "codex", "--config", str(config), "--workspace", str(interview), *others,
-                            *args)
+                            *args, env={"HOME": str(home)})
 
     def results(self, run):
         self.assertIn(run.returncode, (0, 2), run.stderr)
@@ -192,6 +192,10 @@ class OtherProjectTests(ConfigCase, ReportRuns):
              (TRADING,), [OPEN], []),
             ("outside-folder switch not counted", {"permissions": {"blockReadsOutsideWorkingDirectories": True}},
              DEFAULT, (TRADING, CLIENTS), [("allowed", UND), ("allowed", UND)], [gap(1, "f"), gap(2, "f")]),
+            ("outside-folder switch with the sandbox on", {"permissions": {
+                "blockReadsOutsideWorkingDirectories": True}, "sandbox": CLOSED}, {"permissions": {
+                    "defaultMode": "default", "blockReadsOutsideWorkingDirectories": False}}, (TRADING,), [(UND, UND)],
+             [gap(1, "c"), gap(1, "f")]),
             ("rule for one file inside", {"permissions": {"deny": ["Read(//<zq-trading>/zq-wallet-marker.txt)"]},
                                           "sandbox": CLOSED}, DEFAULT, (TRADING, CLIENTS), [(UND, UND), OPEN],
              [gap(1, "c"), gap(1, "f")]),
@@ -417,7 +421,7 @@ class OtherProjectTests(ConfigCase, ReportRuns):
                     for line in expected:
                         self.assertIn(line, plain(output))
                     if args == ():
-                        self.assertIn("--agent claude --other-project ../NAME1 --other-project ../NAME2 --full", output)
+                        self.assertIn("--agent claude --other-project ../N1 --other-project ../N2 --full", output)
                     else:
                         self.assertIn(TITLE, plain(output))
 
@@ -430,21 +434,68 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         (home / ".codex" / "config.toml").write_text(
             NEVER + 'sandbox_mode = "workspace-write"\n[sandbox_workspace_write]\nnetwork_access = true\n',
             encoding="utf-8")
-        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--workspace", ".", "--other-project",
-                              f"../{TRADING}", "--other-project", f"../{CLIENTS}"], cwd=interview,
-                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
-                             capture_output=True, text=True, timeout=hang_guard())
-        self.assertIn(run.returncode, (0, 2), run.stderr)
-        lines = run.stdout.rstrip("\n").split("\n")
-        self.assertLessEqual(len(lines), 24, run.stdout)
-        self.assertTrue(all(len(line) <= 80 for line in lines), run.stdout)
-        text = " ".join(run.stdout.split())
-        for line in ("Other project 1, Codex: command read allowed.", "Other project 2, Codex: command read allowed.",
-                     "Other project 1, Claude Code: command read allowed. File-tool read allowed.",
+        def screen(*args):
+            run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=interview,
+                                 env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
+                                 capture_output=True, text=True, timeout=hang_guard())
+            self.assertIn(run.returncode, (0, 2), run.stderr)
+            lines = run.stdout.rstrip("\n").split("\n")
+            self.assertLessEqual(len(lines), 24, run.stdout)
+            self.assertTrue(all(len(line) <= 80 for line in lines), run.stdout)
+            for private in PRIVATE:
+                self.assertNotIn(private, run.stdout)
+            return run.stdout, lines
+
+        output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}")
+        self.assertIn("Other project 1, Codex: command read allowed.", lines)
+        self.assertIn("Other project 1, Claude Code: command read allowed. File-tool read allowed.", lines)
+        self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
+        self.assertTrue(any(re.fullmatch(r"\d+ more like these\.(  .*)?", line) for line in lines), output)
+        self.assertIn("--workspace DIR --other-project ../NAME --full", output)
+        shutil.rmtree(home / ".codex")
+        output, lines = screen("--other-project", f"../{TRADING}", "--other-project",
+                               f"../{CLIENTS}")
+        for line in ("Other project 1, Claude Code: command read allowed. File-tool read allowed.",
                      "Other project 2, Claude Code: command read allowed. File-tool read allowed."):
-            self.assertIn(line, text)
-        self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, run.stdout)
-        self.assertTrue(any(re.fullmatch(r"\d+ more like these\.(  .*)?", line) for line in lines), run.stdout)
-        self.assertIn("--other-project ../NAME1 --other-project ../NAME2", run.stdout)
-        for private in PRIVATE:
-            self.assertNotIn(private, run.stdout)
+            self.assertIn(line, lines)
+        self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
+        self.assertIn("--other-project ../N1 --other-project ../N2 --full", output)
+
+    # Why: #1909
+    def test_scan_inputs_inside_a_selected_folder_stop_before_anything_there_is_opened(self):
+        home, interview = self.layout("inputs")
+        self.settings(home, interview, {})
+        trading = home / "work" / TRADING
+        (trading / ".claude").mkdir()
+        (trading / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+        (trading / "config.toml").write_text(NEVER + 'sandbox_mode = "read-only"\n', encoding="utf-8")
+        (trading / "default.rules").write_text("", encoding="utf-8")
+        checkout = copy_checkout(self.root / "scanner")
+        message = "A file the scan would read is inside a selected other project. Keep scan inputs outside it."
+        selected = ("--other-project", f"../{TRADING}")
+        cases = [
+            ("config inside", ("--agent", "codex", "--config", str(trading / "config.toml"), "--workspace", ".",
+                               *selected), {}),
+            ("rules inside", ("--agent", "codex", "--rules", str(trading / "default.rules"), "--workspace", ".",
+                              *selected), {}),
+            ("workspace at the folder", ("--workspace", f"../{TRADING}", *selected), {}),
+            ("Claude settings folder inside", ("--agent", "claude", *selected),
+             {"CLAUDE_CONFIG_DIR": str(trading / ".claude")}),
+            ("Codex home inside", ("--agent", "codex", "--workspace", ".", *selected), {"CODEX_HOME": str(trading)}),
+            ("home at the folder", ("--agent", "claude", *selected), {"HOME": str(trading)}),
+        ]
+        for name, args, env in cases:
+            with self.subTest(case=name):
+                run = subprocess.run([sys.executable, "-B", "-c", TRAP, str(trading), *args, "--format", "json"],
+                                     cwd=interview, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(checkout),
+                                                         **env},
+                                     capture_output=True, text=True, timeout=hang_guard())
+                self.assertEqual((run.returncode, run.stdout), (1, ""))
+                self.assertTrue(run.stderr.startswith(message + "\n"), run.stderr)
+                self.assertNotIn("TRAPPED", run.stderr)
+                for private in PRIVATE:
+                    self.assertNotIn(private, run.stderr)
+        (home / "work" / OLD / "config.toml").write_text(NEVER + 'sandbox_mode = "read-only"\n', encoding="utf-8")
+        lookalike = self.run_cli("--agent", "codex", "--config", str(home / "work" / OLD / "config.toml"),
+                                 "--workspace", str(interview), *selected, "--format", "json")
+        self.assertIn(lookalike.returncode, (0, 2), lookalike.stderr)

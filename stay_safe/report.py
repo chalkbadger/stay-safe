@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import stat
 
-from . import approval_decision, disclosure
+from . import approval_decision, disclosure, other_projects
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
@@ -38,7 +38,7 @@ from .project_launches import (
     CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD_PREFIX,
     ScriptReferences, describe_gemini_signature, describe_launch, describe_launch_gateway, hook_launches,
 )
-from .rules import (SELECTED_FILE, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
+from .rules import (SELECTED_FILE, OTHER_PROJECTS, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS, SKILL_INCIDENT,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
@@ -303,10 +303,30 @@ def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, sele
     return results
 
 
+def other_project_results(entries, rejected, gaps, risks, others, workspace):
+    if others is None:
+        return []
+    if workspace is None:
+        gaps.append(other_projects.NO_WORKSPACE)
+        return []
+    found = [entry for entry in entries if entry["kind"] == other_projects.KIND and entry["source"] not in rejected]
+    results = []
+    for entry in found:
+        source = entry["source"]
+        items = [other_projects.item("Codex", number, routes, source if len(found) > 1 else None)
+                 for number, routes in enumerate(entry["facts"]["other_routes"], 1)]
+        gaps.extend(other_projects.gaps(items, f"{source}: "))
+        if risk := other_projects.finding(items, entry["id"]):
+            risks.append(risk)
+        results.extend(other_projects.public(items))
+    return results
+
+
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None,
-            managed_bypass_path=None, launch_sources=((), ()), discovered_files=None, sources=None, selected=None):
+            managed_bypass_path=None, launch_sources=((), ()), discovered_files=None, sources=None, selected=None,
+            others=None):
     sources = sources or Inventory()
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps, sources)) if system_policy_folder is not None else []
@@ -338,7 +358,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    discovery_settings=discovery_settings if home_config else None,
                                    plugins_pinned=home_config and plugins is not None,
                                    mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
-                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets, selected=selected,
+                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets, selected=selected, others=others,
                                    outcome=sources.add((discovered_files or {}).get(source) or source))
         entries.extend(found)
         gaps.extend(missing)
@@ -504,7 +524,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
     risks.extend(policy_risks)
     selected_results = selected_file_results(entries, by_id, decisions, rejected_sources, gaps, risks, selected, workspace)
-    entries = [entry for entry in entries if entry["kind"] != SELECTED_KIND]
+    other_results = other_project_results(entries, rejected_sources, gaps, risks, others, workspace)
+    entries = [entry for entry in entries if entry["kind"] not in (SELECTED_KIND, other_projects.KIND)]
     contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
     for risk in risks:
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
@@ -540,6 +561,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "_project_files": project_files,
             **({"selected_file": selected_results} if selected is not None else {}),
+            **({"other_projects": other_results} if others is not None else {}),
             **({"sandbox_decisions": {source: lines for source, (_, lines) in decisions.items()}} if decisions else {}),
             "_connector_issues": [entry["facts"]["connector_issue"] for entry in entries
                                   if "connector_issue" in entry.get("facts", {})],
@@ -572,6 +594,7 @@ TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
 SELECTED_LABEL = "Read and send the selected file"
+OTHER_PROJECTS_LABEL = "Read your other projects"
 INJECTION = ("Instructions hidden in public GitHub issues and issue comments could take over agents that read them.")
 AUTO_MODE_DEPLOY = ("an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
                     "starting a deploy.")
@@ -1777,6 +1800,8 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
 def finding_words(risk, contexts):
     if risk["rule"] == SELECTED_FILE.id:
         return risk["title"], risk["explanation"], INJECTION, f"*What to do:* {risk['advice']}"
+    if risk["rule"] == OTHER_PROJECTS.id:
+        return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
     if risk.get("_gemini_hook_signature"):
         return risk["title"], risk["explanation"], GEMINI_SIGNATURE_HISTORY, f"*What to do:* {risk['advice']}"
     if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
@@ -2256,7 +2281,7 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, OTHER_PROJECTS.id, WORKSPACE_WRITES.id, "commands_without_prompts",
       CODEX_AI_APPROVAL_REVIEWER.id, CLAUDE_STARTUP.id,
       BACKGROUND_BYPASS.id, ACCEPT_EDITS.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
@@ -2437,6 +2462,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     rule = risk["rule"]
     if rule == SELECTED_FILE.id:
         return SELECTED_LABEL
+    if rule == OTHER_PROJECTS.id:
+        return OTHER_PROJECTS_LABEL
     if risk["entry"] == LEGACY_ENTRY:
         return "Legacy system policy access"
     if "_env_label" in risk:
@@ -2496,6 +2523,8 @@ def change_description(risk, name):
     rule = risk["rule"]
     if rule == SELECTED_FILE.id:
         return SELECTED_LABEL
+    if rule == OTHER_PROJECTS.id:
+        return OTHER_PROJECTS_LABEL
     if rule in (LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id):
         return "Restrict credential reads"
     if rule == WORKSPACE_WRITES.id:
@@ -3159,7 +3188,7 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
 
 def markdown(report, files=None, **options):
     text = harness_markdown(report, files, **options)
-    lines = [f"- {item['summary']}" for item in report.get("selected_file", ())]
+    lines = [f"- {item['summary']}" for key in ("selected_file", "other_projects") for item in report.get(key, ())]
     if not lines:
         return text
     heading, _, rest = text.partition("\n\n")

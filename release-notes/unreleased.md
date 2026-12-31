@@ -9,3 +9,4 @@
 - A Codex permission profile that only adds entries under `:workspace_roots` now keeps the workspace-write finding.
 - `--records FILE` checks one project file without opening it. For each agent, reports say whether it could read the file, whether command network access could send it out, and who decides.
 - A Codex permission profile with `network.enabled = true` and no network proxy now gives the network finding.
+- `--other-project ../NAME` checks folders beside the project without opening them. For each agent, reports say whether commands, and for Claude Code its file tools, could read each one, and how to close the routes still open.

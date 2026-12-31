@@ -26,6 +26,7 @@
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
 - [See whether a file you select could be read and sent out](#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command)
+- [See whether code you run could read your other projects](#see_if_code_could_read_other_projects-i-can-select-folders-beside-my-project-and-see-whether-code-run-in-it-could-read-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
 - [See how messages from other Claude Code sessions reach me](#see_how_other_sessions_reach_claude-i-see-what-claude-code-does-with-messages-from-my-other-sessions)
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
@@ -1502,6 +1503,23 @@ Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_
 - Each agent and each selected config file keeps its own result. <!-- test_selected_file.py::test_agents_and_selected_config_files_keep_their_own_results -->
 - Every format and the rescan command call it "the selected file", and the scan never opens it, starts a program or opens a socket. <!-- test_selected_file.py::test_every_format_calls_it_the_selected_file_and_never_opens_it -->
 - The combined short screen fits 24 × 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
+
+## [see_if_code_could_read_other_projects] I can select folders beside my project and see whether code run in it could read them.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1909
+Tests: [tests/see_if_code_could_read_other_projects/](../tests/see_if_code_could_read_other_projects/)
+
+### Command and file-tool reads of selected folders
+Tests: [test_other_projects.py](../tests/see_if_code_could_read_other_projects/test_other_projects.py)
+
+- I name each folder as `../NAME` with `--other-project`. A value that isn't one folder name, a repeat, a link, a missing folder or a selection with no project root stops with a fixed message that doesn't repeat it. <!-- test_other_projects.py::test_other_project_option_refuses_bad_folders_with_fixed_messages -->
+- When a selected file, workspace or settings folder the scan would read is at or under a selected folder, the scan stops with a fixed message before opening or listing anything there. <!-- test_other_projects.py::test_scan_inputs_inside_a_selected_folder_stop_before_anything_there_is_opened -->
+- For each folder, Claude Code gets separate answers for commands and file tools, and Codex an answer for commands. A prompt isn't a block, a write limit isn't a read block, and a lookalike folder name never counts. <!-- test_other_projects.py::test_claude_reports_command_and_file_tool_reads_for_each_selected_project, test_other_projects.py::test_codex_reports_command_reads_and_never_a_folder_block -->
+- A rule or setting stay-safe can't place leaves that route not decided and listed under Not checked, keeping the other route's answer. No Codex folder is reported blocked. <!-- test_other_projects.py::test_claude_reports_command_and_file_tool_reads_for_each_selected_project, test_other_projects.py::test_codex_reports_command_reads_and_never_a_folder_block -->
+- When a route is open, one finding per agent names the folders, the setting responsible and only the advice still needed. <!-- test_other_projects.py::test_finding_names_each_open_route_its_setting_and_only_the_advice_still_needed -->
+- After I apply the advice to one folder or route and rescan, only that target changes. <!-- test_other_projects.py::test_applying_the_advice_one_project_and_route_at_a_time_changes_only_that_target -->
+- Each agent and each selected config file keeps its own answer, and other findings and gaps stay as they were. <!-- test_other_projects.py::test_agents_and_selected_config_files_keep_their_own_answers, test_other_projects.py::test_without_the_option_nothing_changes_and_with_it_other_findings_and_gaps_stay -->
+- Every format and the rescan command number the folders, never name them, and the scan never opens or lists them, starts a program or opens a socket. <!-- test_other_projects.py::test_every_format_numbers_the_projects_and_never_opens_or_lists_them -->
+- The combined short screen fits 24 × 80 with the folders' lines, three actions and overflow. <!-- test_other_projects.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
 
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
