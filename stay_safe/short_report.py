@@ -230,7 +230,7 @@ def gateway_screen(routes, body, startup=""):
             lines.pop()
             end = [end[1]]
     if len(lines + end + body) >= limit and SHARE in body:
-        lines[1:3] = [f"{start} may use a relay, which could change replies and commands."]
+        lines[1:3] = [f"{start} may use another server which could change replies and commands."]
     fixed = lines + end + body
     space = limit - len(fixed)
     more = "  more in --full"
