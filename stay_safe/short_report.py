@@ -368,11 +368,13 @@ def short_report(runs, args):
         lines.extend([f"Fix these:    {command_without_options()} fix", f"See it all:   {rescan} --full"])
     else:
         lines.append(f"See it all: {rescan} --full")
-    if can_read_logins(runs):
-        lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) >= 20:
         start = lines.index(BACKUP_COMMAND)
         lines[start:start + 1] = BACKUP_STEPS
         if len(lines) > 24:
             lines.remove("")
+    if can_read_logins(runs):
+        if len(lines) >= 24 and lines[-2] == "":
+            lines.pop(-2)
+        lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     return "\n".join([*lines, ""])
