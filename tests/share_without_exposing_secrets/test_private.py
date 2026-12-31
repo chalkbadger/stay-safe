@@ -23,7 +23,7 @@ class PrivateOutput(ConfigCase):
             scan = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--include-private", *args], cwd=folder,
                                   env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(scanner)},
                                   capture_output=True, text=True, timeout=hang_guard())
-            self.assertIn(scan.returncode, (0, 2), scan.stderr)
+            self.assertEqual(scan.returncode, 2, scan.stderr)
             output = scan.stdout + scan.stderr
             if args:
                 self.assertIn(SHARE, scan.stdout)

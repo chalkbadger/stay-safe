@@ -74,15 +74,15 @@ class UnreadClaudeSettingsTests(ConfigCase):
             self.assertEqual(set(advice), {"level", "message"})
             self.assertNotIn("`", advice["message"]["text"])
             self.assertNotIn("](", advice["message"]["text"])
-            self.assertIn("--agent claude --config .claude/settings.local.json", advice["message"]["text"])
-        with self.subTest(output="JSON explicit-file command"):
-            self.assertEqual(" ".join(scope).count("--agent claude --config .claude/settings.local.json"), 1)
+            self.assertIn("--include-private", advice["message"]["text"])
+        with self.subTest(output="JSON private approvals command"):
+            self.assertEqual(" ".join(scope).count("--include-private"), 1)
         self.assertIn("the starting folder", markdown)
         self.assertIn("can override the user and shared project settings", markdown)
         self.assertEqual(markdown.count("docs/usage.md#check-git-status-for-local-settings"), 1)
         self.assertEqual(sum("docs/usage.md#check-git-status-for-local-settings" in line
                              for line in scope), 1)
-        self.assertIn("--agent claude --config .claude/settings.local.json", markdown)
+        self.assertIn("--include-private", markdown)
 
 
 class SavedApprovalTests(ConfigCase):
@@ -123,14 +123,14 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                     self.assertTrue(count)
                     self.assertIn("saved approvals", opening)
                     self.assertIn("starting folder", opening)
-                    self.assertIn("didn't check", opening)
-                    command = "--agent claude --config .claude/settings.local.json"
+                    self.assertIn("Your saved approvals in this project weren't checked.", opening)
+                    command = "--include-private"
                     self.assertIn(command, opening)
                     self.assertEqual(output.count(command), 1)
                     self.assertNotIn("curl", output)
 
     # Why: #1703
-    def test_copying_the_command_reports_the_approval_in_a_separate_scan(self):
+    def test_copying_the_command_checks_private_approvals_in_discovery(self):
         home = agent_home(self.root)
         project = self.root / "project"
         local = project / ".claude/settings.local.json"
@@ -156,7 +156,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.assertEqual(installed.returncode, 2, installed.stderr)
         for kind, output in (("checkout", source), ("installed", installed.stdout)):
             with self.subTest(kind=kind):
-                commands = re.findall(r"^`([^`]+ --agent claude --config \.claude/settings\.local\.json)`$", output, re.M)
+                commands = re.findall(r"^`([^`]+ --include-private)`$", output, re.M)
                 self.assertEqual(len(commands), 1)
                 command, = commands
                 self.assertIn(" -I -B ", command)
@@ -168,7 +168,8 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                                         capture_output=True, text=True, timeout=hang_guard())
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("`Bash(curl:*)`", result.stdout)
-                self.assertNotIn("saved approvals", result.stdout)
+                self.assertNotIn("weren't checked", result.stdout)
+                self.assertIn("Included your private approvals", result.stdout)
 
     # Why: #1724
     @unittest.skipIf(os.name == "nt", "POSIX home folder")
@@ -191,7 +192,7 @@ with patch.object(sys.stdout, "isatty", return_value=True):
 
     # Why: #1703
     def test_powershell_launches_the_quoted_interpreter_and_source_directory(self):
-        flags = "--agent claude --config .claude/settings.local.json"
+        flags = "--include-private"
         with patch.object(sys, "platform", "win32"), patch.object(sys, "executable", "C:/Sam's Tools/python.exe"), \
                 patch.object(claude_report, "ROOT", Path("C:/Sam's Tools")):
             for installed, target in ((True, "-m stay_safe"), (False, "'C:/Sam''s Tools/stay_safe'")):

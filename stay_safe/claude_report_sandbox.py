@@ -270,7 +270,7 @@ def read_lists(facts):
 def unread_settings(discovered_files, gaps, sources_read):
     unread = [discovered_files[source] for source in discovered_files if source not in sources_read
               and not any(gap.startswith(f"{source}: Settings file was not found") for gap in gaps)]
-    if any(gap in LOCAL_GAPS for gap in gaps):
+    if any(gap in LOCAL_GAPS for gap in gaps) and not any(name.endswith("settings.local.json") for name in unread):
         unread.append(".claude/settings.local.json")
     return unread
 

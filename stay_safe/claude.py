@@ -1683,6 +1683,8 @@ class HttpHookInputs:
 
 
 class SettingsReader(Reader):
+    private = False
+
     scope = None
     cloud = False
     collect_hook_scripts = False
@@ -2205,7 +2207,7 @@ class SettingsReader(Reader):
                 facts["auto_drops_code"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True
-            if re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
+            if not self.private and re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
                 facts["runner_command"] = "npm run test" if spec == "npm test" else spec
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)
         elif found[1] == "WebFetch":
@@ -2229,7 +2231,7 @@ class SettingsReader(Reader):
 
     def mcp_allow(self, keys, number, allowed):
         server, tool = allowed
-        named = public_name(server) and (tool is None or public_name(tool))
+        named = not self.private and public_name(server) and (tool is None or public_name(tool))
         observations = [f"server: {server}" if named else "server: name withheld",
                         EVERY_TOOL if tool is None else f"tool: {tool}" if named else ONE_TOOL]
         competing = []
@@ -3366,11 +3368,12 @@ def http_hook_allowlist_gap(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, fixing=False, scope=None, competing_rules=None, cloud=False,
+def read_file(path, source, *, discovered=False, fixing=False, private=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
               project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
     reader = SettingsReader(source)
+    reader.private = private
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     reader.scope = scope
@@ -3381,7 +3384,7 @@ def read_file(path, source, *, discovered=False, fixing=False, scope=None, compe
         reader.cloud_push_notes = cloud_push_notes
     reader.folder = path.parent
     try:
-        if cloud or fixing:
+        if cloud or fixing or private:
             directory = open_folder(path.parent)
             try:
                 fd = open_input(path.name, dir_fd=directory)
@@ -3389,16 +3392,22 @@ def read_file(path, source, *, discovered=False, fixing=False, scope=None, compe
                 close_folder(directory)
         else:
             fd = open_input(path)
-        content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE, single_link=fixing)
+        content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE, single_link=fixing or private)
         if reason == inventory.TOO_LARGE:
             inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Settings file exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
         if reason:
             raise ValueError("not a regular file")
-        if fixing:
+        if fixing or private:
             from .fix_json import parse
             _, data = parse(content)
+            if private:
+                permissions = data.get("permissions", {})
+                rules = {key: permissions[key] for key in ("allow", "ask", "deny") if key in permissions}
+                if data.keys() - {"permissions", "$schema"} or permissions.keys() - rules.keys():
+                    reader.gap("Only permission rules were checked in this private file.")
+                data = {"permissions": rules}
         else:
             data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
@@ -3407,6 +3416,9 @@ def read_file(path, source, *, discovered=False, fixing=False, scope=None, compe
             return [], sorted(reader.gaps)
     except FileNotFoundError:
         inventory.record(outcome, "missing")
+        if private:
+            inventory.record(outcome, "skipped", UNREADABLE)
+            return [], [UNREADABLE]
         if cloud or not discovered:
             reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)

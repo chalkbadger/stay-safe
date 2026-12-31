@@ -12,21 +12,33 @@ the JSON by hand. Keep the first backup through later edits. To undo, restore
 each changed file from its own original copy. Repeat the scan from the same
 folder with the original paths in place of the placeholders.
 
+## Check saved approvals in this project
+
+Run `stay-safe --include-private` (in a checkout, `python3 -m stay_safe --include-private`)
+to include Claude Code’s private `permissions.allow`, `ask` and `deny` rules in discovery.
+Stay Safe checks `.claude/settings.local.json` in the starting folder. On Linux and macOS
+it also checks the repository root or the main checkout of a linked worktree.
+The report can name recognized actions such as `git push`. It leaves out private names,
+addresses and command arguments. Other private settings are outside this check.
+A file that can’t be read safely stays under **Not checked**.
+
+Without the flag, discovery leaves these files unopened. Startup plugins leave them
+unopened too. Use [a separate selection](#check-your-private-hook-switch) to inspect
+other settings. Each `--config` file stands alone and that report can show names.
+
 ## Review Claude Code shell prompts
 
 Run `stay-safe fix` (in a checkout, `python3 -m stay_safe fix`) yourself in
 a private terminal outside Claude Code. Use Linux or macOS with a local
 filesystem supporting atomic exchange. On other systems use the manual edit.
 
-Unlike ordinary discovery, this command also reads the starting folder’s
-`.claude/settings.local.json`. Review the exact rules privately. They can
+This command includes the same private permission rules as `--include-private`. Review the exact rules privately. They can
 contain command arguments. Each question groups rules for one risk.
 Type `yes` to add that group to your **user** `permissions.ask` list.
 Enter skips the group. EOF ends the questions.
 After the questions, the command saves your choices together, keeps your
 approvals and mode, and scans once more. Exit 2 means checks were incomplete.
-Use `--full` for manual changes and [select a local file separately](#check-git-status-for-local-settings)
-for its details.
+Use `--include-private --full` for the detailed report on these approvals.
 
 These rules can affect other projects. A matching ask takes precedence over
 an allow when both load. [Policy, modes and hooks](../harnesses/claude-code.md#saved-shell-prompts)
@@ -219,7 +231,7 @@ To check inline headers before sharing a Codex settings file, add `--check-heade
 
 To scan a particular Claude file, append `--agent claude --config /path/to/settings.json`. Bare `--config` selects Codex. Each selected file is an independent snapshot. Only Codex accepts `--rules`. Both file options skip `.claude.json` and `.credentials.json` and report a gap.
 
-Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also reads [local JSON files declared for MCP in the plugin manifest](../harnesses/claude-code.md). It lists program names in the plugin's `bin/` folder. Discovery also checks the plugin's `skills/*/SKILL.md` instructions and bounded shell-script references from its hooks and skills. A named script may be in `bin/`. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. For private local settings, see [the opt-in hook switch check](#check-your-private-hook-switch). Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
+Claude Code command hooks appear as programs and HTTP hooks as network access. Commands and addresses are withheld. In the JSON catalog, each `enabledPlugins` entry lists `on` or `off`, then a plugin field: ``the plugin `ID` `` when the ID has exactly one `@`, uses only letters, digits, `.`, `_` and `-`, and is at most 100 characters, and `a plugin whose name stay-safe withholds` otherwise. When a settings file turns a plugin on, discovery also reads `plugins/installed_plugins.json` in the Claude Code folder and, in that plugin's cached copy, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `.mcp.json` and `monitors/monitors.json`. It also reads [local JSON files declared for MCP in the plugin manifest](../harnesses/claude-code.md). It lists program names in the plugin's `bin/` folder. Discovery also checks the plugin's `skills/*/SKILL.md` instructions and bounded shell-script references from its hooks and skills. A named script may be in `bin/`. Discovery also reads the top-level `mcpServers` of `~/.claude.json`, or of `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, and lists those servers as user scope. It also lists the servers in this project's entry under `projects` there as local scope for this project, and reads that entry's `enabledMcpServers` and `disabledMcpServers` to mark servers you turned off in `/mcp` and to report `computer-use` when this project turns it on; for other projects it gives how many local-scope servers they have. Discovery reports whether `hasTrustDialogAccepted` marks this project as trusted and counts the absolute project keys with a Boolean true flag. Discovery reads three startup settings from the same file. `claudeInChromeDefaultEnabled` can connect to Chrome, `autoConnectIde` can connect to a running IDE, and the older `remoteControlAtStartup` can connect interactive sessions to Remote Control. See the [startup settings and precedence](../harnesses/claude-code.md#startup-connections-and-older-global-copies). These findings describe configured defaults. Live connection state is outside discovery. Project paths and other account data stay out of the report. For private approvals, see [Check saved approvals in this project](#check-saved-approvals-in-this-project). Local discovery on macOS and Linux also checks for an unread local file at the repository root, or at the main checkout for a linked worktree. An older copy can still exist in the starting folder. [Claude Code’s local settings locations](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L83-L95). A `.mcp.json` in the starting folder is also named as unchecked, with exit status 2. See the [Claude Code meanings table](../harnesses/claude-code.md) for supported settings and sources.
 
 Discovery checks known project skills for literal launches in Claude Code’s `.claude/skills/` and Codex’s `.agents/skills/` and `.codex/skills/`. The [checks-off launch check](rules.md#project_checks_off_launch) follows a named shell script for one hop when it can establish the folder. See the [launch evidence](../contracts/claims.md#see_project_launches_with_checks_off-i-see-where-project-scripts-request-agent-launches-with-checks-off) for supported sources and inspection gaps.
 
@@ -320,7 +332,7 @@ startup and bundles a `check` skill with the full local report command.
 
 ### Check your private hook switch
 
-Discovery skips `.claude/settings.local.json`. From your project, select it to inspect it separately:
+To check settings beyond private permission rules, select the file separately from its folder:
 
 ```sh
 python3 -I -B /path/to/stay-safe/stay_safe --agent claude --config .claude/settings.local.json

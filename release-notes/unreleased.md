@@ -1,5 +1,6 @@
 # Unreleased
 
+- Use `--include-private` to check your private Claude Code approvals together with user and project rules. The report leaves out private names, addresses and command arguments.
 - The short report now warns first when another server could control your agent's replies and commands. The full report explains how to remove an unfamiliar project proxy and check Claude Code's current address and proxy.
 
 - When a project startup hook matches a known worm command, the short report and Claude Code startup notice list it first among the numbered actions.
