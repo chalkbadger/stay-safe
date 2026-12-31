@@ -18,6 +18,36 @@ def screen(report):
 
 class GithubDelete(SharingCase):
     # Why: #1914
+    def test_deletion_controls_identify_the_restricted_route(self):
+        other = "mcp__gh__delete_file"
+        for rule, alias, open_rule in ((DELETE, "team_git", other), (other, "gh", DELETE)):
+            for key, state in (("ask", "asks first"), ("deny", "blocked by deny")):
+                for allow in ([open_rule], [open_rule, rule]):
+                    with self.subTest(rule=rule, key=key, allow=allow):
+                        data = settings(*allow, **{key: [rule]})
+                        report = self.github(data, "team.git", alias="gh")
+                        text = screen(report)
+                        self.assertIn("can do 1 risky thing", text)
+                        self.assertEqual(text.count("1. " + TITLE), 1)
+                        self.assertIn(f"{TITLE}  via {alias}: {state}", text)
+                        self.assertNotIn(f"{TITLE}  {state}", text)
+                        for fmt in ("plain", "markdown", "html", "json", "sarif"):
+                            self.assertIn(f"via {alias}: {state}", render(report, fmt))
+        for allow, ask, deny in (([DELETE, other], [], []), ([], [DELETE], [other])):
+            text = screen(self.github(settings(*allow, ask=ask, deny=deny), "team.git", alias="gh"))
+            if allow:
+                self.assertIn("can do 1 risky thing", text)
+                self.assertEqual(text.count(TITLE), 1)
+            else:
+                self.assertNotIn("can do", text)
+                self.assertIn("via team_git: asks first", text)
+                self.assertIn("via gh: blocked by deny", text)
+        data = settings(DELETE, other, deny=["mcp__gh__*"])
+        text = screen(self.github(data, "team.git", alias="gh"))
+        self.assertIn("via gh: blocked by deny", text)
+        self.assertIn("1. " + TITLE, text)
+
+    # Why: #1914
     def test_local_and_repository_deletion_close_independently(self):
         for local in (False, True):
             for remote in (False, True):
@@ -51,6 +81,13 @@ class GithubDelete(SharingCase):
 
     # Why: #1914
     def test_configured_control_reaches_details_without_private_arguments(self):
+        for field in ("ask", "deny"):
+            with self.subTest(lookalike=field):
+                report = self.github(settings(**{field: [DELETE]}), "team.git",
+                                     "https://api.githubcopilot.com.invalid/mcp")
+                self.assertNotIn(TITLE, screen(report))
+                for fmt in ("plain", "markdown", "html", "json", "sarif"):
+                    self.assertNotIn(TITLE, render(report, fmt))
         for rules, state in (({"ask": [DELETE]}, "asks first"), ({"deny": [DELETE]}, "blocked by deny"),
                              ({"allow": [DELETE], "deny": ["mcp__team_git__*"]}, "blocked by deny"),
                              ({"ask": [DELETE], "deny": ["mcp__team_git"]}, "blocked by deny")):

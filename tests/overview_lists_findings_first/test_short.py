@@ -27,6 +27,36 @@ def worm_line(prefix):
 
 class ShortReport(ConfigCase):
     # Why: #1914
+    def test_github_deletion_does_not_rely_on_unchecked_settings(self):
+        rule = "mcp__forge__delete_file"
+        title = "Delete a GitHub repository file"
+        self.github_server()
+        agent_home(self.root, claude="")
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        project.write_text(json.dumps({"permissions": {"allow": [rule]}}))
+        user = self.home / ".claude/settings.json"
+        for key in ("ask", "deny"):
+            data = {"permissions": {"defaultMode": "default", key: [rule]}, "cleanupPeriodDays": "soon"}
+            user.write_text(json.dumps(data))
+            result = self.scan()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Not checked:", result.stdout)
+            self.assertIn(title + "  policy uncertain", result.stdout)
+            self.assertNotRegex(self.scan("--full").stdout, title + r".{0,40}(asks first|blocked by deny)")
+        self.github_server("gh")
+        account = self.home / ".claude.json"
+        servers = json.loads(account.read_text())["mcpServers"]
+        servers["forge"] = servers["gh"]
+        account.write_text(json.dumps({"mcpServers": servers, "projects": {
+            str(self.project.resolve()): {"disabledMcpServers": "invalid"}}}))
+        user.write_text(json.dumps({"permissions": {"defaultMode": "default", "ask": ["mcp__gh__delete_file"]}}))
+        text = self.scan().stdout
+        self.assertIn("via gh: asks first, server state unknown", text)
+        self.assertIn("via forge: server state unknown", text)
+        self.assertIn("Not checked:", text)
+
+    # Why: #1914
     def test_moved_project_deletion_keeps_its_identity_and_rule_position(self):
         self.github_server()
         agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
