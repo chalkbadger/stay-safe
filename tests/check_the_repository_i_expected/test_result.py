@@ -1,3 +1,5 @@
+import os
+
 from tests.expected_repo_support import (HOOK, MATCH, MISMATCH, STARTUP_ACTION, UNKNOWN, ExpectedRepoCase,
                                          finding_block)
 
@@ -52,3 +54,22 @@ class RepositoryResultTests(ExpectedRepoCase):
                     self.assert_once(report, result)
                     self.assertEqual("SessionStart" in report, label == "resume")
                     self.assert_once(self.short(project, "--expect-repo", "north/demo", status=status), result)
+
+    # Why: #1913
+    def test_comparing_runs_no_git_command_or_hook(self):
+        tools = self.root / "tools"
+        tools.mkdir()
+        marker = self.root / "ran"
+        script = f"#!/bin/sh\necho \"$0\" >> '{marker}'\n"
+        for path in (tools / "git", self.north / ".git" / "hooks" / "post-checkout",
+                     self.north / ".git" / "hooks" / "reference-transaction"):
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(script, encoding="utf-8")
+            path.chmod(0o755)
+        environment = {"PATH": os.pathsep.join([str(tools), os.defpath])}
+        for args in ((), ("--format", "json"), ("--format", "sarif")):
+            with self.subTest(args=args):
+                output = self.scan("--agent", "claude", *args, "--expect-repo", "north/demo", cwd=self.north,
+                                   env=environment, status=0).stdout
+                self.assertIn(MATCH if not args else "match", output)
+        self.assertFalse(marker.exists())

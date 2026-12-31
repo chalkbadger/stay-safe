@@ -22,10 +22,11 @@ class ExpectRepoOptionTests(ExpectedRepoCase):
     # Why: #1913
     def test_a_value_that_is_not_owner_and_repository_is_a_usage_error_that_does_not_repeat_it(self):
         for value in ("north", "north/demo/extra", "https://github.com/north/demo", "github.com/north/demo",
-                      "north/demo.git", "north/demo/", "-north/demo", "north/de mo", "north/", "/demo", "",
+                      "north/demo.git", "north/demo/", "north/de mo", "north/", "/demo", "",
                       "north/..", "north/.", "nor_th/demo", "north/demø"):
             with self.subTest(value=value):
                 self.refused("--agent", "claude", "--expect-repo", value, message=INVALID)
+        self.refused("--agent", "claude", "--expect-repo=-north/demo", message=INVALID)
         self.refused("--agent", "claude", "--expect-repo", "north/demo", "--expect-repo", "north/demo", message=ONE)
 
     # Why: #1913

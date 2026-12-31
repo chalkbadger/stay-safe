@@ -9,6 +9,7 @@ from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVA
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
+from .expected_repo import short_lines as short_lines_for_repository
 from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
@@ -40,7 +41,8 @@ def options(args):
     for number in range(len(args.config or ())):
         parts.extend(["--config", "FILE" if len(args.config) == 1 else f"FILE{number + 1}"])
     for value, option, label in ((args.rules, "--rules", "RULES"), (args.workspace, "--workspace", "DIR"),
-                                 (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA")):
+                                 (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA"),
+                                 (args.expect_repo, "--expect-repo", "OWNER/REPO")):
         if value is not None:
             parts.extend([option, label])
     if args.check_header_credentials:
@@ -618,6 +620,7 @@ def can_read_logins(runs):
 def short_report(runs, args):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs)
+    lines[:0] = short_lines_for_repository(runs)
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice

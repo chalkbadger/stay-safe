@@ -31,7 +31,7 @@ runpy.run_module('stay_safe', run_name='__main__')
 MATCH = "Expected repository: the configured origin matches."
 MISMATCH = "Expected repository: the configured origin differs."
 UNKNOWN = "Expected repository: not compared."
-GAP = "Expected repository not compared: "
+GAP = "Expected repository: "
 RESULTS = (MATCH, MISMATCH, UNKNOWN)
 STARTUP_ACTION = "1. Run a program  you set a hook at startup"
 HOOK = {"type": "command", "command": "pwd"}
@@ -106,3 +106,7 @@ def finding_block(markdown):
 def gap_lines(markdown):
     section = markdown.split("## Claude Code not checked\n\n", 1)[1].split("\n## ", 1)[0]
     return [line for line in section.splitlines() if GAP in line]
+
+
+def not_checked(reason):
+    return f"**Not checked:** {GAP}{reason}"

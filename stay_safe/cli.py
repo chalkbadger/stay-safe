@@ -6,7 +6,8 @@ import stat
 import sys
 
 from .provenance import Inventory
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
+from . import (chalkbadger_data, claude_report, claude_skills, claude_startup, expected_repo, launcher_guard, mcp_advisories,
+               scheduled_launches)
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
 from .codex_instructions import project_configs, project_folders
@@ -747,6 +748,8 @@ def main(argv=None):
     parser.add_argument("--format", choices=("markdown", "json", "sarif"),
                         help="Choose the report format.")
     parser.add_argument("--mcp-advisories", metavar="FILE", help="Check MCP packages against local advisories.")
+    parser.add_argument("--expect-repo", action="append", metavar="OWNER/REPO",
+                        help="Compare this checkout's GitHub origin with the repository you meant to open.")
     data = parser.add_mutually_exclusive_group()
     data.add_argument("--data", metavar="FILE", help="Match MCP packages against a local signed chalkbadger data file.")
     data.add_argument("--fetch-data", action="store_true",
@@ -782,6 +785,14 @@ def main(argv=None):
         if argv != ["--check-env"]:
             parser.exit(1, "Use --check-env on its own for a private check.\n")
         return check_environment_names()
+    if args.expect_repo:
+        if args.config or args.rules or startup_summary:
+            parser.exit(1, "--expect-repo checks this checkout. Use it without --config, --rules or --startup-summary.\n")
+        if len(args.expect_repo) > 1:
+            parser.exit(1, "Name one repository with --expect-repo.\n")
+        args.expect_repo = expected_repo.expected_name(args.expect_repo[0])
+        if args.expect_repo is None:
+            parser.exit(1, "--expect-repo needs OWNER/REPO, a GitHub owner and repository name.\n")
     if args.save and len(extra) == 1 and not extra[0].startswith("-"):
         parser.exit(1, f"--save takes no path. It saves {NAME} in {SAVE_FOLDER}.\n")
     if extra and not startup_summary:
@@ -830,8 +841,9 @@ def main(argv=None):
     if shared.entries:
         for report, _ in runs:
             report["sources"].extend(shared.entries)
+    expected = expected_repo.record(runs, args.expect_repo, git_checkout) if args.expect_repo else None
     has_gaps = any(result["inspection_gaps"] for result, _ in runs)
-    status = 2 if has_gaps else 0
+    status = 3 if expected == "mismatch" else 2 if has_gaps else 0
     if args.fail_on_findings and any(
         not claude_startup.is_startup_flag(risk) for result, _ in runs for risk in result["risks"]
     ):

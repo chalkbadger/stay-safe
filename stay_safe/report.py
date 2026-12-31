@@ -27,7 +27,7 @@ from .codex import (series, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOO
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from . import chalkbadger_data, codex_instructions, codex_permissions
+from . import chalkbadger_data, codex_instructions, codex_permissions, expected_repo
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, RESTRICTIVE_RULE_LINES, RESTART_RULES, RULE_LIMITS, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
@@ -3470,6 +3470,8 @@ def sarif_run(report):
         properties["accountScope"] = account
     if skill_note := report.get("_skill_note"):
         properties["skillApprovals"] = skill_note
+    if expected := report.get("expected_repository"):
+        properties["expectedRepository"] = expected
     if scope := report.get("_startup_scope"):
         properties["startupScope"] = scope
     if LAUNCH_ACCESS in report.get("scope", ()):
@@ -3531,7 +3533,11 @@ def render_all(runs, format_name="markdown"):
     if format_name == "sarif":
         return sarif(report for report, _ in runs)
     if len(runs) == 1:
-        return render(runs[0][0], format_name, runs[0][1])
+        report, files = runs[0]
+        if format_name == "json" or not expected_repo.result_line(report):
+            return render(report, format_name, files)
+        text = expected_repo.with_result(markdown(report, files, share_script_allowance=format_name == "markdown"), report)
+        return page(report, files, text=text) if format_name == "html" else plain_markdown(text) if format_name == "plain" else text
     if format_name == "json":
         return json.dumps({"reports": [public(report) for report, _ in runs]}, ensure_ascii=True, indent=2) + "\n"
     summary, sections, stories = [], [], {}
@@ -3549,7 +3555,7 @@ def render_all(runs, format_name="markdown"):
                                  share_mcp_notice=share_notice,
                                  share_script_allowance=format_name == "markdown"))
     notice = "".join(advice["opening"] for report, _ in runs if (advice := report.get("_local_copy_advice")))
-    text = notice + combined_opening(summary) + "\n".join(sections)
+    text = notice + combined_opening(summary) + expected_repo.paragraph(runs[0][0]) + "\n".join(sections)
     if format_name == "html":
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)
                     + " configuration diagnostic")

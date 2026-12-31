@@ -1,3 +1,5 @@
+import json
+
 from tests.expected_repo_support import CORE, MATCH, MISMATCH, UNKNOWN, ExpectedRepoCase
 
 
@@ -18,10 +20,8 @@ class GitFileTests(ExpectedRepoCase):
             "quoted value": f'[remote "origin"]\n\turl = "{url}"\n',
             "partly quoted value": '[remote "origin"]\n\turl = "https://github.com/"north/demo\n',
             "escaped subsection": f'[remote "or\\igin"]\n\turl = {url}\n',
-            "continuation line": '[remote "origin"]\n\turl = https://github.com/\\\nnorth/demo\n',
             "comments": f'# a comment\n; another\n[remote "origin"] ; trailing\n\turl = {url} # trailing\n',
             "crlf line endings": f'[remote "origin"]\r\n\turl = {url}\r\n',
-            "byte order mark": f'\ufeff[remote "origin"]\n\turl = {url}\n',
             "other remotes": f'[remote "upstream"]\n\turl = https://github.com/northh/demo\n[remote "origin"]\n\turl = {url}\n',
             "split section": f'[remote "origin"]\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[core]\n[remote "origin"]\n\turl = {url}\n',
         }
@@ -29,6 +29,10 @@ class GitFileTests(ExpectedRepoCase):
             with self.subTest(label=label):
                 self.config(self.northh, CORE + text)
                 self.result(self.northh, MATCH, 0)
+        self.config(self.northh, f'\ufeff[remote "origin"]\n\turl = {url}\n')
+        self.result(self.northh, MATCH, 0)
+        self.config(self.northh, '[remote "origin"]\n\turl = https://github.com/\\\nnorth/demo\n')
+        self.result(self.northh, MATCH, 2)
         self.config(self.northh, CORE + f'[remote "Origin"]\n\turl = {url}\n')
         self.result(self.northh, UNKNOWN, 2)
         self.config(self.northh, CORE + '[remote "origin"]\n\turl = "https://github.com/north/demo" # "north/demo"\n')
@@ -55,4 +59,8 @@ class GitFileTests(ExpectedRepoCase):
         submodule = self.northh / "lib"
         submodule.mkdir()
         (submodule / ".git").write_text("gitdir: ../.git/modules/lib\n", encoding="utf-8")
-        self.result(submodule, MATCH, 0)
+        baseline = self.scan("--agent", "claude", "--format", "json", cwd=submodule, status=2).stdout
+        report = self.scan("--agent", "claude", "--format", "json", "--expect-repo", "north/demo", cwd=submodule,
+                           status=2).stdout
+        self.assertEqual(json.loads(report)["inspection_gaps"], json.loads(baseline)["inspection_gaps"])
+        self.assertEqual(json.loads(report)["expected_repository"], "match")

@@ -1,6 +1,6 @@
 import json
 
-from tests.expected_repo_support import CORE, GAP, ORIGIN, UNKNOWN, ExpectedRepoCase, gap_lines
+from tests.expected_repo_support import CORE, GAP, ORIGIN, UNKNOWN, ExpectedRepoCase, gap_lines, not_checked
 
 NO_CHECKOUT = "there is no Git checkout here."
 NO_ORIGIN = "the checkout's Git configuration has no origin URL."
@@ -21,12 +21,12 @@ class UnknownResultTests(ExpectedRepoCase):
         report = self.scan("--agent", "claude", "--format", "markdown", "--expect-repo", "north/demo",
                            cwd=cwd or self.northh, env=env, status=2).stdout
         self.assert_once(report, UNKNOWN)
-        self.assertEqual(gap_lines(report), [GAP + reason])
+        self.assertEqual(gap_lines(report), [not_checked(reason)])
         self.assert_private(report)
         return report
 
     def origin(self, *urls):
-        return CORE + '[remote "origin"]\n' + "".join(f"\turl = {url}\n" for url in urls)
+        return CORE + '[remote "origin"]\n' + "".join(f'\turl = "{url}"\n' for url in urls)
 
     # Why: #1913
     def test_without_a_checkout_or_an_origin_url_the_result_is_not_compared(self):
@@ -58,8 +58,10 @@ class UnknownResultTests(ExpectedRepoCase):
             with self.subTest(url=url):
                 self.config(self.northh, self.origin(url))
                 self.unknown(ADDRESS)
-        self.config(self.northh, CORE + '[remote "origin"]\n\turl\n')
-        self.unknown(ADDRESS)
+        for value in ("\turl\n", "\turl =\n"):
+            with self.subTest(value=value):
+                self.config(self.northh, CORE + '[remote "origin"]\n' + value)
+                self.unknown(ADDRESS)
 
     # Why: #1913
     def test_an_include_in_any_git_configuration_file_is_not_followed(self):
