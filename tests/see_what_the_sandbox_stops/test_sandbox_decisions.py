@@ -55,7 +55,14 @@ class SandboxDecisions(ConfigCase):
                 if mode:
                     config += f'sandbox_mode="{mode}"\n'
                 report = inspect([self.config(config)])
-                for text in ("\n".join(short_lines([(report, {})])[0]), *formats(report)):
+                results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                result, = [item for item in results if item["ruleId"] == "commands_without_prompts"]
+                properties = result["properties"]
+                self.assertEqual(properties.get("decision"), expected)
+                self.assertIn("project reads", properties["decisionFor"])
+                self.assertIn("/status", properties["sessionCheck"])
+                sarif = " ".join([*properties["sandboxDecisions"], properties["sessionCheck"]])
+                for text in ("\n".join(short_lines([(report, {})])[0]), *formats(report, sarif=False), sarif):
                     self.assertIn("No approval requests", text, SOURCES)
                     self.assertIn(expected, text)
                     self.assertEqual("Blocked." in text, mode in ("workspace-write", "read-only"))

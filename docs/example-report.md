@@ -66,6 +66,15 @@ stay-safe checked these rules against your settings, and they didn't match. Each
 
 stay-safe checked every setting it supports in the files it read. What this report can't see, below, still applies.
 
+## Sandbox decisions
+
+Check /status in Codex CLI for this session. The host, launch or resume options, a profile or managed policy can override the file.
+
+**Settings in `config-1`**
+- No approval requests (never).
+- Ordinary project reads with no matching rule: Already approved.
+- Writes outside writable roots via an approval request: Blocked.
+
 ## Your setup
 
 **Config file `config-1`**: the first file you passed with `--config`. Codex reads settings from config files like this.

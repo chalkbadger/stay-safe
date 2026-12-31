@@ -368,8 +368,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["advice"] += f" After this change, for requests to leave the sandbox: {approval_decision.YOU}"
             risk["advice"] += " This does not revoke saved approvals."
         if risk["rule"] == "commands_without_prompts" and entry["source"] in decisions:
-            risk["decision"], answers = decisions[entry["source"]]
-            risk["_sandbox"] = " ".join(answers)
+            risk["decision"] = decisions[entry["source"]][0]
+            risk["decision_for"] = "Ordinary project reads with no matching rule"
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -1729,7 +1729,7 @@ def finding_words(risk, contexts):
                    "workspace-write sessions."
                    if risk["configured_evidence"][0] == "not set"
                    else "This file selects AI review for approval requests.")
-        opening = f"Requests to leave the sandbox: {risk['decision']} {opening} Check /status in Codex CLI."
+        opening = f"{opening} For requests to leave the sandbox: {risk['decision']} Check /status in Codex CLI."
         how = "An incident report describes a reviewer approving a command that changed SSH access."
         return CODEX_AI_APPROVAL_REVIEWER.explanation, opening, how, f"*What to do:* {risk['advice']}"
     if risk["rule"] in (MANAGED_SETTINGS_MODE.id, PROJECT_LAUNCH.id):
@@ -1827,8 +1827,6 @@ def finding_words(risk, contexts):
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
         why = why.format(setting=FULL_ACCESS_SETTING[context.get("full_profile", False)])
-    if "_sandbox" in risk:
-        why += f" {risk['_sandbox']} Check /status in Codex CLI."
     if risk["rule"] == "unrestricted_filesystem" and context.get("ignored_sandbox"):
         mode = context["ignored_sandbox"]
         why += f'\n\nCodex ignores `sandbox_mode = "{mode}"` in this file because it sets `default_permissions`.'
@@ -3262,6 +3260,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                   "What this report can't see, below, still applies.", ""]
     if SYSTEM_REQUIREMENTS_SCOPE in report["scope"]:
         lines += ["### System requirements scope", "", SYSTEM_REQUIREMENTS_SCOPE, ""]
+    if decisions := report.get("sandbox_decisions"):
+        lines += ["## Sandbox decisions", "", SESSION_CHECK, ""]
+        for source, answers in decisions.items():
+            lines += [f"**Settings in `{files.get(source) or source}`**", *(f"- {answer}" for answer in answers), ""]
     lines += ["## Your setup", "", *local_setup_lines(report), *chalkbadger_data.provenance_lines(report)]
     groups = {}
     network_scope = network_scope_by_source(report["catalog"])
@@ -3284,17 +3286,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     missing = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
     if codex_instructions.PROJECT_TRUST in report["scope"]:
         lines += [codex_instructions.PROJECT_TRUST, ""]
-    if report.get("sandbox_decisions"):
-        lines.extend([SESSION_CHECK, ""])
-    covered = {risk["entry"].partition(":")[0] for risk in risks if "_sandbox" in risk}
-    reviewers = {risk["entry"].partition(":")[0] for risk in risks if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id}
     for source, entries in groups.items():
-        decisions = report.get("sandbox_decisions", {}).get(source, ())
-        if source in covered:
-            decisions = ()
-        elif source in reviewers:
-            decisions = decisions[-1:]
-        lines += [file_heading(source, files, missing), *entries, *(f"- {line}" for line in decisions), ""]
+        lines += [file_heading(source, files, missing), *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
     if requirements := report.get("system_requirements"):
@@ -3510,8 +3503,13 @@ def sarif_run(report):
             literal_message = re.sub(r"[^\w\s]", lambda match: f"&#{ord(match[0])};", message)
             messages["markdown"] = "\n\n".join([literal_message, *warning_lines])
             messages["text"] = "\n\n".join([message, *chalkbadger_data.finding_warning_lines(risk, markdown=False)])
+        properties = {"incidents": list(risk["incidents"])}
+        if "decision_for" in risk and rule == "commands_without_prompts":
+            source = risk["entry"].partition(":")[0]
+            properties.update(decision=risk["decision"], decisionFor=risk["decision_for"],
+                              sandboxDecisions=report["sandbox_decisions"][source], sessionCheck=SESSION_CHECK)
         results.append({"ruleId": rule, "level": "warning", "message": messages,
-                        "locations": [location], "properties": {"incidents": list(risk["incidents"])}})
+                        "locations": [location], "properties": properties})
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
                      for gap in report["inspection_gaps"]]

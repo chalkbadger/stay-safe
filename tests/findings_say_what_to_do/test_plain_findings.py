@@ -51,9 +51,8 @@ SEEDS = ["seed-notify-program", "seed-notify-arg", "seed-github-command", "seed-
 EXPECTED = {
     ("codex_ai_approval_reviewer", "config-2:approvals_reviewer"):
         "**Repository text can steer Codex's AI reviewer into approving a command outside the sandbox.** "
-        "Requests to leave the sandbox: We couldn't determine who decides. "
         "From Codex CLI 0.180.0, an AI reviewer answers approval requests by default in eligible workspace-write sessions. "
-        "Check /status in Codex CLI.",
+        "For requests to leave the sandbox: We couldn't determine who decides. Check /status in Codex CLI.",
     ("workspace_write_without_prompts", "config-2:sandbox_mode"):
         "**Commands Codex runs without asking can delete or change files in your workspace and its writable folders, "
         "including files other programs run later.**",
@@ -62,9 +61,7 @@ EXPECTED = {
         "sandboxed commands can read credential files your account can read, including files in ~/.ssh and ~/.aws.",
     ("commands_without_prompts", "config-1:approval_policy"):
         "**With these settings, Codex runs commands without asking you.** It won't ask before any command it's "
-        "allowed to run, so injected or mistaken instructions could make it run code you didn't want. "
-        "No approval requests (never). Ordinary project reads with no matching rule: Already approved. "
-        "Check /status in Codex CLI.",
+        "allowed to run, so injected or mistaken instructions could make it run code you didn't want.",
     ("automatic_tools", "config-1:approval_policy"):
         "**Codex can skip a prompt that an MCP server or app tool requests.** "
         'Top-level `approval_policy = "never"` with `sandbox_mode = "danger-full-access"` can allow a call '
