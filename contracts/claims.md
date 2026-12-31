@@ -403,7 +403,7 @@ Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes
 ### Reviewing shell prompts in a terminal
 Tests: [test_fix_command.py](../tests/group_claude_report_changes/test_fix_command.py)
 
-- When a supported change is available, my short terminal report replaces the paste block with the command for my installation. <!-- test_fix_command.py::test_short_terminal_replaces_only_eligible_block_with_matching_command -->
+- When a supported change is available, my short terminal report replaces the paste block with the command for my installation. <!-- test_fix_command.py::test_short_terminal_replaces_only_eligible_block_with_matching_command, test_fix_command.py::test_terminal_ends_with_the_two_aligned_commands -->
 - An unsafe or ambiguous destination gets no fix command. <!-- test_fix_command.py::test_unsafe_target_gets_no_command -->
 
 ### Prompts before Claude pushes or publishes

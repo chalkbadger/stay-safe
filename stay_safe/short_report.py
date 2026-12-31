@@ -319,9 +319,10 @@ def short_report(runs, args):
         lines.append("Use the same paths in the same order for the placeholders below.")
     if offer_fix(runs, args):
         base = command_without_options()
-        lines.extend(["", f"Review shell approvals in a private terminal: {base} fix",
-                      "Other findings: change this by hand with --full."])
-    elif targets:
+        if lines[-1]:
+            lines.append("")
+        return "\n".join([*lines, f"Fix these:    {base} fix", f"See it all:   {rescan} --full", ""])
+    if targets:
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan))
     if lines[-1]:
