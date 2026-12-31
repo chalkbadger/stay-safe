@@ -269,3 +269,51 @@ class HelperDecisionTests(ConfigCase):
                 self.assertEqual(helper_lines(short_lines([(report, {})])[0]),
                                  self.expect(subagents, UNKNOWN) + [SPEND])
                 self.assertIn(f"Subagents: {subagents} Workflows: {UNKNOWN}", render(report))
+
+    def managed_report(self, user, policy):
+        path = self.config(json.dumps(user), "user.json")
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            return inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"})
+
+    # Why: #1917
+    def test_managed_permission_rules_decide_the_subagent_answer(self):
+        for user, policy, subagents in (
+                (selected(ask=["Agent"]), {"allowManagedPermissionRulesOnly": True}, AI),
+                (selected(deny=["Agent"]), {"allowManagedPermissionRulesOnly": True}, AI),
+                (selected(), {"permissions": {"ask": ["Agent"]}}, YOU),
+                (selected(ask=["Agent"]), {"allowManagedPermissionRulesOnly": True, "permissions": {"deny": ["Task"]}},
+                 BLOCKED)):
+            with self.subTest(user=user, policy=policy):
+                report = self.managed_report(user, policy)
+                note, = [gap for gap in report["inspection_gaps"] if OPENING in gap]
+                self.assertIn(f"{OPENING} Subagents: {subagents} Workflows: {UNKNOWN} ", note)
+                self.assertEqual(helper_lines(short_lines([(report, {})])[0]), self.expect(subagents, UNKNOWN) + [SPEND])
+
+    # Why: #1917
+    def test_the_first_screen_leaves_the_lines_out_when_auto_mode_may_not_apply(self):
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir()
+        user.write_text(json.dumps(selected(disableAutoMode="disable")), encoding="utf-8")
+        short = self.scan("--agent", "claude")
+        self.assertEqual(short.returncode, 2, short.stdout + short.stderr)
+        self.assertEqual(helper_lines(short.stdout.splitlines()), [])
+        encoded = self.scan("--agent", "claude", "--format", "json")
+        gaps = json.loads(encoded.stdout)["inspection_gaps"]
+        self.assertTrue(any(gap.endswith(": " + claude.DISABLE_AUTO_GAP) for gap in gaps), gaps)
+        self.assertEqual(" ".join(gaps).count(f"{OPENING} Subagents: {AI} Workflows: {UNKNOWN} "), 1, gaps)
+
+    # Why: #1917
+    def test_the_first_screen_leaves_the_lines_out_for_a_file_claude_may_skip(self):
+        path = self.config(json.dumps(selected(disableWorkflows=True, cleanupPeriodDays="invalid")), "settings.json")
+        short = self.scan("--agent", "claude", "--config", str(path))
+        self.assertEqual(short.returncode, 2, short.stdout + short.stderr)
+        self.assertEqual(helper_lines(short.stdout.splitlines()), [])
+        report = inspect([path])
+        self.assertIn(f"settings-1: {claude.CLEANUP_PERIOD_GAP}", report["inspection_gaps"])
+        self.assertIn(f"{OPENING} Subagents: {AI} Workflows: {BLOCKED} ", render(report))
+        control = inspect([self.config(json.dumps(selected(disableWorkflows=True, cleanupPeriodDays=30)), "control.json")])
+        self.assertEqual(helper_lines(short_lines([(control, {})])[0]), self.expect(AI, BLOCKED) + [SPEND])
+
