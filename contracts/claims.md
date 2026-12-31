@@ -298,7 +298,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
 ### The default screen and the full report
-Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
+Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py)
 
 - I can see who answers Codex sandbox requests alongside three actions and the overflow count on the combined screen. <!-- test_short.py::test_codex_reviewer_stays_visible_beside_three_actions_and_overflow -->
 - With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
@@ -329,6 +329,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - Claude Code approvals and modes show their actions. An unread user file leads with the inspection gap. <!-- test_short.py::test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear -->
 - With a recognized GitHub server, I can distinguish Claude Code approvals to read a file, post a comment or merge a pull request. <!-- test_short.py::test_github_mcp_actions_require_a_recognized_public_server_and_tool -->
 - I see what limits a GitHub approval outside the numbered actions, including when a hook could grant a request. <!-- test_short.py::test_github_ask_deny_and_server_limits_stay_out_of_the_action_count -->
+- I enable a Codex app tool and see it count once as an action without asking when approved, and zero times when it needs a prompt. <!-- test_app_approvals.py::test_enabled_tool_needs_approval_to_join_the_numbered_actions -->
 - I can tell whether Codex is set to prompt or approve opening a GitHub issue and when the app is off. <!-- test_short.py::test_github_issue_prompt_and_disabled_policy_are_separate_from_approval -->
 - For an opaque Codex connector I see the configured `github.create_issue` policy apart from ranked actions, with service identity unchecked. <!-- test_short.py::test_connector_issue_policy_matches_full_and_stays_outside_ranked_actions -->
 - In a selected file I can see when that policy is disabled, uncertain or subject to AI review. Similar names stay out of the label. <!-- test_short.py::test_connector_issue_limits_and_exact_name_in_selected_file -->
