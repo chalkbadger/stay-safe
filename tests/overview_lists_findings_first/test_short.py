@@ -122,6 +122,10 @@ class ShortReport(ConfigCase):
         self.assertEqual(multiple.count("may already be shared"), 1)
         self.assertLessEqual(len(multiple.splitlines()), 24)
         self.assertLessEqual(max(map(len, multiple.splitlines())), 80)
+        both = self.scan("--agent", "claude", "--config", str(shared), "--config", str(local)).stdout.splitlines()
+        self.assertIn("settings-1: 2 rules may contain a credential.", both)
+        self.assertIn("settings-2: 1 rule contains a credential.", both)
+        self.assertEqual(both.count("Git tracks these files. Their logins may already be shared."), 1)
         index = self.project / ".git/index"
         for content in (b"DIRC\0\0\0\x05", None):
             if content:

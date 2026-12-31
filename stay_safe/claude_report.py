@@ -281,11 +281,12 @@ def login_warnings(risks, paths, files):
             source = risk["entry"].partition(":")[0]
             groups.setdefault(source, {}).setdefault(note, []).append(risk)
     tracked = [source for source in groups if source in paths and tracked_settings(paths[source])]
+    all_tracked = len(tracked) == len(groups) > 1
     lines = []
     total = 0
     for source, kinds in groups.items():
         label = files.get(source) or source
-        if len(tracked) > 1 and source in tracked:
+        if not all_tracked and len(tracked) > 1 and source in tracked:
             label = f"Git: {label}"
         start = len(lines)
         for note, group in kinds.items():
@@ -294,10 +295,11 @@ def login_warnings(risks, paths, files):
                 note = "contain a credential"
             lines.append(f"{label}: {count(len(group), 'rule', 'rules')} {note}.")
         first = next(iter(kinds.values()))[0]
-        first["advice"] = " ".join(lines[start:])
+        first["advice"] = ("Git: " if all_tracked else "") + " ".join(lines[start:])
         first["_login_advice"] = True
         if tracked and source == tracked[-1]:
             lines.append("Git tracks this file. Its logins may already be shared." if len(tracked) == 1 else
+                         "Git tracks these files. Their logins may already be shared." if all_tracked else
                          "Logins in files marked Git may already be shared.")
             first["_export_notes"] = (*first.get("_export_notes", ()), lines[-1])
     if lines:
