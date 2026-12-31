@@ -338,7 +338,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - In a POSIX shell, pasting both backup lines creates an owner-only copy when no backup exists. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
 - Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
-- I see Chrome startup alongside shell and push warnings on the short screen. <!-- test_short.py::test_chrome_default_fits_beside_shell_and_push_warnings -->
+- I see Chrome startup alongside shell and push warnings on the short screen. <!-- test_short.py::test_chrome_default_fits_beside_shell_and_push_warnings, test_short.py::test_chrome_and_other_findings_leave_room_for_the_same_edit -->
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
 - I see up to three findings and a count of the rest, with `--full` for the detailed Markdown when redirected. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
 - Broad Python and rm approvals show what they allow without revealing my selected path. <!-- test_short.py::test_broad_approvals_show_actions_and_keep_the_selected_path_private -->
@@ -1021,7 +1021,7 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 Tests: [test_signed_in_access.py](../tests/understand_inspection_limits/test_signed_in_access.py), [test_scope.py](../tests/understand_inspection_limits/test_scope.py), [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_limits.py)
 
 - I see unchecked accounts and browser use beside the Claude Code sharing fix, including how to skip configured Chrome startup for one session. <!-- test_signed_in_access.py::test_one_account_note_and_chrome_fix_travel_with_the_warning, test_signed_in_access.py::test_session_and_account_access_remain_unchecked_even_with_bad_or_unread_files -->
-- When the checked settings leave terminal connector fetches open, I see how to stop them. <!-- test_signed_in_access.py::test_terminal_remedy_respects_read_layers_and_independent_snapshots -->
+- When the checked settings leave terminal connector fetches open, I see how to stop them. <!-- test_signed_in_access.py::test_terminal_remedy_respects_read_layers_and_independent_snapshots, test_signed_in_access.py::test_unread_local_override_keeps_terminal_remedy_and_gap -->
 - Without a sharing warning, Claude Code reports keep the connector limit in scope. <!-- test_scope.py::test_account_connector_limit_appears_once_in_claude_reports_only -->
 - The Claude Code report says whether it checked my user and project settings together or read the files I selected separately. The JSON report describes both. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
 - A discovery scan names the instruction files it read, and a selected-file scan leaves that out. <!-- test_scope.py::test_instruction_file_scope_appears_in_claude_discovery_only -->

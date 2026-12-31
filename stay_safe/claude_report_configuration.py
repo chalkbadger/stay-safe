@@ -443,13 +443,14 @@ REMOTE_LIMIT = "Remote Control auto-connect default"
 TERMINAL_FIX = f"fetches with `{claude.DISABLE_CONNECTORS}: true`."
 
 
-def account_advice(risks, entries, paths, discovered, remote_known, may_not_load, chrome):
+def account_advice(risks, entries, paths, discovered, remote_known, may_not_load, chrome, local_unread):
     from .claude_web import SHARE
     from .report import ordered
     choices = [e for e in entries if e.get("facts", {}).get("connector_choice")]
     if discovered:
         choices = choices[-1:]
-    disabled = [e for e in choices if e["observations"] == ["true"] and e["source"] not in may_not_load]
+    disabled = [e for e in choices if e["observations"] == ["true"] and e["source"] not in may_not_load
+                and (not local_unread or e["source"].startswith(claude.MANAGED_POLICY_SOURCE))]
     if disabled and (discovered or len(disabled) == len(paths)):
         remedy = ""
     elif disabled:
@@ -490,11 +491,10 @@ def account_scope(report):
 
 STARTUP_CONNECTIONS = {
     claude.CHROME: (
-        "Chrome integration starts by default in interactive CLI sessions",
-        "If available, Claude can use your signed-in browser. "
-        "Instructions can be injected into content it reads. See I15 and I21, "
-        "though neither involved these startup keys.",
-        " Use `--no-chrome` for one session."),
+        "Chrome starts in interactive CLI sessions",
+        "Claude can use your signed-in browser if linked. "
+        "Examples show instructions injected into content, though neither involved these startup keys.",
+        " or use `--no-chrome` for one session."),
     "autoConnectIde": (
         "Claude Code is set to connect to a running IDE from an external terminal",
         "It can connect your session to an already running VS Code or JetBrains IDE.",
@@ -540,7 +540,10 @@ def startup_connection(key, file, local_unread, scope=None):
     explanation = f"`{file}` records `{key}` as `true`: {title}. {reach}"
     if key == REMOTE_CONTROL and local_unread:
         explanation += STARTUP_LOCAL_UNREAD
-    return explanation, f'Set `"{key}": false` in `{file}` to turn off this default.{one_session}'
+    remedy = f'Set `"{key}": false` in `{file}`'
+    if key == claude.CHROME:
+        return explanation, remedy + one_session
+    return explanation, remedy + " to turn off this default." + one_session
 
 
 AUTO_CONTINUE_HOW = ("A user reported that automatic continue resumed a workflow they hadn't approved after each reset, "

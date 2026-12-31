@@ -1324,7 +1324,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if chrome:
         mode = (user_mode["observations"] if user_mode and not managed_mode
                 and user_mode["source"] not in settings_that_may_not_load else None)
-        prompts = "Chrome startup doesn't grant site approval."
+        prompts = "Chrome site approval applies."
         if mode == ["auto"] and user_mode["source"] in auto_sources:
             prompts += (" In auto mode, the extension can skip site approval for a call the classifier approves,"
                         " unless rules deny any site.")
@@ -1332,12 +1332,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif mode == ["bypassPermissions"] and not bypass_off:
             prompts += " In VS Code bypass mode, most browser actions can run without asking."
             chrome_route = ("claude-in-chrome", None) not in mcp_denies
-        else:
-            prompts += " Approve sites when asked."
         chrome["explanation"] += " " + prompts
     prompted, edit_tools = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
                        unread, settings_that_may_not_load, bypass_requests, chrome_route)
-    limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome)
+    limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
     if limit:
         report_scope.insert(account_position, limit)
     links = cited_links(citations, revision, gaps, catalog,

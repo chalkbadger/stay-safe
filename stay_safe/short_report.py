@@ -302,6 +302,8 @@ def action_list(runs):
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
                     routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
+            if risk.get("_chrome") and risk["rule"] == "startup_connection":
+                continue
             total += 1
             affected = "Gemini" if risk.get("_gemini_hook_signature") else agent
             if risk["rule"] == "known_worm_hook":
@@ -373,7 +375,8 @@ def short_content(runs):
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
-        lines.extend([f"Your agent can do {amount} without asking you:", ""])
+        prompt = "without asking" if chrome else "without asking you"
+        lines.extend([f"Your agent can do {amount} {prompt}:", ""])
         width = max(len(key[1]) for key, _ in actions[:3])
         for number, ((_, title), item) in enumerate(actions, 1):
             covered.update(item["ids"])
@@ -395,8 +398,9 @@ def short_content(runs):
         counts = [] if routes and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
-        if total > len(covered) + summarized:
-            counts.append(f"Also found: {total - len(covered) - summarized} more.")
+        extra = total - len(covered) - summarized
+        if extra > 0:
+            counts.append(f"{CHROME_DEFAULT_ON} +{extra}" if chrome else f"Also found: {extra} more.")
     else:
         if not lines and not summarized and not chrome:
             if gaps or flags:
@@ -413,7 +417,7 @@ def short_content(runs):
         if len(line) > 80:
             line = f"{unknown} approvals skip prompts. Risk unknown ({split})."
         lines.append(line)
-    if chrome:
+    if chrome and (not actions or extra <= 0):
         lines.append(CHROME_DEFAULT_ON)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)

@@ -408,6 +408,49 @@ class ShortReport(ConfigCase):
             self.assertLessEqual(len(run.stdout.splitlines()), 24)
             self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
 
+    # Why: #1879
+    def test_chrome_and_other_findings_leave_room_for_the_same_edit(self):
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.project, check=True, timeout=hang_guard())
+        folder = self.home / ".claude"
+        folder.mkdir()
+        for mode, rules, rows, status, extra in (
+            ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 3),
+            ("default", ["Bash(*)", "Bash(git push *)"], 19, 0, 1),
+        ):
+            with self.subTest(mode=mode):
+                settings = {"permissions": {"defaultMode": mode, "allow": rules}}
+                config = {"autoConnectIde": True}
+                if mode == "auto":
+                    config["remoteControlAtStartup"] = True
+                else:
+                    settings["autoContinueAtUsageLimit"] = False
+                (folder / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+                self.config(json.dumps(config), self.home / ".claude.json")
+                control = self.scan("--agent", "claude")
+                self.assertEqual(control.returncode, status)
+                self.assertNotIn("Chrome", control.stdout)
+                self.assertIn(f"Also found: {extra} more.", control.stdout)
+                self.assertIn("Back up once", control.stdout)
+                self.assertIn("Edit ~/.claude/settings.json", control.stdout)
+                self.assertIn("Rescan:", control.stdout)
+                self.assertIn("Undo:", control.stdout)
+                self.config(json.dumps(dict(config, claudeInChromeDefaultEnabled=True)), self.home / ".claude.json")
+                run = self.scan("--agent", "claude")
+                self.assertEqual(run.returncode, status)
+                self.assertIn("Back up once", run.stdout)
+                self.assertEqual(run.stdout.split("Back up once")[1], control.stdout.split("Back up once")[1])
+                self.assertIn(f"Chrome default: on +{extra}", run.stdout)
+                self.assertLessEqual(len(run.stdout.splitlines()), rows)
+                self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+                for line in control.stdout.split("Back up once")[0].splitlines():
+                    if line and not line.startswith(("Your agent", "Also found")):
+                        self.assertIn(line, run.stdout)
+        self.config('{"claudeInChromeDefaultEnabled":true}', self.home / ".claude.json")
+        self.config('{"permissions":{"defaultMode":"default"},"autoContinueAtUsageLimit":false}', folder / "settings.json")
+        standalone = self.scan("--agent", "claude")
+        self.assertIn("Chrome default: on", standalone.stdout)
+        self.assertNotIn("Also found", standalone.stdout)
+
     # Why: #1507
     def test_empty_settings_and_full_access_have_distinct_outcomes(self):
         path = self.config("{}", "settings.json")

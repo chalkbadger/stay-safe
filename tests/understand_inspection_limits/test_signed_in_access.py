@@ -64,6 +64,22 @@ class SignedInAccess(StartupConfigCase):
         self.assertIn(ACTION, run.stdout)
         self.assertNotIn(ACTION, self.scan("json", "--include-private").stdout)
 
+    # Why: #1879
+    def test_unread_local_override_keeps_terminal_remedy_and_gap(self):
+        for source in ("user", "project"):
+            for local in (True, False):
+                with self.subTest(source=source, local=local):
+                    self.write_settings({**ALLOW, **({KEY: not local} if source == "user" else {})}, "user")
+                    self.write_settings({KEY: not local} if source == "project" else {}, "project")
+                    self.write_settings({KEY: local}, "local")
+                    skipped = self.scan()
+                    self.assertEqual(skipped.returncode, 2)
+                    self.assertIn("settings.local.json is present", skipped.stdout)
+                    self.assertIn(ACTION, skipped.stdout)
+                    read = self.scan("json", "--include-private")
+                    self.assertNotIn("settings.local.json is present", read.stdout)
+                    self.assertEqual(ACTION in read.stdout, not local)
+
 
 class ConnectorSettings(SharingCase):
     # Why: #1879
