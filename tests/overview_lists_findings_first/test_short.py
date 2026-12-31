@@ -681,12 +681,13 @@ class ShortReport(ConfigCase):
             data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({c})" for c in commands]}}
             path = self.config(json.dumps(data), "chosen.json")
             return self.scan("--agent", "claude", "--config", str(path), *extra).stdout
-        unknown = ["env true", "awk 1", "powershell -Version", "timeout 5 true", "find *", "xargs *",
-                   "timeout:*", "/bin/awk *", "awk*", "env true *", "npm run -h", "make -n",
-                   "make a && echo b", "npm test ; echo b", "npm run a | cat", "make a=b", "npm run a *",
-                   "sort -o out", "sed -i x", "sed 1e", "git -c a=b", "find . -delete", "rg --pre x"]
-        text = scan(unknown)
-        self.assertIn("We can't rate 23 approvals: 12 for one exact command each, 11 broader.", text)
+        exact = ["env true", "awk 1", "powershell -Version", "timeout 5 true", "npm run -h", "make -n",
+                 "make a=b", "sort -o out", "sed -i x", "sed 1e", "git -c a=b", "find . -delete", "rg --pre x"]
+        broader = ["find *", "xargs *", "timeout:*", "/bin/awk *", "awk*", "env true *",
+                   "make a && echo b", "npm test ; echo b", "npm run a | cat", "npm run a *"]
+        text = scan(exact + broader)
+        self.assertIn(f"We can't rate {len(exact + broader)} approvals: {len(exact)} for one exact command each, "
+                      f"{len(broader)} broader.", text)
         self.assertNotRegex(text, "Run any code|project scripts|didn't find")
         mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs *", "timeout:*",
                  "env *", "find *", "awk *", "ls *", "sort *", "example-command *"]
