@@ -9,23 +9,25 @@ EFFECTS = {"ask": "makes Claude's file tools ask before they change",
            "deny": "blocks Claude's file tools from changing"}
 
 
-def controlling_rule(sources, readers):
+def controlling_rule(sources, readers, unloaded):
     custom = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     recognized = ("Edit",) if custom else claude.GLOBAL_INSTRUCTION_RULES
-    for key in ("deny", "ask"):
-        for source in sources:
-            if reader := readers.get(source):
-                for rule in strings(table(reader.web_settings.get("permissions")).get(key)):
-                    if rule in recognized:
-                        return source, key, rule
+    for loads in (True, False):
+        for key in ("deny", "ask"):
+            for source in sources:
+                if (source not in unloaded) == loads and (reader := readers.get(source)):
+                    for rule in strings(table(reader.web_settings.get("permissions")).get(key)):
+                        if rule in recognized:
+                            return source, key, rule
     return None
 
 
 def add_states(report, covered, readers, files):
     path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if os.environ.get("CLAUDE_CONFIG_DIR") else claude.GLOBAL_INSTRUCTION_PATH
     states, seen = [], set()
+    unloaded = set(report["_settings_that_may_not_load"])
     for entry, sources in covered:
-        found = controlling_rule(sources, readers)
+        found = controlling_rule(sources, readers, unloaded)
         if not found or found in seen:
             continue
         seen.add(found)
@@ -34,6 +36,11 @@ def add_states(report, covered, readers, files):
         origin = entry.partition(":")[0]
         hooks = (claude_decisions.deciding_hooks(report, origin, files)
                  + claude_decisions.unread_evidence(report, origin, files))
+        if source in unloaded:
+            base = answers.UNKNOWN
+            label = f"`{(files or {}).get(source, source)}`"
+            unread = claude_decisions.unread_evidence(report, source, files)
+            hooks = [item for item in unread if item[2] == label] + hooks
         decision, check = claude_decisions.settle(base, ["Edit", "Write"], hooks)
         who = claude_decisions.with_decision({"rule": "", "decision": decision, **({"_who_check": check} if check else {})})
         place = f"`permissions.{key}`"

@@ -260,11 +260,11 @@ class GlobalInstructionState(ConfigCase):
         (self.project / ".claude").mkdir()
         project = self.project / ".claude/settings.json"
         check = "Check `.claude/settings.json` (may not load)."
-        for invalid, user_ask, answer in ((True, False, UNKNOWN), (False, False, BLOCKED), (True, True, YOU)):
-            with self.subTest(invalid=invalid, user_ask=user_ask):
+        for invalid, user_deny, answer in ((True, False, UNKNOWN), (False, False, BLOCKED), (True, True, BLOCKED)):
+            with self.subTest(invalid=invalid, user_deny=user_deny):
                 data = {"permissions": {"deny": [EXACT]}, **({"cleanupPeriodDays": "x"} if invalid else {})}
                 project.write_text(json.dumps(data), encoding="utf-8")
-                user = {"permissions": {"defaultMode": "auto", **({"ask": [EXACT]} if user_ask else {})}}
+                user = {"permissions": {"defaultMode": "auto", **({"deny": [EXACT]} if user_deny else {})}}
                 (self.home / ".claude/settings.json").write_text(json.dumps(user), encoding="utf-8")
                 short = self.scan("--agent", "claude")
                 full = self.scan("--agent", "claude", "--full")
@@ -281,7 +281,10 @@ class GlobalInstructionState(ConfigCase):
                     self.assertIn(check, note)
                     self.assertIn("Check `.claude/settings.json`.", lines)
                 else:
-                    self.assert_note(note, EXACT, "ask" if user_ask else "deny", answer)
+                    self.assert_note(note, EXACT, "deny", answer)
+                    block, = [block for block in setup_blocks(full.stdout) if note in block]
+                    place = "~/.claude/settings.json" if user_deny else ".claude/settings.json"
+                    self.assertTrue(block.startswith(f"**Settings file `{place}`"), block)
                 self.assertNotIn(str(self.root), full.stdout)
 
     # Why: #1916
