@@ -1,5 +1,7 @@
+import re
+
 from . import claude
-from .claude_web import LABELS, SHELL, approvals, table
+from .claude_web import LABELS, SHELL, approvals, permission_layers, table
 
 
 def identity(rule):
@@ -110,3 +112,45 @@ def covered_approvals(readers, managed_readers, scopes, files, entries, resoluti
                 if reader is not None:
                     reader.checked_rules.add(("ask", position))
     return covered
+
+
+def instruction_matches(instructions, readers, scopes, resolution, excluded, uncertain, release):
+    commands = {target for record in instructions for _, target in record.unreviewed_programs
+                if re.fullmatch(r"node (?!-)[\w./-]+(?: [\w./=-]+)*", target)}
+    if not commands:
+        return {}
+    if "managed" in excluded or resolution and resolution.uncertain:
+        return {command: (None, "managed settings") for command in commands}
+    loaded = {source: reader for source, reader in readers.items()
+              if source not in uncertain and ("local" if reader.private else scopes.get(source)) not in excluded}
+    layers, permissions, _ = permission_layers(loaded, scopes, resolution)
+    sources = [(data, next((reader for reader in loaded.values() if reader.web_settings is data), None))
+               for data in permissions]
+    matches = {}
+    check = None
+    if uncertain:
+        check = "settings that may not load"
+    elif any(not reader.hooks_checked for reader in loaded.values()):
+        check = "unchecked hooks"
+    elif any(table(data.get("permissions")).get("defaultMode", "default") != "default"
+             or table(data.get("permissions")).get("denyInsteadOfPrompting") for _, data in layers):
+        check = "the permission mode"
+    elif sandbox_auto(layers, release):
+        check = "automatic sandbox approval"
+    for key in ("deny", "ask", "allow"):
+        for data, reader in sources:
+            rules = table(data.get("permissions")).get(key, [])
+            if not isinstance(rules, list) or not isinstance(data.get("permissions", {}), dict):
+                check = check or f"permissions.{key}"
+                continue
+            for position, rule in enumerate(rules, 1):
+                match = isinstance(rule, str) and claude.RULE.fullmatch(rule)
+                if not match or match[1] == "Bash" and claude.uncertain_bash_pattern(match[2]):
+                    check = check or f"rule {position} in permissions.{key}"
+                elif match[1] == "Bash":
+                    for command in commands:
+                        if claude.bash_matches(match[2], command):
+                            if key != "allow" and reader:
+                                reader.checked_rules.add((key, position))
+                            matches.setdefault(command, (key, check))
+    return {command: matches.get(command, (None, check)) for command in commands}
