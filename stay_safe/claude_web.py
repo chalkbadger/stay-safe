@@ -647,7 +647,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         advice += extra
         detail = advice
         if curl_only:
-            detail = f"{shell_step(enabled)} because data could reach allowed sites. {advice}"
+            detail = f"{shell_step(enabled)} in `sandbox.network.allowedDomains`. {advice}"
         for risk, _ in active:
             for key in ("_title", "_opening", "_allowance", "_export_notes"):
                 risk.pop(key, None)
@@ -741,7 +741,8 @@ def message(active, path, wildcard, hooks, classify, condition, enabled, curl_on
         if github:
             actions.append("Narrow `gh` if GitHub stays allowed.")
         if not curl_only:
-            advice.append("Check WebFetch domains. Data could reach allowed sites.")
+            advice.append("Check WebFetch domains.")
+        advice.append("Data could reach allowed sites.")
         if wildcard:
             advice.append("Use `WebFetch(domain:example.com)` to read one site. Require the host-limited sandbox for downloads. "
                           "Remove the wildcard and approve each local request or command to view a GitHub issue.")
