@@ -1854,7 +1854,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    labels = [title if id(risk) in approvals or "_web_group" in risk else overview_label(risk, title, cloud=cloud, separate=separate)
+    labels = ["Sharing through your account and Chrome startup" if risk.get("_chrome") and "_web_group" in risk
+              else title if id(risk) in approvals or "_web_group" in risk
+              else overview_label(risk, title, cloud=cloud, separate=separate)
               for risk, title in zip(risks, titles)]
     label_counts = {}
     for label in labels:

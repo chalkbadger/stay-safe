@@ -38,6 +38,8 @@ class SignedInAccess(StartupConfigCase):
                     for text in (ACTION, "--no-chrome", "Remote Control auto-connect default"):
                         self.assertEqual(run.stdout.count(text), 1, text)
                     self.assertIn(SHARE, run.stdout)
+                    if args and fmt == "markdown":
+                        self.assertEqual(run.stdout.count(SHARE), 1)
                     if not args and fmt == "markdown":
                         self.assertIn(SHARE, run.stdout.split("# Codex configuration diagnostic")[0])
 

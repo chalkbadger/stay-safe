@@ -298,6 +298,8 @@ def action_list(runs):
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
                     routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
+            if risk.get("_chrome") and risk["rule"] == "startup_connection":
+                continue
             total += 1
             affected = "Gemini" if risk.get("_gemini_hook_signature") else agent
             if risk["rule"] == "known_worm_hook":

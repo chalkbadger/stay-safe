@@ -440,7 +440,7 @@ AUTO_CONTINUE_ON = ("When you're signed in with a claude.ai subscription and a u
                     "This applies to interactive sessions in Claude Code v2.1.234 or later.")
 ACCOUNT_LIMIT = "The scan misses claude.ai connector tools and instructions"
 REMOTE_LIMIT = "Remote Control auto-connect default"
-TERMINAL_FIX = f"terminal connector fetches with `{claude.DISABLE_CONNECTORS}: true`."
+TERMINAL_FIX = f"fetches with `{claude.DISABLE_CONNECTORS}: true`."
 
 
 def account_advice(risks, entries, paths, discovered, remote_known, may_not_load, chrome):
@@ -454,14 +454,16 @@ def account_advice(risks, entries, paths, discovered, remote_known, may_not_load
     if disabled and (discovered or len(disabled) == len(paths)):
         remedy = ""
     elif disabled:
-        remedy = " Where not already set to true, stop " + TERMINAL_FIX
+        remedy = " Where not already set to true, stop terminal "
     else:
-        remedy = " Stop " + TERMINAL_FIX
+        remedy = " Stop terminal "
     warnings = ordered([r for r in risks if r.get("title") == SHARE])
+    if remedy:
+        remedy += TERMINAL_FIX if warnings else "connector " + TERMINAL_FIX
     if not warnings:
         return ACCOUNT_LIMIT + ("" if remote_known else " plus the " + REMOTE_LIMIT) + "." + remedy
     warning = warnings[0]
-    note = " Not checked: claude.ai connectors and "
+    note = " Not checked: claude.ai connectors, "
     if chrome:
         risks.remove(chrome)
         warning["_chrome"] = True
@@ -471,7 +473,7 @@ def account_advice(risks, entries, paths, discovered, remote_known, may_not_load
                 warning["incidents"].append(incident)
         note += "browser logins. " + chrome["advice"]
     else:
-        note += "per-session Chrome logins."
+        note += "per-session Chrome or logins."
     note += remedy
     if any(r["rule"] == "computer_use" for r in risks):
         note += " See `computer-use` for app approvals."
