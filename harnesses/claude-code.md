@@ -413,6 +413,10 @@ connectors. Desktop local and SSH sessions honor only managed settings that reac
 the session, starting with Desktop v6.6395.0. Some built-in connectors such as
 Claude Docs can remain available there.
 
+The scan uses [settings precedence] among the files read for the terminal setting.
+Selected files stand alone. A value in a file that may not load does not establish
+that fetches are disabled.
+
 ## Startup connections and older global copies
 
 The pinned settings reference describes three values in `~/.claude.json` that can
@@ -425,6 +429,15 @@ names the applicable managed or user request once, unless a scanned setting
 blocks it. Discovery leaves private local settings unread and qualifies the
 startup warning when a local file is present. Selected
 snapshots do not establish the file’s scope or load the fallback.
+
+[Chrome startup](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/chrome.md#L89-L103)
+is shared by the CLI and VS Code (startup in VS Code requires v2.1.287 or later).
+`--chrome` and `--no-chrome` change one CLI session.
+[Site permissions](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/chrome.md#L123-L140)
+are separate. Auto mode can skip the extension check on a classifier-approved
+call unless rules deny a site. VS Code bypass mode can run most browser actions
+without prompting. The scan counts Chrome as a possible sharing step for these
+explicit user modes with startup enabled. It checks no site grants or logins.
 
 [Terminal auto-connect](https://github.com/pleaseai/claude-code-docs/blob/3590e617aa30b6a7b0764423a99df5caa5d1a6cd/docs/remote-control.md#L225-L241)
 follows the organization or Claude Code default when you leave the choice unset.

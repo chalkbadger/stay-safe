@@ -640,7 +640,7 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
     return None
 
 
-def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests, grants, entries, gaps):
+def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests, grants, entries, gaps, chrome_route=False):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
                        if risk["rule"] == READS and not risk.get("_managed_advice")}
@@ -658,7 +658,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         for number, rule in approvals(reader.web_settings):
             risk = by_entry.get(f"{source}:permissions.allow.{number}")
             if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
-                    claude.CREDENTIAL_NOTE not in risk["configured_evidence"]) or rule in EDIT_RULES:
+                    not claude.credential_note(risk["configured_evidence"])) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
                 if not risk:
                     edit_locations.setdefault(rule, f"{source}:permissions.allow.{number}")
@@ -730,7 +730,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
             prompted.update(claude.mcp_rule(rule)[0] for _, rule in members if rule.startswith("mcp__"))
             checks = sharing_gaps(readers, scopes, source, layers, locked, resolution, unread, may_not_load)
-            outgoing = reaches_account(path)
+            outgoing = reaches_account(path) or chrome_route
             inbound = open_steps.intersection((*RUN, *INSTALL))
             gap = ""
             if outgoing or uncertain or checks or inbound or source in bypass_requests:

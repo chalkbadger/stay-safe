@@ -233,6 +233,92 @@ class ShortReport(ConfigCase):
         self.assertLessEqual(len(text.splitlines()), 24)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
+    # Why: #1880
+    def test_saved_logins_count_by_file_with_tracking_and_unread_settings(self):
+        agent_home(self.root, codex='approval_policy="never"\nsandbox_mode="danger-full-access"',
+                   claude='{"permissions":{"allow":["Bash(client --token faintOrchid)"]}}')
+        folder = self.project / ".claude"
+        folder.mkdir()
+        shared = folder / "settings.json"
+        shared.write_text('{"permissions":{"allow":["Bash(git status)", "Bash(PGPASSWORD=faintOrchid psql)",'
+                          '"Bash(client --password=faintOrchid)"]}}')
+        local = folder / "settings.local.json"
+        local.write_text('{"permissions":{"allow":["Bash(client --token=ghp_SyntheticOrchidFern123456789012345678)"]}}')
+        for args in (("init", "-q"), ("add", ".claude/settings.json")):
+            subprocess.run(["git", *args], cwd=self.project, check=True, timeout=hang_guard())
+        for args in (("--agent", "claude"), ()):
+            with self.subTest(args=args):
+                text = self.scan(*args, "--include-private").stdout
+                self.assertIn("~/.claude/settings.json: 1 rule may contain a login", text)
+                self.assertIn(".claude/settings.json: 2 rules may contain a login", text)
+                self.assertIn(".claude/settings.local.json: 1 rule contains a login", text)
+                self.assertEqual(text.count("Git"), 1)
+                self.assertIn("may already be shared", text)
+                self.assertNotIn("Orchid", text)
+                self.assertNotIn("didn't find anything risky", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                if not args:
+                    self.assertIn("Codex", text)
+        snapshot = self.config(json.dumps({"permissions": {"defaultMode": "default",
+                               "allow": ["Bash(client --password=OrchidSynthetic)"]}}), "login.json")
+        single = self.scan("--agent", "claude", "--config", str(snapshot)).stdout
+        self.assertIn("settings-1: 1 rule may contain a login", single)
+        self.assertNotIn("Also found", single)
+        self.assertNotIn("didn't find anything risky", single)
+        possible = "Bash(client --password=OrchidSynthetic)"
+        known = "Bash(echo ghp_" + "Violet" * 6 + ")"
+        for rules, expected in (([possible, known], "1 rule contains a login, 1 more may."),
+                                ([known, possible, possible], "1 rule contains a login, 2 more may."),
+                                ([known, known], "2 rules contain a login.")):
+            snapshot.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+            text = self.scan("--agent", "claude", "--config", str(snapshot)).stdout
+            self.assertEqual([line for line in text.splitlines() if line.startswith("settings-1:")],
+                             ["settings-1: " + expected])
+            self.assertNotRegex(text, "Orchid|Violet|ghp_")
+        summary = self.scan("--include-private", "--full").stdout.split("# Codex configuration diagnostic")[0]
+        self.assertIn("4 rules", summary)
+        self.assertIn("credential", summary)
+        subprocess.run(["git", "add", ".claude/settings.local.json"], cwd=self.project, check=True, timeout=hang_guard())
+        multiple = self.scan("--include-private").stdout
+        self.assertIn("Git: .claude/settings.local.json: 1 rule contains a login.", multiple)
+        self.assertIn("Git: .claude/settings.json: 2 rules may contain a login.", multiple)
+        self.assertNotIn("Git: ~/.claude/settings.json", multiple)
+        self.assertEqual(multiple.count("may already be shared"), 1)
+        self.assertLessEqual(len(multiple.splitlines()), 24)
+        self.assertLessEqual(max(map(len, multiple.splitlines())), 80)
+        both = self.scan("--agent", "claude", "--config", str(shared), "--config", str(local)).stdout.splitlines()
+        self.assertIn("settings-1: 2 rules may contain a login.", both)
+        self.assertIn("settings-2: 1 rule contains a login.", both)
+        self.assertEqual(both.count("Git tracks these files. Their logins may already be shared."), 1)
+        index = self.project / ".git/index"
+        for content in (b"DIRC\0\0\0\x05", None):
+            if content:
+                index.write_bytes(content)
+            else:
+                index.unlink()
+            selected = self.scan("--agent", "claude", "--config", str(shared), "--config", "missing.json")
+            self.assertEqual(selected.returncode, 2)
+            self.assertIn("Couldn't read", selected.stdout)
+            self.assertIn("settings-1: 2 rules may contain a login", selected.stdout)
+            self.assertNotIn("already be shared", selected.stdout)
+            self.assertNotIn("didn't find anything risky", selected.stdout)
+
+    # Why: #1880
+    def test_ordinary_npm_settings_paths_and_hosts_keep_their_approval_without_revocation(self):
+        folder = self.project / ".claude"
+        folder.mkdir()
+        for command in ("npm_config_yes=true npx cowsay:*", "node npm_scripts/release-all.js",
+                        "ssh pypi-mirror.corp.example", "npm_config_ignore_scripts=true npm ci",
+                        "echo $npm_config_ignore_scripts", "echo ${npm_config_ignore_scripts}"):
+            with self.subTest(command=command):
+                self.config(json.dumps({"permissions": {"allow": [f"Bash({command})"]}}), folder / "settings.json")
+                result = self.scan("--agent", "claude")
+                self.assertIn("1 approval runs", result.stdout)
+                self.assertIn("can't tell how risky", result.stdout)
+                self.assertNotIn("credential", result.stdout)
+                self.assertNotIn("Revoke", result.stdout)
+
     # Why: #1871
     def test_worm_next_step_names_the_affected_agent(self):
         codex = report.inspect([self.config('approval_policy="never"\nsandbox_mode="danger-full-access"')])
@@ -535,6 +621,86 @@ class ShortReport(ConfigCase):
             self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), before)
             apply(undo)
             self.assertEqual(settings.read_bytes(), before)
+
+    # Why: #1879
+    def test_chrome_default_fits_beside_shell_and_push_warnings(self):
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default",
+                                                                 "allow": ["Bash(*)", "Bash(git push *)"]},
+                                               "autoContinueAtUsageLimit": False}))
+        (self.home / ".claude.json").write_text('{"claudeInChromeDefaultEnabled":true}', encoding="utf-8")
+        for invalid in (False, True):
+            if invalid:
+                (self.project / ".claude").mkdir()
+                self.config("{", self.project / ".claude/settings.json")
+            run = self.scan()
+            self.assertEqual(run.returncode, 2 if invalid else 0)
+            self.assertEqual("Not checked:" in run.stdout, invalid)
+            self.assertNotIn("didn't find anything risky", run.stdout)
+            for text in ("Run any code", "Publish code", "Claude is set to use your signed-in Chrome."):
+                self.assertEqual(run.stdout.count(text), 1, text)
+            self.assertLessEqual(len(run.stdout.splitlines()), 24)
+            self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+
+    # Why: #1879
+    def test_chrome_gets_its_own_row_and_keeps_the_existing_edit_fallback(self):
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.project, check=True, timeout=hang_guard())
+        folder = self.home / ".claude"
+        folder.mkdir()
+        for mode, rules, rows, status, extra in (
+            ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 3),
+            ("default", ["Bash(*)", "Bash(git push *)"], 19, 0, 1),
+        ):
+            with self.subTest(mode=mode):
+                settings = {"permissions": {"defaultMode": mode, "allow": rules}}
+                config = {"autoConnectIde": True}
+                if mode == "auto":
+                    config["remoteControlAtStartup"] = True
+                else:
+                    settings["autoContinueAtUsageLimit"] = False
+                (folder / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+                self.config(json.dumps(config), self.home / ".claude.json")
+                control = self.scan("--agent", "claude")
+                self.assertEqual(control.returncode, status)
+                self.assertNotIn("Chrome", control.stdout)
+                self.assertIn(f"Also found: {extra} more.", control.stdout)
+                self.assertIn("Back up once", control.stdout)
+                self.assertIn("Edit ~/.claude/settings.json", control.stdout)
+                self.assertIn("Rescan:", control.stdout)
+                self.assertIn("Undo:", control.stdout)
+                self.config(json.dumps(dict(config, claudeInChromeDefaultEnabled=True)), self.home / ".claude.json")
+                run = self.scan("--agent", "claude")
+                self.assertEqual(run.returncode, status)
+                self.assertIn("Claude is set to use your signed-in Chrome.", run.stdout.splitlines())
+                self.assertLessEqual(len(run.stdout.splitlines()), 24)
+                self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+                opening = control.stdout.split("Back up once")[0]
+                if mode == "auto":
+                    near = "A hijacked agent could hurt you. One approval away: pushing or publishing."
+                    reach = "A hijacked agent could reach other people through your account."
+                    self.assertIn(near, opening.splitlines())
+                    self.assertNotIn(reach, opening.splitlines())
+                    self.assertNotIn(near, run.stdout.splitlines())
+                    opening = opening.replace(near, reach)
+                for line in opening.splitlines():
+                    if line:
+                        self.assertIn(line, run.stdout.splitlines())
+                if rows == 24:
+                    self.assertNotIn("Back up once", run.stdout)
+                    self.assertIn("To change these, see the steps in --full.", run.stdout)
+                else:
+                    self.assertEqual(len(run.stdout.splitlines()), rows + 1)
+                    self.assertEqual(run.stdout.replace("Claude is set to use your signed-in Chrome.\n", ""),
+                                     control.stdout)
+        self.config('{"claudeInChromeDefaultEnabled":true}', self.home / ".claude.json")
+        self.config('{"permissions":{"defaultMode":"default"},"autoContinueAtUsageLimit":false}', folder / "settings.json")
+        standalone = self.scan("--agent", "claude")
+        self.assertIn("Claude is set to use your signed-in Chrome.", standalone.stdout)
+        self.assertNotIn("Also found", standalone.stdout)
+        self.config('{"permissions":{"defaultMode":"default","allow":["Bash(python3 *)"]},'
+                    '"autoContinueAtUsageLimit":false}', folder / "settings.json")
+        single = self.scan("--agent", "claude")
+        self.assertIn("Your agent can do 1 risky thing without asking you:", single.stdout.splitlines())
+        self.assertIn("Claude is set to use your signed-in Chrome.", single.stdout.splitlines())
 
     # Why: #1507
     def test_empty_settings_and_full_access_have_distinct_outcomes(self):
