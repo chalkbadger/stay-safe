@@ -31,7 +31,9 @@ def add_states(report, covered, readers, files):
         seen.add(found)
         source, key, rule = found
         base = answers.BLOCKED if key == "deny" else answers.YOU
-        hooks = claude_decisions.deciding_hooks(report, entry.partition(":")[0], files)
+        origin = entry.partition(":")[0]
+        hooks = (claude_decisions.deciding_hooks(report, origin, files)
+                 + claude_decisions.unread_evidence(report, origin, files))
         decision, check = claude_decisions.settle(base, ["Edit", "Write"], hooks)
         who = claude_decisions.with_decision({"rule": "", "decision": decision, **({"_who_check": check} if check else {})})
         place = f"`permissions.{key}`"
