@@ -531,6 +531,13 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
             if risk and not program and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 approval_effects(risk, rule, blocks)
+                origin = risk["entry"].partition(":")[0]
+                if (discovered and not hosted and origin not in may_not_load and scopes.get(origin) in ("user", "project")
+                        and rule.startswith("Bash(") and rule != "Bash(*)" and rule.isprintable()
+                        and not claude.uncertain_bash_pattern(rule[5:-1])):
+                    risk["_fix_rules"] = list(risk.get("_approved_commands", {}).values())
+                    if risk.get("_delete_grant"):
+                        risk["_fix_rules"].append(risk["_delete_grant"])
             if risk and keychain_read(rule, blocks):
                 cite(risk, KEYCHAIN)
                 managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
@@ -617,6 +624,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
             consumed.update(id(risk) for risk, _ in members[len(active):])
             for risk in risks:
+                if id(risk) in consumed and risk.get("_fix_rules") and risk is not anchor:
+                    anchor.setdefault("_fix_rules", []).extend(risk["_fix_rules"])
                 if id(risk) in consumed and risk.get("_approved_commands") and risk is not anchor:
                     anchor.setdefault("_approved_commands", {}).update(risk["_approved_commands"])
                     if risk.get("_broad_git"):

@@ -48,6 +48,7 @@ def guard(operation):
     return metadata
 os.stat = guard(os.stat)
 os.lstat = guard(os.lstat)
+Path.lstat = guard(Path.lstat)
 runpy.run_module('stay_safe', run_name='__main__')
 """
 

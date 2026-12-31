@@ -3359,7 +3359,7 @@ def http_hook_allowlist_gap(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, scope=None, competing_rules=None, cloud=False,
+def read_file(path, source, *, discovered=False, fixing=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
               project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
@@ -3374,7 +3374,7 @@ def read_file(path, source, *, discovered=False, scope=None, competing_rules=Non
         reader.cloud_push_notes = cloud_push_notes
     reader.folder = path.parent
     try:
-        if cloud:
+        if cloud or fixing:
             directory = open_folder(path.parent)
             try:
                 fd = open_input(path.name, dir_fd=directory)
@@ -3382,14 +3382,18 @@ def read_file(path, source, *, discovered=False, scope=None, competing_rules=Non
                 close_folder(directory)
         else:
             fd = open_input(path)
-        content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE)
+        content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE, single_link=fixing)
         if reason == inventory.TOO_LARGE:
             inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Settings file exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
         if reason:
             raise ValueError("not a regular file")
-        data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
+        if fixing:
+            from .fix_json import parse
+            _, data = parse(content)
+        else:
+            data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
             inventory.record(outcome, "skipped", "Expected a JSON object.")
             reader.gap(SELECTED_LIST if not discovered and isinstance(data, list) else UNREADABLE)

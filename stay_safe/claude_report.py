@@ -276,7 +276,7 @@ def gateway_route(facts):
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None):
+            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False):
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
     references = launch_references if launch_references is not None else ScriptReferences(inputs.reader(read_instruction, "Referenced script"))
@@ -303,7 +303,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
         outcome = inputs.add((discovered_files or {}).get(source) or source)
-        found, missing = read_file(path, source, discovered=discovered,
+        found, missing = read_file(path, source, discovered=discovered, fixing=fixing,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
@@ -1360,6 +1360,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                     or (not discovered and mode_omissions)
                                     or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
                                     or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps))),
+            "_new_user_asks": bool(discovered and not (cloud or hosted or proposal.locked or resolution and resolution.uncertain)
+                                   and any(scope == "user" and by_id.get(f"{source}:settings", {}).get("observations") == ["absent"]
+                                           for source, scope in source_scopes.items())),
             "_ask_targets": [source for source, settings in proposal.files.items()
                              if not proposal.locked and isinstance(settings.get("permissions", {}), dict)
                              and isinstance(settings.get("permissions", {}).get("ask", []), list)

@@ -406,7 +406,7 @@ class ShortReport(ConfigCase):
         self.assertEqual(path.read_bytes(), original)
         if os.name == "posix":
             backup, undo = [line for line in before.stdout.splitlines() if "cp -" in line]
-            self.assertEqual(backup, "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
+            self.assertEqual(backup, "[ -e ~/claude-settings-backup.json ] || (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
             self.assertEqual(undo, "cp -i ~/claude-settings-backup.json ~/.claude/settings.json")
             def apply(command):
                 subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, input=b"y\n", check=True,

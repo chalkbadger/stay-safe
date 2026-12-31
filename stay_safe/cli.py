@@ -338,7 +338,7 @@ def repository_local_gap(sources=None):
         return claude_report.LOCAL_LOCATION_GAP, root, False
 
 
-def claude_project(home, sources=None):
+def claude_project(home, sources=None, *, fixing=False):
     sources = sources or Inventory()
     folder = Path(".claude")
     unchecked = claude_report.PROJECT_FOLDER_GAP
@@ -351,7 +351,7 @@ def claude_project(home, sources=None):
         sources.skipped(".claude/settings.local.json", "Could not check the project settings folder.")
         return None, False, unchecked
     has_local = "settings.local.json" in names
-    if has_local:
+    if has_local and not fixing:
         sources.skipped(".claude/settings.local.json", "Discovery excludes private project settings.")
     if "settings.json" not in names:
         return None, has_local, None
@@ -492,7 +492,7 @@ def claude_instructions(references, sources=None):
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_commands=(), skill_gaps=(), skill_launches=(), references=None,
-               check_launcher=True, advisories=None, sources=None, private_starts=None):
+               check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False):
     sources = sources or Inventory()
     if status not in ("missing", "directory"):
         sources.skipped(label, "Could not open the settings directory.")
@@ -507,6 +507,11 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
         paths.append(path)
         scopes.append("project")
         files[f"settings-{len(paths)}"] = ".claude/settings.json"
+    if fixing and has_local:
+        paths.append(Path(".claude/settings.local.json"))
+        scopes.append("project")
+        files[f"settings-{len(paths)}"] = ".claude/settings.local.json"
+        has_local = False
     gaps.extend(local_gaps)
     if project_gap:
         gaps.append(project_gap)
@@ -520,7 +525,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     scheduled, unchecked = scheduled_launches.inspect(sources)
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
-    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files,
+    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files, fixing=fixing,
                                  private_starts=private_starts, plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
@@ -571,8 +576,8 @@ def claude_skill_scan(home=None, sources=None, *, commands=None):
     return entries, gaps, launches, references
 
 
-def discover_runs(args, agents, *, check_launcher=True, advisories=None):
-    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories)
+def discover_runs(args, agents, *, check_launcher=True, advisories=None, fixing=False):
+    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories, fixing=fixing)
     if check_launcher and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
         shared = Inventory()
         note, gap = launcher_guard.inspect(shared)
@@ -586,7 +591,7 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None):
     return runs
 
 
-def discovered_agent_reports(args, agents, *, check_launcher, advisories, private_starts=None):
+def discovered_agent_reports(args, agents, *, check_launcher, advisories, private_starts=None, fixing=False):
     if agents == ["codex"]:
         return [codex_run(args, advisories=advisories)]
     sources = Inventory()
@@ -604,8 +609,8 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     home, label, status = claude_home()
     skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(
         home if status == "directory" else None, sources, commands=skill_commands)
-    path, has_local, project_gap = claude_project(home if status == "directory" else None, sources)
-    local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local else []
+    path, has_local, project_gap = claude_project(home if status == "directory" else None, sources, fixing=fixing)
+    local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local and not fixing else []
     root_gap, root, has_root_local = repository_local_gap(sources)
     if root_gap:
         local_gaps.append(root_gap)
@@ -627,7 +632,7 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     if include_claude:
         required = bool(agents) or configured or status != "missing"
         claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
-                                 private_starts=private_starts, has_local=has_local, root_gap=root_gap, root=root,
+                                 private_starts=private_starts, has_local=has_local, root_gap=root_gap, root=root, fixing=fixing,
                                  skill_entries=skill_entries, skill_commands=skill_commands, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
                                  check_launcher=check_launcher, advisories=advisories, sources=sources)
@@ -706,6 +711,17 @@ def main(argv=None):
                         help=f"Also save the report as a formatted page, {NAME}, in {SAVE_FOLDER}, and end with a command "
                              "that opens it. Use --save with Markdown output only.")
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["fix"]:
+        if argv[1:] not in ([], ["--undo"]):
+            parser.error("Use fix or fix --undo.")
+        if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+            print("Run fix in a separate private terminal outside Claude Code.")
+            return 1
+        if sys.platform not in ("linux", "darwin"):
+            print("Change this by hand. Safe settings exchange requires Linux or macOS.")
+            return 1
+        from .fix import run
+        return run(parser.parse_known_args([])[0], bool(argv[1:]))
     if argv[:1] == ["logins"]:
         if len(argv) != 1:
             parser.exit(1, "Run stay-safe logins on its own, without options or paths.\n")

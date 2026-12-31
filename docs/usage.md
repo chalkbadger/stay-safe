@@ -7,10 +7,45 @@ to the same command for the details. With the updated package, use
 `stay-safe --full`. Earlier pinned releases already print the detailed report.
 
 Before applying a suggested edit, read the full report for prerequisites and
-trade-offs. Back up each file privately outside the repository once. Merge
+trade-offs. For manual edits, back up each file privately outside the repository once. Merge
 the JSON by hand. Keep the first backup through later edits. To undo, restore
 each changed file from its own original copy. Repeat the scan from the same
 folder with the original paths in place of the placeholders.
+
+## Review Claude Code shell prompts
+
+Run `stay-safe fix` (in a checkout, `python3 -m stay_safe fix`) yourself in
+a private terminal outside Claude Code. Use Linux or macOS with a local
+filesystem supporting atomic exchange. On other systems use the manual edit.
+
+Unlike ordinary discovery, this command also reads the starting folder’s
+`.claude/settings.local.json`. Review the exact rules privately. They can
+contain command arguments. Each question groups rules for one risk.
+Type `yes` to add that group to your **user** `permissions.ask` list.
+Enter skips the group. EOF ends the questions.
+After the questions, the command saves your choices together, keeps your
+approvals and mode, and scans once more. Exit 2 means checks were incomplete.
+Use `--full` for manual changes and [select a local file separately](#check-git-status-for-local-settings)
+for its details.
+
+These rules can affect other projects. A matching ask takes precedence over
+an allow when both load. [Policy, modes and hooks](../harnesses/claude-code.md#saved-shell-prompts)
+can change what happens. A scan checks saved settings and cannot verify a live prompt.
+
+After verifying the private copy, the command saves the first backup as `~/claude-settings-backup.json`, outside
+`~/.claude`. A missing file gets a `.absent` marker instead. Later backups
+get a unique suffix. Keep the backups and their private
+`~/.stay-safe-fix-*` recovery folders out of Git. Atomic exchange requires
+your home and Claude Code folder to be on the same filesystem. The new
+settings file is private (0600).
+If interrupted, check the file and the printed backup before retrying.
+
+Run `stay-safe fix --undo` or `python3 -m stay_safe fix --undo` to review
+removing the latest identifiable additions. Undo keeps later edits and leaves
+the backup in place. Repeat to undo earlier runs, newest first. Even after
+an editor replaces the file, undo offers a recorded addition when it appears
+exactly once. Check that you still want to remove it before typing `yes`.
+Restoring a whole backup can discard later edits.
 
 ## Use Stay Safe in Claude Code
 

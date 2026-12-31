@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -10,14 +11,17 @@ from .claude_web import SHARED
 from .report import OVERVIEW_LABELS, count, ordered
 
 
-def command(args):
+def command_without_options():
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
-        parts = ["stay-safe"]
-    elif name == "stay_safe":
-        parts = ['python3 -I -B "/actual/path/to/stay_safe"']
-    else:
-        parts = ["python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"]
+        return "stay-safe"
+    if name == "stay_safe":
+        return 'python3 -I -B "/actual/path/to/stay_safe"'
+    return "python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"
+
+
+def command(args):
+    parts = [command_without_options()]
     for agent in args.agent or ():
         parts.extend(["--agent", agent])
     for number in range(len(args.config or ())):
@@ -202,6 +206,9 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
+                if claude and asks:
+                    eligible = asks if risk.get("_mode") == "auto" else risk.get("_fix_rules", ())
+                    item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
     return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated, routes
@@ -287,11 +294,15 @@ def short_lines(runs):
     return lines, targets
 
 
+BACKUP_STEPS = (f"[ -e {BACKUP} ] ||", f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
+BACKUP_COMMAND = " ".join(BACKUP_STEPS)
+
+
 def edit(target, asks, rescan):
     user = target == USER_SETTINGS and sys.platform != "win32"
     lines = ["", "Back up once and keep the first backup out of Git:"]
     if user:
-        lines.append(f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
+        lines.append(BACKUP_COMMAND)
     instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
     lines.extend([f"Edit {target} manually. {instruction}",
                   "```json", '{"permissions":{"ask":['])
@@ -305,14 +316,50 @@ def edit(target, asks, rescan):
     return lines
 
 
+def fix_groups(runs, existing=()):
+    for report, files in runs:
+        if report["harness"] != HARNESS or not report["_discovered"]:
+            continue
+        user = next((name for name, path in files.items() if path in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json")), None)
+        if not report["_new_user_asks"] and (not report["_ask_targets"] or user and user not in report["_ask_targets"]):
+            continue
+        groups = {}
+        seen = set(existing)
+        for (_, title), action in action_list([(report, files)])[0]:
+            rules = [rule for rule in dict.fromkeys(action.get("fix", ())) if rule not in seen]
+            if rules:
+                groups[title] = rules
+                seen.update(rules)
+        return groups
+    return {}
+
+
+def offer_fix(runs, args):
+    from .cli import claude_home
+    from .fix_json import safe_target
+    return (sys.stdout.isatty() and sys.platform in ("linux", "darwin") and not args.config
+            and not os.environ.get("CLAUDECODE") and fix_groups(runs) and safe_target(claude_home()[0]))
+
+
 def short_report(runs, args):
     rescan = command(args)
     lines, targets = short_lines(runs)
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
+    if offer_fix(runs, args):
+        base = command_without_options()
+        if lines[-1]:
+            lines.append("")
+        return "\n".join([*lines, f"Fix these:    {base} fix", f"See it all:   {rescan} --full", ""])
     if targets:
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan))
     if lines[-1]:
         lines.append("")
-    return "\n".join([*lines, f"See it all: {rescan} --full", ""])
+    lines.append(f"See it all: {rescan} --full")
+    if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) >= 20:
+        start = lines.index(BACKUP_COMMAND)
+        lines[start:start + 1] = BACKUP_STEPS
+        if len(lines) > 24:
+            lines.remove("")
+    return "\n".join([*lines, ""])
