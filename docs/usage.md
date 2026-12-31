@@ -91,12 +91,13 @@ On Linux or macOS, after you review a project, run from its folder:
 
 ```sh
 stay-safe destination save      # save or replace your review
-stay-safe destination           # compare with it; writes nothing
+stay-safe destination           # compare with it; writes no review
 stay-safe destination delete    # delete your review
 ```
 
 From this checkout, use `python3 -m stay_safe destination`. Each form takes no
-other options or paths.
+other options or paths. Comparing writes no review and no other file of
+stay-safe's; without `-B`, Python itself may write bytecode to its cache.
 
 The comparison says whether the project now sets a model address, whether its
 destination changed, whether it is the same or whether it no longer sets one.
@@ -104,7 +105,8 @@ Only the scheme, host and port count: host case and an explicit default port
 don't, and a path or query difference still counts as the same destination.
 It exits `0` for the same, `3` for a difference and `2` when comparison is
 unavailable, for example without a saved review for this folder, with an
-unreadable file, a value that isn't one `http` or `https` address, or another
+unreadable file, a value that isn't one `http` or `https` address whose host is
+a DNS name, IPv4 address or bracketed IPv6 address, or another
 gateway name such as `ANTHROPIC_BEDROCK_BASE_URL` in the same file. A difference
 stays reported until you save again. When the project sets an address, the
 gateway warning and the setting to check follow.

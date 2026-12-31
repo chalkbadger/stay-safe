@@ -54,10 +54,10 @@ writes only when you run `destination save` or `destination delete`. It keeps
 one file per project folder in `~/.stay-safe-destinations`: a salted hash of
 the address's scheme, host and port, whether the settings file existed and a
 format version, never the address. The file name is a hash of the folder's
-path. The folder must be yours and private (0700); the file must be yours,
-private (0600), a regular file with one link, and is opened relative to the
-folder's handle without following symlinks. Otherwise saving and deleting
-refuse and comparison is unavailable. Replacing a review renames a new file
+path. Save creates the folder as 0700 and the file as 0600. The folder and
+file must be yours with no group or other access; the file must be a regular
+file with one link, opened relative to the folder's handle without following
+symlinks. Otherwise saving and deleting refuse and comparison is unavailable. Replacing a review renames a new file
 into place. Messages use fixed text: no address, path, file name or hash.
 Treat project settings as untrusted; the review only records what you saved.
 Someone who can write to your home folder can replace or delete reviews.

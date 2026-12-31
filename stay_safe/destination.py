@@ -1,14 +1,15 @@
 import hashlib
+import ipaddress
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import fix_files
 from .claude import GATEWAY_ENDPOINTS
-from .codex import MAX_BYTES, bounded_descriptor, open_input, user_home
-from .fix_json import document
+from .codex import MAX_BYTES, bounded_descriptor, invalid_json_constant, open_input, user_home
 from .short_report import command_without_options, gateway_screen
 
 
@@ -19,6 +20,7 @@ NAME = "ANTHROPIC_BASE_URL"
 FORMAT = 1
 PORTS = {"http": 80, "https": 443}
 FIELDS = {"format", "salt", "settings", "origin"}
+DNS_LABEL = re.compile(r"(?!-)[a-z0-9-]{1,63}(?<!-)")
 
 USAGE = "Use destination, destination save or destination delete, without other options or paths.\n"
 PLATFORM = "Saved destination reviews need Linux or macOS."
@@ -47,6 +49,20 @@ class Location(ValueError):
     pass
 
 
+def valid_host(host):
+    if ":" in host:
+        try:
+            return "%" not in host and bool(ipaddress.IPv6Address(host))
+        except ValueError:
+            return False
+    try:
+        name = host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return False
+    labels = name.removesuffix(".").split(".")
+    return len(name) <= 253 and all(DNS_LABEL.fullmatch(label) for label in labels)
+
+
 def origin(value):
     if (not isinstance(value, str) or not value or not value.isprintable() or "\\" in value
             or any(character.isspace() for character in value)):
@@ -57,7 +73,7 @@ def origin(value):
     except ValueError:
         return None
     host = parts.hostname
-    if parts.scheme not in PORTS or not host:
+    if parts.scheme not in PORTS or not host or not valid_host(host):
         return None
     if ":" in host:
         host = f"[{host}]"
@@ -74,8 +90,10 @@ def project():
     try:
         if reason:
             raise ValueError
-        data = document(raw)[1]
+        data = json.loads(raw.decode("utf-8"), parse_constant=invalid_json_constant)
     except (ValueError, RecursionError):
+        return UNKNOWN, UNREADABLE, []
+    if not isinstance(data, dict):
         return UNKNOWN, UNREADABLE, []
     table = data.get("env", {})
     if not isinstance(table, dict):
@@ -203,11 +221,16 @@ def save():
             except FileNotFoundError:
                 pass
             stage = f"{name}.{os.urandom(8).hex()}.tmp"
-            fix_files.create(fd, stage, raw)
             try:
+                fix_files.create(fd, stage, raw)
                 os.replace(stage, name, src_dir_fd=fd, dst_dir_fd=fd)
-            except OSError:
-                os.unlink(stage, dir_fd=fd)
+            except FileExistsError:
+                raise
+            except BaseException:
+                try:
+                    os.unlink(stage, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
                 raise
             os.fsync(fd)
             if fix_files.read(fd, name, private=True)[0] != raw:
