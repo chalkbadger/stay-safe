@@ -1,0 +1,139 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+import os
+import sys
+from unittest import skipUnless
+from unittest.mock import patch
+
+from stay_safe import claude, claude_startup, cli
+from tests.fix_support import FixCase
+from tests.support import ROOT
+
+
+# Why: #1859. Pinned precedence, modes and exceptions in
+# harnesses/claude-code.md#saved-shell-prompts. No live Claude session.
+PYTHON = "Bash(python3 *)"
+PAIR = {"defaultMode": "default", "allow": [PYTHON], "ask": [PYTHON]}
+HOOK = {"PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "example-check"}]}]}
+
+
+class MatchingAsk(FixCase):
+    def scan(self, *args):
+        with redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()):
+            code = cli.main(["--agent", "claude", "--format", "json", *map(str, args)])
+        report = json.loads(output.getvalue())
+        self.assertEqual(code, 2 if report["inspection_gaps"] else 0)
+        return report
+
+    def check_pair(self, covered, *args, source="settings-1"):
+        report = self.scan(*args)
+        self.assertEqual([r["entry"] for r in self.findings_for_rule(report, "saved_approval")],
+                         [] if covered else [source + ":permissions.allow.1"])
+        self.assertEqual(any("Rule 1 in permissions.ask" in gap for gap in report["inspection_gaps"]), not covered)
+
+    # Why: #1859
+    def test_equal_prefixes_clear_only_their_warning_and_gap(self):
+        for mode in ("default", "manual", "acceptEdits", "plan", "auto", "bypassPermissions"):
+            with self.subTest(mode=mode):
+                self.settings.write_text(json.dumps({"permissions": {**PAIR, "defaultMode": mode}}))
+                self.check_pair(True)
+        self.write(self.settings, PYTHON, "Bash(other *)", ask=["Bash(python3:*)", "Bash(other *)"])
+        report = self.scan()
+        self.assertEqual([r["entry"] for r in self.findings_for_rule(report, "saved_approval")],
+                         ["settings-1:permissions.allow.2"])
+        self.assertEqual(report["inspection_gaps"], ["settings-1: Rule 2 in permissions.ask was not checked."])
+        for different in ("Bash(python3 -m *)", "Bash(python*)", "Bash(env python3 *)"):
+            self.write(self.settings, PYTHON, ask=[different])
+            self.check_pair(False)
+
+    # Why: #1859
+    def test_discovered_files_share_asks_but_selected_and_private_files_do_not(self):
+        self.write(self.shared, ask=["Bash(python3:*)"])
+        self.check_pair(True)
+        self.check_pair(False, "--config", self.settings, "--config", self.shared)
+        self.shared.replace(self.local)
+        self.check_pair(False)
+        self.write(self.settings, PYTHON, ask=[PYTHON])
+        self.check_pair(True, "--config", self.settings)
+
+    # Why: #1859
+    def test_launch_and_policy_exclusions_keep_the_approval(self):
+        self.write(self.settings, ask=[PYTHON])
+        self.write(self.shared, PYTHON)
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                        {"allowManagedPermissionRulesOnly": True})
+        with patch.dict(claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            self.check_pair(False, source="settings-2")
+        for options, covered in (([b"--setting-sources", b"project"], False),
+                                 ([b"--setting-sources=user,project"], True),
+                                 ([b"--permission-mode=dontAsk"], False), ([b"-p"], False)):
+            with self.subTest(options=options), patch.dict(os.environ, CLAUDECODE="1"), patch.object(
+                    claude_startup, "running_options", return_value=options):
+                self.check_pair(covered, source="settings-2")
+        self.write(self.shared, PYTHON, ask=[PYTHON])
+        with patch.dict(os.environ, CLAUDE_CODE_REMOTE="true"):
+            self.check_pair(False)
+
+    # Why: #1859
+    def test_no_prompt_settings_hooks_and_mods_keep_the_approval(self):
+        for permissions, extra in (({"defaultMode": "dontAsk"}, {}), ({"denyInsteadOfPrompting": True}, {}),
+                                   ({}, {"hooks": HOOK})):
+            with self.subTest(permissions=permissions, extra=extra):
+                self.settings.write_text(json.dumps({"permissions": {**PAIR, **permissions}, **extra}))
+                self.check_pair(False)
+        plugin = "example@market"
+        cache = self.settings.parent / "plugins"
+        folder = cache / "cache/market/example/1"
+        (folder / "hooks").mkdir(parents=True)
+        (folder / "hooks/hooks.json").write_text('{"modules":["./example.js"]}')
+        record = {"scope": "user", "installPath": str(folder)}
+        (cache / "installed_plugins.json").write_text(json.dumps({"plugins": {plugin: [record]}}))
+        self.settings.write_text(json.dumps({"permissions": PAIR, "enabledPlugins": {plugin: True}}))
+        self.assertIn("modules", str(self.scan()["inspection_gaps"]))
+        self.check_pair(False)
+
+    # Why: #1859
+    def test_sandbox_auto_approval_only_prevents_whole_tool_coverage(self):
+        for rule, auto, covered in (("Bash", True, False), ("Bash(*)", False, True), (PYTHON, True, True)):
+            with self.subTest(rule=rule, auto=auto):
+                data = {"permissions": {**PAIR, "ask": [rule], "allow": [rule]},
+                        "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": auto}}
+                self.settings.write_text(json.dumps(data))
+                report = self.scan()
+                self.assertEqual([r["entry"] for r in self.findings_for_rule(report, "saved_approval")],
+                                 [] if covered else ["settings-1:permissions.allow.1"])
+
+    # Why: #1859
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_sample_fix_and_undo_agree_across_reports(self):
+        sample = ROOT / "tests/overview_lists_findings_first/sample"
+        for name, path in (("user", self.settings), ("project", self.shared), ("local", self.local),
+                           ("mcp", self.project / ".mcp.json")):
+            path.write_bytes((sample / (name + ".json")).read_bytes())
+        before = self.scan()
+        code, ending = self.command(*["yes\n"] * 3)
+        self.assertEqual(code, 2)
+        self.assertIn("Now:    0 of those 3", ending)
+        self.assertIn("fetch any web page", ending)
+        self.assertIn("2 other findings", ending)
+        after = self.scan()
+        self.assertCountEqual([r["rule"] for r in after["risks"]],
+                              ["configured_program", "configured_program", "network_access"])
+        self.assertEqual(after["inspection_gaps"], before["inspection_gaps"])
+        self.assertIn("settings.local.json", str(after["inspection_gaps"]))
+        for args in ([], ["--full"], ["--format", "sarif"]):
+            code, text = self.command(args=args)
+            self.assertEqual(code, 2)
+            self.assertNotIn("saved_approval", text)
+            self.assertNotIn("in permissions.ask was not checked", text)
+            if not args:
+                self.assertIn("Fetch web pages", text)
+                self.assertNotIn("Run any code", text)
+                self.assertIn("Also found: 2 more", text)
+            else:
+                self.assertIn("configured_program", text)
+        self.assertIn("Removed", self.command("yes\n", undo=True)[1])
+        self.assertEqual(self.scan()["risks"], before["risks"])
+        self.assertIn("saved_approval", self.command(args=["--full"])[1])

@@ -402,6 +402,15 @@ Tests: [test_claude_sandbox_summary.py](../tests/overview_lists_findings_first/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/1249
 Tests: [tests/group_claude_report_changes/](../tests/group_claude_report_changes/)
 
+### Saved Bash approvals
+Tests: [test_matching_ask.py](../tests/group_claude_report_changes/test_matching_ask.py)
+
+- When a recognized ask matches my approval exactly, I no longer see that warning or its unchecked ask. <!-- test_matching_ask.py::test_equal_prefixes_clear_only_their_warning_and_gap -->
+- My user and project files can supply the two rules together, while selected files stand alone. <!-- test_matching_ask.py::test_discovered_files_share_asks_but_selected_and_private_files_do_not -->
+- I still see the warning when a launch or policy can leave out the ask. <!-- test_matching_ask.py::test_launch_and_policy_exclusions_keep_the_approval -->
+- I still see the warning when my settings can skip the prompt. <!-- test_matching_ask.py::test_no_prompt_settings_hooks_and_mods_keep_the_approval, test_matching_ask.py::test_sandbox_auto_approval_only_prevents_whole_tool_coverage -->
+- After I confirm the sample changes, the reports agree on what remains and undo restores the warnings. <!-- test_matching_ask.py::test_sample_fix_and_undo_agree_across_reports -->
+
 ### Reviewing shell prompts in a terminal
 Tests: [test_fix_command.py](../tests/group_claude_report_changes/test_fix_command.py), [test_manual_backup.py](../tests/group_claude_report_changes/test_manual_backup.py)
 
