@@ -39,7 +39,9 @@ def inside(value):
     if not isinstance(value, (str, bytes, os.PathLike)):
         return False
     path = os.path.realpath(os.fsdecode(value))
-    return any(path == folder or path.startswith(folder + os.sep) for folder in folders)
+    names = os.fsdecode(value).replace("\\\\", "/").split("/")
+    return any(path == folder or path.startswith(folder + os.sep) or os.path.basename(folder) in names
+               for folder in folders)
 
 def guard(event, args):
     if event in ("open", "os.listdir", "os.scandir", "glob.glob", "os.chdir") and args and inside(args[0]):
@@ -156,6 +158,8 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         for args, message in (
                 (("--other-project", f"../{TRADING}", f"--other-project=../{TRADING}"), "Select each other project once."),
                 (("--other-proj", f"../{TRADING}"), "Use the full --other-project option."),
+                (("--other-project", f"../{TRADING}", "--other-proj", f"../{CLIENTS}"),
+                 "Use the full --other-project option."),
                 (("--agent", "codex", "--config", str(config), "--other-project", f"../{TRADING}"), needs),
                 (("--agent", "codex", "--other-project", f"../{TRADING}"), needs)):
             with self.subTest(args=args):
@@ -223,6 +227,9 @@ class OtherProjectTests(ConfigCase, ReportRuns):
              (TRADING,), [("allowed", "blocked")], []),
             ("allowRead reopens commands", {"permissions": {"deny": [DENY_TRADING]}, "sandbox": {
                 **CLOSED, "filesystem": {"allowRead": ["//<zq-trading>"]}}}, DEFAULT, (TRADING,),
+             [("allowed", "blocked")], []),
+            ("narrower allowRead inside a covered folder", {"permissions": {"deny": [DENY_TRADING]}, "sandbox": {
+                **CLOSED, "filesystem": {"allowRead": ["//<zq-trading>/zq-public"]}}}, DEFAULT, (TRADING,),
              [("allowed", "blocked")], []),
             ("write limit is not a read block", {"sandbox": {**CLOSED, "filesystem": {"denyWrite": ["//<zq-trading>"]}}},
              DEFAULT, (TRADING,), [OPEN], []),
@@ -454,6 +461,16 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
         self.assertIn("--workspace DIR --other-project ../NAME --full", output)
+        output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}", "--other-project",
+                               f"../{CLIENTS}")
+        for line in ("Other project 1, Codex: command read allowed.", "Other project 2, Codex: command read allowed.",
+                     "Other project 1, Claude Code: command read allowed. File-tool read allowed.",
+                     "Other project 2, Claude Code: command read allowed. File-tool read allowed."):
+            self.assertIn(line, lines)
+        self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
+        self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
+        self.assertIn("python3 -m stay_safe --workspace DIR --other-project ../N1 --other-project ../N2 --full",
+                      re.sub(r" [\\`]\n +", " ", output))
         shutil.rmtree(home / ".codex")
         output, lines = screen("--other-project", f"../{TRADING}", "--other-project",
                                f"../{CLIENTS}")
@@ -506,3 +523,64 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         lookalike = self.run_cli("--agent", "codex", "--config", str(home / "work" / OLD / "config.toml"),
                                  "--workspace", str(interview), *selected, "--format", "json")
         self.assertIn(lookalike.returncode, (0, 2), lookalike.stderr)
+
+    # Why: #1909
+    def test_command_advice_follows_the_allowance_that_reopens_the_folder_and_rescan_closes_it(self):
+        home, interview = self.layout("reopen")
+        for name, allow in (("same folder", "//<zq-trading>"), ("narrower path", "//<zq-trading>/zq-public")):
+            with self.subTest(allowance=name):
+                settings = {"permissions": {"deny": [DENY_TRADING]}, "sandbox": {**CLOSED, "filesystem": {
+                    "allowRead": [allow]}}}
+                self.settings(home, interview, settings)
+                report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
+                self.assertEqual(rows, [("allowed", "blocked")])
+                risk, = self.findings(report)
+                self.assertEqual(risk["explanation"], "Commands can read other project 1 with your account's access: "
+                                                      "`sandbox.filesystem.allowRead` reopens it.")
+                self.assertEqual(risk["advice"], "To block commands, remove or narrow the "
+                                                 "`sandbox.filesystem.allowRead` entry that reopens the other project.")
+                del settings["sandbox"]["filesystem"]
+                self.settings(home, interview, settings)
+                report, rows = self.claude_rows(self.scan_claude(home, interview, (TRADING,)))
+                self.assertEqual((rows, self.findings(report)), ([SHUT], []))
+
+    # Why: #1909
+    def test_codex_snapshots_that_cannot_be_read_still_get_a_not_decided_row(self):
+        home, interview = self.layout("unread")
+        rules, broken, valid = home / "default.rules", home / "broken.toml", home / "valid.toml"
+        rules.write_text("", encoding="utf-8")
+        broken.write_text("sandbox_mode = [\n", encoding="utf-8")
+        valid.write_text(NEVER + 'sandbox_mode = "read-only"\n', encoding="utf-8")
+        selected = ("--workspace", str(interview), "--other-project", f"../{TRADING}", "--format", "json")
+        cases = [
+            ("rules only", ("--rules", str(rules)), [(None, UND)], [gap(1, "c")]),
+            ("malformed config", ("--config", str(broken)), [(None, UND)], [f"config-1: {gap(1, 'c')}"]),
+            ("malformed then valid", ("--config", str(broken), "--config", str(valid)),
+             [("config-1", UND), ("config-2", "allowed")], [f"config-1: {gap(1, 'c')}"]),
+        ]
+        for name, files, expected, gaps in cases:
+            with self.subTest(case=name):
+                report, = self.results(self.run_cli("--agent", "codex", *files, *selected, env={"HOME": str(home)}))[0]
+                self.assertEqual([(item.get("source"), item["commands"]) for item in report["other_projects"]],
+                                 expected)
+                self.assertEqual(self.own_gaps(report), gaps)
+
+    # Why: #1909
+    def test_a_project_import_into_a_selected_folder_is_skipped_without_opening_it(self):
+        home, interview = self.layout("imports")
+        self.settings(home, interview, {})
+        (home / "work" / TRADING / "zq-notes.md").write_text("INERT NOTES\n", encoding="utf-8")
+        (interview / "CLAUDE.md").write_text(f"See @../{TRADING}/zq-notes.md\n", encoding="utf-8")
+        checkout = copy_checkout(self.root / "scanner")
+        run = subprocess.run([sys.executable, "-B", "-c", TRAP, str(home / "work" / TRADING), "--agent", "claude",
+                              "--other-project", f"../{TRADING}", "--format", "json"], cwd=interview,
+                             env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath(checkout)},
+                             capture_output=True, text=True, timeout=hang_guard())
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        self.assertNotIn("TRAPPED", run.stderr)
+        report = json.loads(run.stdout)
+        self.assertIn("A scan input is inside a selected other project, so stay-safe skipped it.",
+                      report["inspection_gaps"])
+        self.assertEqual(report["file_inspection"], "incomplete")
+        for private in (*PRIVATE, "zq-notes"):
+            self.assertNotIn(private, run.stdout + run.stderr)
