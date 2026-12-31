@@ -194,18 +194,6 @@ def gateway_screen(routes, body, startup=""):
                 if len(combined) <= 80:
                     body[i:i + 2] = [combined]
                 break
-    if len(lines + end + body) >= limit:
-        for i in range(len(body) - 1, 0, -1):
-            if body[i].startswith(("Also found:", "Startup flags:", "Not checked:")) and (
-                    body[i - 1].endswith("more like these.") or body[i - 1].startswith(("Also found:", "Startup flags:"))):
-                combined = body[i - 1] + "  " + body[i]
-                if len(combined) <= 80:
-                    body[i - 1:i + 1] = [combined]
-    if len(lines + end + body) > limit:
-        lines[1:] = ["Another server could change replies and commands. Remove unfamiliar settings."]
-        end = []
-    elif len(lines + end + body) == limit:
-        lines[1:] = [f"Another server could change {owner} replies and commands."]
     fixed = lines + end + body
     space = limit - len(fixed)
     more = "  more in --full"
@@ -353,7 +341,7 @@ def short_content(runs):
                 targets.setdefault(target, []).extend(asks)
         if not unrated:
             lines.append("")
-        counts = [] if (routes or sandboxes) and targets else lines
+        counts = [] if routes and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
         if total > len(covered) + unrated:
@@ -466,8 +454,9 @@ def short_report(runs, args):
         lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
+        before_edit = lines.copy()
         target = next(iter(targets))
-        lines.extend(edit(target, targets[target], rescan, compact=bool(routes) or sandbox))
+        lines.extend(edit(target, targets[target], rescan, compact=bool(routes)))
     if lines and lines[-1]:
         lines.append("")
     if fix:
@@ -477,7 +466,7 @@ def short_report(runs, args):
         if sandbox and len(args.config or ()) > 1 and len(full) > 80:
             full = f"Full: {rescan} --full"
         lines.append(full)
-    if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) >= 20:
+    if BACKUP_COMMAND in lines and (sandbox or len(list(filter(bool, lines))) >= 20):
         start = lines.index(BACKUP_COMMAND)
         lines[start:start + 1] = BACKUP_STEPS
         if len(lines) > 24:
@@ -486,4 +475,8 @@ def short_report(runs, args):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
-    return "\n".join([*gateway_screen(routes, lines), ""])
+    screen = gateway_screen(routes, lines)
+    if targets and not fix and len(screen) > 24:
+        before_edit.append("To change these, see the steps in --full.")
+        screen = gateway_screen(routes, before_edit + [""] + lines[lines.index(full):])
+    return "\n".join([*screen, ""])

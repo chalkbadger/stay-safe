@@ -810,6 +810,13 @@ class ShortReport(ConfigCase):
                     self.assertIn("turn off the sandbox", text)
                     self.assertIn("Delete files", text)
 
+        self.config('sandbox_mode="danger-full-access"', codex)
+        self.config('{"permissions":{"defaultMode":"default","allow":["Bash(*)"]}}', self.home / ".claude/settings.json")
+        text = self.scan().stdout
+        self.check_warning_screen(text)
+        self.assertIn("Back up once", text)
+        self.assertIn("Undo:", text)
+
         prompts = ["Bash(python *)", "Bash(python3 *)", "Bash(gh pr merge:*)", *rules[1:3]]
         permissions = {"allow": prompts + rules[3:]}
         self.config(json.dumps({"permissions": permissions, "env": {"ANTHROPIC_BASE_URL": "https://relay.invalid"}}),
