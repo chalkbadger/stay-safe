@@ -402,11 +402,19 @@ def short_content(runs):
         lines.append("Claude can run project scripts it may be able to change.")
     if unknown:
         noun = "other " if actions or scripts else ""
-        verb = "approval runs" if unknown == 1 else "approvals run"
-        split = ", ".join(f"{amount} {scope}" for scope, amount in unrated.items() if amount)
-        line = f"{unknown} {noun}{verb} without asking. Risk unknown ({split})."
-        if len(line) > 80:
-            line = f"{unknown} approvals skip prompts. Risk unknown ({split})."
+        exact, broader = unrated["exact"], unrated["broader"]
+        if unknown == 1:
+            line = f"1 {noun}approval runs without asking. We can't tell how risky it is."
+        elif not exact:
+            line = f"We can't rate {unknown} {noun}broad approvals."
+        elif not broader:
+            line = f"We can't rate {unknown} {noun}approvals, each for one exact command."
+        else:
+            line = f"We can't rate {unknown} {noun}approvals: {exact} for one exact command each, {broader} broader."
+            if len(line) > 80:
+                line = line.replace(" each,", ",")
+            if len(line) > 80:
+                line = f"We can't rate {unknown} {noun}approvals: {exact} exact, {broader} broader."
         lines.append(line)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
