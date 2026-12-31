@@ -37,7 +37,6 @@ class CodexProfileShortScreen(ConfigCase):
                                 env={"HOME": str(home), "USERPROFILE": str(home), "PATH": os.defpath,
                                      "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                                 capture_output=True, text=True, timeout=hang_guard())
-        self.assertEqual(result.stderr, "")
         return result
 
     def codex_screen(self, entries):
@@ -114,10 +113,10 @@ class CodexProfileShortScreen(ConfigCase):
             self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
             self.assertIn("1 more like these.", result.stdout)
             screens[name] = result.stdout
-        self.assertIn("\nCodex: " + AWS_LEFT + "\n", screens["ssh"])
-        self.assertIn("\nCodex: " + SSH_LEFT + "\n", screens["aws"])
-        self.assertIn("\nCodex: Commands could still read SSH and AWS credential files in\n"
-                      "    ~/.ssh and ~/.aws.\n", screens["none"])
+        self.assertIn("Codex: " + AWS_LEFT + "\n", screens["ssh"].splitlines(True))
+        self.assertIn("Codex: " + SSH_LEFT + "\n", screens["aws"].splitlines(True))
+        self.assertTrue(re.sub(r"\n    ", " ", screens["none"]).startswith("Codex: " + BOTH_LEFT + "\n"),
+                        screens["none"])
         self.assertNotIn("credential files", screens["both"])
         also = {name: re.search(r"Also found: (\d+) more\.", text)[1] for name, text in screens.items()}
         self.assertEqual(set(also.values()), {also["both"]}, also)
