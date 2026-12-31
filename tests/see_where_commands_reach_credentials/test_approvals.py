@@ -231,6 +231,20 @@ class ClaudeSavedCredentials(ConfigCase):
                 self.assertIn("may contain a credential", text)
                 self.assertNotIn("Git tracks", text)
 
+        third = self.config(data, "third.json")
+        subprocess.run(["git", "add", "third.json"], cwd=self.root, check=True, timeout=hang_guard())
+        report = inspect([*paths, third])
+        for fmt in ("markdown", "plain", "html", "json", "sarif"):
+            with self.subTest(fmt=fmt):
+                output = render(report, fmt)
+                if fmt == "sarif":
+                    output = " ".join(row["message"]["text"] for row in json.loads(output)["runs"][0]["results"])
+                self.assertEqual(output.count("may already be shared"), 1)
+                self.assertEqual(output.count("Revoke logins"), 1)
+                self.assertIn("Git: settings-2: 1 rule may contain a credential.", output)
+                self.assertIn("Git: settings-3: 1 rule may contain a credential.", output)
+                self.assertNotIn("Git: settings-1", output)
+
     # Why: #1880
     def test_known_login_survives_quoting_and_unsupported_shell_syntax(self):
         token = "sk-ant-api03-" + "OrchidFern" * 3

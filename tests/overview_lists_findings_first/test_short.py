@@ -114,6 +114,18 @@ class ShortReport(ConfigCase):
         summary = self.scan("--include-private", "--full").stdout.split("# Codex configuration diagnostic")[0]
         self.assertIn("4 rules", summary)
         self.assertIn("credential", summary)
+        subprocess.run(["git", "add", ".claude/settings.local.json"], cwd=self.project, check=True, timeout=hang_guard())
+        multiple = self.scan("--include-private").stdout
+        self.assertIn("Git: .claude/settings.local.json: 1 rule contains a credential.", multiple)
+        self.assertIn("Git: .claude/settings.json: 2 rules may contain a credential.", multiple)
+        self.assertNotIn("Git: ~/.claude/settings.json", multiple)
+        self.assertEqual(multiple.count("may already be shared"), 1)
+        self.assertLessEqual(len(multiple.splitlines()), 24)
+        self.assertLessEqual(max(map(len, multiple.splitlines())), 80)
+        both = self.scan("--agent", "claude", "--config", str(shared), "--config", str(local)).stdout.splitlines()
+        self.assertIn("settings-1: 2 rules may contain a credential.", both)
+        self.assertIn("settings-2: 1 rule contains a credential.", both)
+        self.assertEqual(both.count("Git tracks these files. Their logins may already be shared."), 1)
         index = self.project / ".git/index"
         for content in (b"DIRC\0\0\0\x05", None):
             if content:
