@@ -717,6 +717,7 @@ class ShortReport(ConfigCase):
             (exact[:1], single), (broader[:1], single),
             (exact, "We can't rate 2 approvals, each for one exact command."),
             (broader, "We can't rate 10 broad approvals."),
+            (exact[:1] + broader, "We can't rate 11 approvals: 1 for one exact command, 10 broader."),
             (exact + broader, "We can't rate 12 approvals: 2 for one exact command each, 10 broader."),
         ):
             with self.subTest(commands=commands):
