@@ -126,11 +126,19 @@ def sending_reason(commands, width):
         groups.setdefault(snapshot, set()).add(command)
     labels = []
     for snapshot, names in sorted(groups.items()):
-        prefix = f"file {snapshot}: " if snapshot else ""
+        if snapshot == "skill":
+            prefix = "skill in use: "
+        elif snapshot == "settings":
+            prefix = "settings: " if "skill" in groups else ""
+        else:
+            prefix = snapshot + ": "
         labels.extend(prefix + name for key, name in (("curl", "curl"), ("gh api", "GitHub CLI"), ("wget", "wget"))
                       if key in names)
-    reason = ", ".join(labels) if 0 not in groups else "you approved " + series(labels)
+    reason = "you approved " + series(labels) if groups.keys() == {"settings"} else ", ".join(labels)
     if len(reason) > width:
+        if "skill" in groups:
+            first = next(label for label in labels if label.startswith("skill in use: "))
+            return f"{first} +{len(labels) - 1} more (--full)"
         return f"{labels[0]} +{len(labels) - 1} more (see --full)"
     return reason
 
@@ -307,6 +315,8 @@ def action_list(runs):
         for rank, title in report.get("_skill_actions", ()):
             label = f"{agent}: {title}" if len(runs) > 1 else title
             actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {}}
+            if title == SEND_FILES:
+                actions[rank, label]["commands"] = {("skill", entry): name for entry, name in report["_skill_commands"].items()}
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
                  for risk in report["risks"] if risk["rule"] in ("unrestricted_filesystem", "workspace_write_without_prompts")
                  and risk["configured_evidence"]}
@@ -377,7 +387,7 @@ def action_list(runs):
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
                 if title == SEND_FILES:
-                    snapshot = int(source.removeprefix("settings-")) if report.get("_selection_count", 0) > 1 else 0
+                    snapshot = source.replace("settings-", "file ") if report["_selection_count"] > 1 else "settings"
                     for entry, command in risk["_web_commands"].items():
                         item.setdefault("commands", {})[snapshot, entry] = command
                 if claude and asks:
@@ -480,7 +490,7 @@ def short_content(runs, startup=""):
             more = f"{len(actions) - 3} more like these."
             for (_, label), item in actions[3:]:
                 if "commands" in item:
-                    prefix = f"{more} {label}: "
+                    prefix = f"{more} {label.replace(SEND_FILES, 'Send files')}: "
                     more = prefix + sending_reason(item["commands"], 80 - len(prefix))
             counts.append(more)
         extra = total - len(covered) - summarized

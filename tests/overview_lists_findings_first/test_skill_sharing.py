@@ -132,7 +132,7 @@ class SkillSharing(SkillCase):
             runs = discover_runs(args, ["claude"], check_launcher=False)
         return "\n".join(short_lines(runs)[0]), render_all(runs, "markdown")
 
-    # Why: #466
+    # Why: #466, #1906
     def test_skill_approvals_keep_the_saved_actions_without_a_false_clear(self):
         for action, rules in (
                 ("Run any code", ("Bash", "Bash(*)", "Bash(node *)", "Bash(python3:*)", "Bash(env python3 *)",
@@ -157,7 +157,9 @@ class SkillSharing(SkillCase):
                     self.configure(defaultMode="default")
                     self.grant(self.skill, rule)
                     short, full = self.screens()
-                    self.assertRegex(short, re.escape(action) + r" +a skill approves it while in use(?:\n|$)")
+                    reason = {"Bash(curl *)": "skill in use: curl", "Bash(wget *)": "skill in use: wget",
+                              "Bash(gh api *)": "skill in use: GitHub CLI"}.get(rule, "a skill approves it while in use")
+                    self.assertRegex(short, re.escape(action) + " +" + re.escape(reason) + r"(?:\n|$)")
                     self.assertNotIn("We didn't find anything risky", short)
                     self.assertNotIn("None of stay-safe's rules matched", full)
                     self.assertNotIn("0 findings, 0 things not checked", full)
@@ -165,7 +167,7 @@ class SkillSharing(SkillCase):
                         self.assertNotIn(marker, short + full)
                     for key in ("ask", "deny"):
                         self.configure(defaultMode="default", **{key: [rule]})
-                        self.assertNotIn("a skill approves", self.screens()[0])
+                        self.assertNotIn(reason, self.screens()[0])
 
     # Why: #466
     def test_push_skill_keeps_settings_actions_and_adds_evidence_to_existing_path(self):

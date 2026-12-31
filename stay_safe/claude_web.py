@@ -498,7 +498,7 @@ def approval_effects(risk, rule, blocks, web=None):
         return
     if (command := web_command(rule)) in ("curl", "wget", "gh api"):
         if web is None or rule in web:
-            risk["_web_commands"] = {risk.get("entry", ""): command}
+            risk["_web_commands"] = {risk["entry"]: command}
         return
     pattern = match[2].removesuffix(":*").removesuffix(" *")
     if any(claude.bash_matches(other[2], pattern) for block in blocks
@@ -546,6 +546,7 @@ def approval_label(rule, blocks):
 def skill_actions(grants, layers, blocks, shown, gaps):
     from .short_report import claude_actions
     actions = set()
+    commands = {}
     details = []
     auto = auto_mode(layers)
     for location, rules in grants:
@@ -565,7 +566,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
             if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
                 continue
             notes = observations.get(f"permissions.allow.{number}", [])
-            risk = {"rule": "saved_approval", "configured_evidence": notes}
+            risk = {"rule": "saved_approval", "configured_evidence": notes, "entry": (location, number)}
             if number in files or rule in EDIT_RULES:
                 risk["rule"] = "file_grant"
             elif not notes:
@@ -576,6 +577,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
                 risk["rule"] = "network_access"
             else:
                 approval_effects(risk, rule, blocks)
+                commands.update(risk.get("_web_commands", {}))
             choices = [(rank, title) for rank, title, _, _ in claude_actions(risk, {}, False)]
             if risk.get("_unrated"):
                 choices.append((6, "Run an approved command"))
@@ -587,7 +589,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
         if labels:
             pairs = [title + " (" + ", ".join(f"`{item}`" for item in items) + ")" for title, items in labels.items()]
             details.append(", ".join(pairs) + f" from `allowed-tools` in `{location}`.")
-    return sorted(actions), details
+    return sorted(actions), details, commands
 
 
 def reaches_account(path):
@@ -650,7 +652,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     edit_tools = []
-    actions, details = [], []
+    actions, details, skill_commands = [], [], {}
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
     edit_locations = {}
@@ -701,7 +703,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if discovered and grants and not locked:
             shown = set()
             skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown)
-            actions, details = skill_actions(grants, layers, blocks, shown, gaps)
+            actions, details, skill_commands = skill_actions(grants, layers, blocks, shown, gaps)
             if skill:
                 anchor, active, path = skill
                 if anchor["entry"] not in by_entry:
@@ -850,7 +852,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted, list(dict.fromkeys(edit_tools)), actions, details
+    return prompted, list(dict.fromkeys(edit_tools)), actions, details, skill_commands
 
 
 LOCAL_CURL = re.compile(
