@@ -12,3 +12,4 @@
 - The short report counts a Codex app tool as preapproved only when its approval policy supports that. The full report still flags enabled tools that can change or delete data.
 
 - Claude Code’s short report names the remaining ways to send files through curl, wget or the GitHub CLI when you restrict one approval.
+- Claude Code findings and actions now say who decides each approval: already approved, another AI (auto mode), blocked by a deny rule, you (an ask rule), or that a hook before the tool call leaves it open, naming the hook. With `autoMode.classifyAllShell` on, the warning about messages from other sessions stays and says the classifier checks those commands. Codex app tools report the answer for `approve` and for prompts from the tool, app, `apps._default` or top-level reviewer in JSON, SARIF and the short report.

@@ -149,7 +149,7 @@ def claude_mode(layers, implicit_auto, uncertain):
     return mode
 
 
-def stand_in_network_decision(send, mode, network_approved, unknown):
+def network_base(send, mode, network_approved, unknown):
     if send == BLOCKED:
         return approval_decision.BLOCKED
     if send == UNDECIDED or unknown:
@@ -161,6 +161,20 @@ def stand_in_network_decision(send, mode, network_approved, unknown):
     if mode in ("default", "manual", "acceptEdits"):
         return approval_decision.YOU
     return approval_decision.UNKNOWN
+
+
+def settle_claude(report, files):
+    from .claude_decisions import deciding_hooks, settle, unread_plugins
+    hooks = deciding_hooks(report, None, files) + unread_plugins(report, None, files)
+    for index, item in enumerate(report.get("selected_file", ())):
+        decision, _ = settle(item["decision"], ["Bash"], hooks)
+        if decision == item["decision"]:
+            continue
+        report["selected_file"][index] = result(item["agent"], item["read"], item["send"], decision)
+        for risk in report["risks"]:
+            if risk["rule"] == SELECTED_FILE.id:
+                risk["explanation"] = risk["explanation"].replace(f"Command send: {item['decision']}",
+                                                                  f"Command send: {decision}")
 
 
 def bases(cwd, user_base):
@@ -177,7 +191,7 @@ def placed_read_rules(layers, locked, target, cwd, user_base, home):
 
 
 def claude_result(layers, locked, target, cwd, user_base, home, *, unread, implicit_auto, uncertain_mode,
-                  network_approved, unknown_hook, placed):
+                  network_approved, placed):
     if target is None:
         return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
     rule_layers = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
@@ -192,7 +206,7 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
     if unread:
         read = UNDECIDED
     mode = claude_mode(layers, implicit_auto, uncertain_mode)
-    decision = stand_in_network_decision(send, mode, network_approved, unread or unknown_hook)
+    decision = network_base(send, mode, network_approved, unread)
     return result("Claude Code", read, send, decision, how="network")
 
 

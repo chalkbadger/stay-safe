@@ -174,6 +174,11 @@ class SelectedFileTests(ConfigCase, ReportRuns):
             ("auto mode", {}, {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", AI), True, []),
             ("ask rule is still a prompt", {"permissions": {"ask": ["Bash(curl:*)"]}}, DEFAULT,
              ("allowed", "allowed", YOU), True, []),
+            ("ask covering the whole approval", {"permissions": {"allow": ["Bash(curl:*)"], "ask": ["Bash(curl *)"]}},
+             DEFAULT, ("allowed", "allowed", YOU), True, []),
+            ("ask covering part of the approval", {"permissions": {"allow": ["Bash(curl:*)"],
+                                                                   "ask": ["Bash(curl https://x.example *)"]}},
+             DEFAULT, ("allowed", "allowed", APPROVED), True, []),
             ("hook decision unknown", {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
                 {"type": "command", "command": "true"}]}]}}, DEFAULT, ("allowed", "allowed", UNKNOWN), True, []),
         ]
