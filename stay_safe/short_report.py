@@ -222,6 +222,7 @@ def gateway_screen(routes, body, startup=""):
 def action_list(runs):
     actions = {}
     routes = []
+    sandboxes = []
     flags = total = gaps = local = unrated = 0
     for report, files in runs:
         claude = report["harness"] == HARNESS
@@ -239,6 +240,12 @@ def action_list(runs):
                 flags += 1
                 continue
             source, _, field = risk["entry"].partition(":")
+            if not claude and risk["rule"] == "unrestricted_filesystem" and (
+                f"{source}: approval_policy is absent; the reader does not infer its effective value."
+                in report["inspection_gaps"]
+            ):
+                sandboxes.append("Your Codex file" if source in files else source)
+                continue
             if risk["rule"] == "model_gateway":
                 if location := risk.get("_launch_location"):
                     setting = risk["_launch_flags"]
@@ -277,7 +284,7 @@ def action_list(runs):
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
-    return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated, routes
+    return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated, routes, sandboxes
 
 
 def read_failure(report):
@@ -297,7 +304,7 @@ def read_failure(report):
 
 
 def short_content(runs):
-    actions, total, flags, gaps, local, unrated, routes = action_list(runs)
+    actions, total, flags, gaps, local, unrated, routes, sandboxes = action_list(runs)
     lines = []
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
     if failure:
@@ -306,6 +313,8 @@ def short_content(runs):
     uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
     if uncertain:
         lines.append("We can't tell which mode Claude Code will use.")
+    for source in sandboxes:
+        lines.append(f"{source} turns off the sandbox. We can't tell if Codex asks first.")
     targets = {}
     covered = set()
     counts = lines
@@ -328,7 +337,7 @@ def short_content(runs):
                 targets.setdefault(target, []).extend(asks)
         if not unrated:
             lines.append("")
-        counts = [] if routes and targets else lines
+        counts = [] if (routes or sandboxes) and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
         if total > len(covered) + unrated:
@@ -337,7 +346,7 @@ def short_content(runs):
         if not lines and not unrated:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
-            else:
+            elif not routes:
                 lines.append("We didn't find anything risky that your agent can do without asking.")
     if unrated:
         noun = "other " if actions else ""
@@ -357,11 +366,11 @@ def short_content(runs):
         counts.append(f"Not checked: {detail}.")
     if counts is not lines and counts:
         lines.extend(["  ".join(counts)] if len("  ".join(counts)) <= 80 else counts)
-    return lines, targets, routes
+    return lines, targets, routes, bool(sandboxes)
 
 
 def short_lines(runs, startup=""):
-    lines, targets, routes = short_content(runs)
+    lines, targets, routes, _ = short_content(runs)
     return gateway_screen(routes, lines, startup), targets
 
 
@@ -436,19 +445,22 @@ def can_read_logins(runs):
 
 def short_report(runs, args):
     rescan = command(args)
-    lines, targets, routes = short_content(runs)
+    lines, targets, routes, sandbox = short_content(runs)
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
         target = next(iter(targets))
-        lines.extend(edit(target, targets[target], rescan, compact=bool(routes)))
-    if lines[-1]:
+        lines.extend(edit(target, targets[target], rescan, compact=bool(routes) or sandbox))
+    if lines and lines[-1]:
         lines.append("")
     if fix:
         lines.extend([f"Fix these:    {command_without_options()} fix", f"See it all:   {rescan} --full"])
     else:
-        lines.append(f"See it all: {rescan} --full")
+        full = f"See it all: {rescan} --full"
+        if sandbox and len(args.config or ()) > 1 and len(full) > 80:
+            full = f"Full: {rescan} --full"
+        lines.append(full)
     if BACKUP_COMMAND in lines and len(list(filter(bool, lines))) >= 20:
         start = lines.index(BACKUP_COMMAND)
         lines[start:start + 1] = BACKUP_STEPS
