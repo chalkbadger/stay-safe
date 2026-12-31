@@ -1,5 +1,13 @@
 import json
+import os
+import re
 from html import unescape
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from stay_safe.cli import discover_runs
+from stay_safe.report import render_all
+from stay_safe.short_report import short_lines
 
 from tests.sharing_support import SHARE
 from tests.skill_command_support import SkillCase
@@ -112,3 +120,61 @@ class SkillSharing(SkillCase):
         baseline = self.reports()
         self.skill.write_text("---\nallowed-tools: Read Grep\n---\nallowed-tools: Bash\n", encoding="utf-8")
         self.assertEqual(self.reports(), baseline)
+
+    def screens(self):
+        with patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
+            args = SimpleNamespace(workspace=None, config=None, rules=None, check_header_credentials=False)
+            runs = discover_runs(args, ["claude"], check_launcher=False)
+        return "\n".join(short_lines(runs)[0]), render_all(runs, "markdown")
+
+    # Why: #466
+    def test_skill_approvals_keep_the_saved_actions_without_a_false_clear(self):
+        for action, rules in (
+                ("Run any code", ("Bash", "Bash(*)", "Bash(node *)", "Bash(python3:*)", "Bash(env python3 *)",
+                                  "Bash(npm *)", "Bash(npx *)", "Bash(uv run *)")),
+                ("Publish code", ("Bash(git push *)", "Bash(git *)", "Bash(npm publish *)", "Bash(twine upload *)")),
+                ("Merge code", ("Bash(gh pr merge *)",)),
+                ("Delete files", ("Bash(rm -rf *)", "Bash(rm private-argument *)")),
+                ("Install packages", ("Bash(npm install *)", "Bash(pip install *)")),
+                ("Send your files out", ("Bash(curl *)", "Bash(wget *)", "Bash(gh api *)")),
+                ("Read your SSH keys", ("Read(~/.ssh/**)",)),
+                ("Read credential files", ("Read(~/.aws/**)",)),
+                ("Edit files", ("Edit", "Write")),
+                ("Fetch web pages", ("WebFetch", "WebFetch(domain:example.invalid)")),
+                ("Use every tool on a server", ("mcp__demo__*",)),
+                ("Open pull requests", ("mcp__demo__create_pull_request",)),
+                ("Use a server tool", ("mcp__demo__private_tool",))):
+            for rule in rules:
+                with self.subTest(rule=rule):
+                    self.skill.write_text("Plain text.", encoding="utf-8")
+                    self.configure(defaultMode="default", allow=[rule])
+                    self.assertIn(action, self.screens()[0])
+                    self.configure(defaultMode="default")
+                    self.grant(self.skill, rule)
+                    short, full = self.screens()
+                    self.assertRegex(short, re.escape(action) + r" +a skill approves it while in use(?:\n|$)")
+                    self.assertNotIn("We didn't find anything risky", short)
+                    self.assertNotIn("None of stay-safe's rules matched", full)
+                    self.assertNotIn("0 findings, 0 things not checked", full)
+                    for marker in ("private-argument", "private_tool", "example.invalid"):
+                        self.assertNotIn(marker, short + full)
+                    for key in ("ask", "deny"):
+                        self.configure(defaultMode="default", **{key: [rule]})
+                        self.assertNotIn("a skill approves", self.screens()[0])
+
+    # Why: #466
+    def test_push_skill_keeps_settings_actions_and_adds_evidence_to_existing_path(self):
+        self.grant(self.skill, "Bash(git push *)")
+        for saved, title in (("WebFetch", "Fetch web pages"), ("Bash(node *)", "Run any code")):
+            self.configure(defaultMode="default", allow=[saved])
+            short, full = self.screens()
+            self.assertIn(title, short)
+            self.assertRegex(short, "Publish code +a skill approves it while in use")
+            self.assertNotIn("We didn't find anything risky", short)
+            if saved == "WebFetch":
+                self.assertNotIn(SHARE, full)
+            else:
+                self.assertIn(SHARE, full)
+                finding = full.split("### Claude Code finding 1")[1].split("## Claude Code not checked")[0]
+                for phrase in (".claude/skills/demo/SKILL.md", "Bash(git push *)", "Bash(node *)", "turn that uses"):
+                    self.assertIn(phrase, finding)

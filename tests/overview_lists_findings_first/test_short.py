@@ -48,9 +48,10 @@ class ShortReport(ConfigCase):
                 result = self.scan("--agent", "claude")
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertNotIn("We didn't find anything risky", result.stdout)
-                self.assertIn("Not checked:" if status else "during the turn that uses a skill", result.stdout)
+                self.assertIn("Not checked:" if status else "a skill approves it while in use", result.stdout)
                 if not status:
-                    self.assertIn("Share through your account", result.stdout)
+                    self.assertRegex(result.stdout, "Run any code +a skill approves it while in use")
+                    self.assertEqual("Publish code" in result.stdout, block is None)
                 self.assertLessEqual(len(result.stdout.splitlines()), 24)
                 self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
 
