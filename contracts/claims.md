@@ -300,7 +300,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_search_posting.py](../tests/overview_lists_findings_first/test_search_posting.py)
 
-- When one Codex file selects live search and preapproves GitHub issue creation, I see how web results could influence posts through my account without another action or finding. <!-- test_search_posting.py::test_discovery_and_selection_show_one_consequence_outside_the_count, test_search_posting.py::test_formats_keep_the_same_findings_and_show_the_edit_once, test_search_posting.py::test_only_matching_live_and_explicit_approval_in_one_file_combine -->
+- When one Codex file selects live search and explicitly approves `apps.github.tools.create_issue`, I see how web results could influence posts through my account without another action or finding. <!-- test_search_posting.py::test_discovery_and_selection_show_one_consequence_outside_the_count, test_search_posting.py::test_formats_keep_the_same_findings_and_show_the_edit_once, test_search_posting.py::test_only_matching_live_and_explicit_approval_in_one_file_combine -->
 - After I change issue creation to prompt, I still see live search and the configured reviewer. <!-- test_search_posting.py::test_prompt_rescan_leaves_search_and_reviewer_visible -->
 - I see Claude's sharing warning and publishing approval alongside the Codex warning on a crowded screen. <!-- test_search_posting.py::test_combined_screen_preserves_sharing_publishing_and_overflow -->
 
