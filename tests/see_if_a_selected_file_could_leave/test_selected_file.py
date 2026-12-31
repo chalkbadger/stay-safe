@@ -392,10 +392,13 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         skipped = "The selected file is also a scan input, so stay-safe skipped it."
         home, folder = self.claude_case({"permissions": {"deny": ["Bash"]}}, DEFAULT, "inputs")
         (folder / "CLAUDE.md").write_text("Fictional project notes.\n", encoding="utf-8")
-        for target in (".claude/settings.json", "CLAUDE.md"):
+        (folder / ".claude" / "settings.local.json").write_text(json.dumps(DEFAULT), encoding="utf-8")
+        (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
+        for target, private in ((".claude/settings.json", ()), (".claude/settings.local.json", ("--include-private",)),
+                                (".mcp.json", ()), ("CLAUDE.md", ())):
             with self.subTest(target=target):
                 run = self.trapped(folder, home, folder / target, "--agent", "claude", "--records", target,
-                                   "--format", "json")
+                                   *private, "--format", "json")
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertNotIn("TRAPPED", run.stderr)
                 report = json.loads(run.stdout)
@@ -443,3 +446,28 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                         "With Claude Code, --records needs --workspace to name the folder you run in.\n"), run.stderr)
                     for private in (*PRIVATE, str(workspace)):
                         self.assertNotIn(private, run.stderr)
+
+    # Why: #1908
+    def test_the_selected_file_is_never_listed_as_a_settings_or_config_file(self):
+        home, folder = self.claude_case({}, DEFAULT, "labels")
+        config, workspace = self.codex_case(NEVER + WORKSPACE.format("true"), "labels-codex")
+        runs = {"Claude Code": lambda *args: run_home(home, "--agent", "claude", "--records", FILE, *args, cwd=folder),
+                "Codex": lambda *args: self.run_cli("--agent", "codex", "--config", str(config), "--workspace",
+                                                    str(workspace), "--records", FILE, *args)}
+        for agent, scan in runs.items():
+            with self.subTest(agent=agent):
+                markdown = scan("--full", "--format", "markdown").stdout
+                self.assertIn(f"*Rule [`{RULE}`]", markdown)
+                self.assertIn(" · the selected file*", markdown)
+                self.assertNotIn("selected_file`", markdown)
+                self.assertNotIn("`selected-file`, the file you passed with `--config`", markdown)
+                report = json.loads(scan("--format", "json").stdout)
+                self.assertEqual([entry for entry in report["catalog"] if "selected" in entry["id"]], [])
+                risk, = self.findings(report)
+                self.assertEqual(risk["entry"].partition(":")[0], "selected-file")
+                sarif = json.loads(scan("--format", "sarif").stdout)
+                names = [location["fullyQualifiedName"] for result in sarif["runs"][0]["results"]
+                         if result["ruleId"] == RULE for item in result.get("locations", ())
+                         for location in item["logicalLocations"]]
+                self.assertTrue(names)
+                self.assertTrue(all(name.startswith("selected-file") for name in names), names)
