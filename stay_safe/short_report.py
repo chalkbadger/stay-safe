@@ -449,7 +449,7 @@ def helper_lines(runs):
     return lines + [SPENDING] if lines else []
 
 
-def short_content(runs, startup=""):
+def short_content(runs, startup="", helpers=True):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
@@ -479,7 +479,6 @@ def short_content(runs, startup=""):
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
-    helpers = helper_lines(runs)
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
@@ -503,7 +502,6 @@ def short_content(runs, startup=""):
             lines.extend(sharing)
         elif not summarized:
             lines.append("")
-        lines.extend(helpers)
         counts = [] if routes and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
@@ -517,7 +515,6 @@ def short_content(runs, startup=""):
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes:
                 lines.append("We didn't find anything risky that your agent can do without asking.")
-        lines.extend(helpers)
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
     if unknown:
@@ -565,6 +562,8 @@ def short_content(runs, startup=""):
             else:
                 row += "  " + detail
         lines.append(row)
+    if helpers and not startup:
+        lines.extend(helper_lines(runs))
     return lines, targets, routes, bool(sandboxes)
 
 
@@ -640,8 +639,19 @@ def can_read_logins(runs):
 
 
 def short_report(runs, args):
+    plain = short_screen(runs, args, helpers=False)
+    extra = set(helper_lines(runs))
+    if not extra:
+        return plain
+    shown = short_screen(runs, args)
+    rows = shown.splitlines()
+    unchanged = [line for line in rows if line and line not in extra] == list(filter(None, plain.splitlines()))
+    return shown if len(rows) <= 24 and unchanged else plain
+
+
+def short_screen(runs, args, helpers=True):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
-    lines, targets, routes, sandbox = short_content(runs)
+    lines, targets, routes, sandbox = short_content(runs, helpers=helpers)
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
