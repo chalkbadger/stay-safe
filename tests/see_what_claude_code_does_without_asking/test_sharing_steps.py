@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 
 from stay_safe import claude_report
 from stay_safe.claude_report_context import PROJECT_FOLDER_GAP, PROJECT_LOCAL_GAP
@@ -6,6 +8,7 @@ from stay_safe.report import render
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
 from tests.startup_config import CHROME, StartupConfigCase
+from tests.support import fixture_pythonpath, hang_guard
 from tests.sharing_support import NPM_OPTIONS, INSTALL, NEAR, PUSH, PREFIX, SHARE, SharingCase
 
 
@@ -227,6 +230,27 @@ class BrowserSharing(StartupConfigCase):
         for mode in ("auto", "bypassPermissions"):
             self.write_settings(settings(INSTALL, defaultMode=mode, deny=["mcp__claude-in-chrome"]), "user")
             self.assertNotIn(SHARE, self.scan().stdout)
+
+    # Why: #1879
+    def test_whole_chrome_deny_removes_the_warning_and_keeps_other_paths(self):
+        self.write_config({CHROME: True})
+        for deny, blocked in (("mcp__claude-in-chrome", True), ("mcp__claude-in-chrome__*", True),
+                              ("mcp__claude-in-chrome__navigate", False)):
+            with self.subTest(deny=deny):
+                self.write_settings(settings("Bash(*)", PUSH, defaultMode="default", deny=[deny]), "user")
+                short = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent", "claude"],
+                                       cwd=self.project,
+                                       env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                                            "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
+                                       text=True, capture_output=True, timeout=hang_guard())
+                self.assertEqual("Claude is set to use your signed-in Chrome." in short.stdout, not blocked)
+                self.assertIn("Publish code", short.stdout)
+                for fmt in ("markdown", "json", "sarif"):
+                    with self.subTest(fmt=fmt):
+                        run = self.scan(fmt)
+                        self.assertIn(SHARE, run.stdout)
+                        self.assertEqual("Chrome starts in interactive CLI sessions" in run.stdout, not blocked)
+                        self.assertEqual("--no-chrome" in run.stdout, not blocked)
 
     # Why: #1879
     def test_computer_use_preserves_app_approval_without_assuming_browser_logins(self):

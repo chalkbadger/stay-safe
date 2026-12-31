@@ -1316,8 +1316,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
                                   discovered_files)
-    citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
-    from .claude_web import promote
+    from .claude_web import permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
     files = discovered_files or {}
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
@@ -1326,17 +1325,28 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     chrome = next((r for r in risks if r.get("_chrome")), None)
     chrome_route = False
     if chrome:
+        readable = {source: reader for source, reader in permission_readers.items()
+                    if source not in settings_that_may_not_load}
+        _, permission_settings, _ = permission_layers(readable, source_scopes, resolution)
+        chrome_denies = {parts for data in permission_settings
+                         for rule in strings(table(data.get("permissions")).get("deny"))
+                         if (parts := claude.mcp_rule(rule)) and parts[0] == "claude-in-chrome"}
+        if ("claude-in-chrome", None) in chrome_denies:
+            risks.remove(chrome)
+            chrome = None
+    if chrome:
         mode = (user_mode["observations"] if user_mode and not managed_mode
                 and user_mode["source"] not in settings_that_may_not_load else None)
         prompts = "Chrome site approval applies."
         if mode == ["auto"] and user_mode["source"] in auto_sources:
             prompts += (" In auto mode, the extension can skip site approval for a call the classifier approves,"
                         " unless rules deny any site.")
-            chrome_route = not any(server == "claude-in-chrome" for server, _ in mcp_denies)
+            chrome_route = not chrome_denies
         elif mode == ["bypassPermissions"] and not bypass_off:
             prompts += " In VS Code bypass mode, most browser actions can run without asking."
-            chrome_route = ("claude-in-chrome", None) not in mcp_denies
+            chrome_route = True
         chrome["explanation"] += " " + prompts
+    citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     prompted, edit_tools = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
                        unread, settings_that_may_not_load, bypass_requests, chrome_route)
     limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
