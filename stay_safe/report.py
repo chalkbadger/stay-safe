@@ -222,6 +222,49 @@ def goal_budget_scope(budgets):
             + ". Account spend limits aren't checked.")
 
 
+ORDINARY_READS = f"Ordinary project reads with no matching rule: {approval_decision.ALREADY_APPROVED}"
+SESSION_CHECK = ("Check /status in Codex CLI for this session. The host, launch or resume options, "
+                 "a profile or managed policy can override the file.")
+
+
+def request_decision(reviewer):
+    if reviewer == "user":
+        return approval_decision.YOU
+    if reviewer in AUTO_REVIEW_VALUES:
+        return approval_decision.AI
+    return approval_decision.UNKNOWN
+
+
+def sandbox_decisions(entry, entries, rejected):
+    source = entry["source"]
+    policy = entry["observations"][0]
+    reviewer = entries.get(f"{source}:approvals_reviewer")
+    sandbox = entries.get(f"{source}:sandbox_mode")
+    profile = entries.get(f"{source}:default_permissions")
+    unknown = approval_decision.UNKNOWN
+    if source in rejected or not reviewer:
+        return unknown, [f"Sandbox requests: {unknown}", "Correct the config error first."]
+    if entry["facts"].get("requirement") or sandbox and sandbox["facts"].get("requirement"):
+        return unknown, [f"Check managed sandbox policy. {unknown}"]
+    mode = sandbox["observations"][0] if sandbox and len(sandbox["observations"]) == 1 else None
+    if profile and profile["observations"] == [FULL_ACCESS_PROFILE]:
+        mode = "danger-full-access"
+    lines = []
+    if policy == "never":
+        lines.append("No approval requests (never).")
+    elif mode != "danger-full-access":
+        value = reviewer["observations"][0]
+        lines.append(f"Requests to leave the sandbox: {request_decision(value)}")
+        if value == "not set":
+            lines.append("CLI 0.180.0+ defaults to AI in eligible workspace-write sessions.")
+    if not mode:
+        return unknown, [*lines, f"Project reads: {unknown} Check the sandbox mode."]
+    lines.append(ORDINARY_READS)
+    if policy == "never" and mode != "danger-full-access":
+        lines.append(f"Writes outside writable roots via an approval request: {approval_decision.BLOCKED}")
+    return approval_decision.ALREADY_APPROVED, lines
+
+
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None,
@@ -312,6 +355,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
              + mcp_advisories.findings(entries, local_advisories) + instruction_risks)
     revision = provenance["source_revision"]
     by_id = {entry["id"]: entry for entry in entries}
+    decisions = {entry["source"]: sandbox_decisions(entry, by_id, rejected_sources)
+                 for entry in entries if entry["name"] == "approval_policy"}
     if rejected_sources:
         risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected_sources]
     for risk in risks:
@@ -319,7 +364,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         risk["configured_evidence"] = list(entry["observations"])
         if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
             risk["configured_evidence"] = entry["observations"][:1]
-            risk["decision"] = approval_decision.UNKNOWN if entry["observations"][0] == "not set" else approval_decision.AI
+            risk["decision"] = request_decision(entry["observations"][0])
+            risk["advice"] += f" After this change, for requests to leave the sandbox: {approval_decision.YOU}"
+            risk["advice"] += " This does not revoke saved approvals."
+        if risk["rule"] == "commands_without_prompts" and entry["source"] in decisions:
+            risk["decision"], answers = decisions[entry["source"]]
+            risk["_sandbox"] = " ".join(answers)
         if risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = entry["observations"][0] + "."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -422,6 +472,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     finding_entries = {risk["entry"] for risk in risks}
     scope = [*SCOPE, goal_budget_scope(goal_budgets)]
     overrides = OVERRIDE_SCOPE
+    if decisions:
+        scope.append(SESSION_CHECK)
     if project_servers:
         overrides = "CLI flags, profile selection, project trust and precedence"
         scope.append("Discovery reads only MCP declarations from project config.")
@@ -438,6 +490,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "_project_files": project_files,
+            **({"sandbox_decisions": {source: lines for source, (_, lines) in decisions.items()}} if decisions else {}),
             "_github_issues": {entry["id"]: entry["facts"]["github_issue"] for entry in entries
                                if "github_issue" in entry.get("facts", {})},
             "scope": scope, "sources": sources.entries, **({"_layers": layers} if layers else {}),
@@ -1676,7 +1729,7 @@ def finding_words(risk, contexts):
                    "workspace-write sessions."
                    if risk["configured_evidence"][0] == "not set"
                    else "This file selects AI review for approval requests.")
-        opening = f"Requests to leave the sandbox: {risk['decision']} {opening}"
+        opening = f"Requests to leave the sandbox: {risk['decision']} {opening} Check /status in Codex CLI."
         how = "An incident report describes a reviewer approving a command that changed SSH access."
         return CODEX_AI_APPROVAL_REVIEWER.explanation, opening, how, f"*What to do:* {risk['advice']}"
     if risk["rule"] in (MANAGED_SETTINGS_MODE.id, PROJECT_LAUNCH.id):
@@ -1774,6 +1827,8 @@ def finding_words(risk, contexts):
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
         why = why.format(setting=FULL_ACCESS_SETTING[context.get("full_profile", False)])
+    if "_sandbox" in risk:
+        why += f" {risk['_sandbox']} Check /status in Codex CLI."
     if risk["rule"] == "unrestricted_filesystem" and context.get("ignored_sandbox"):
         mode = context["ignored_sandbox"]
         why += f'\n\nCodex ignores `sandbox_mode = "{mode}"` in this file because it sets `default_permissions`.'
@@ -3229,8 +3284,17 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     missing = {entry["source"] for entry in report["catalog"] if entry["kind"] in ("configuration file", "rules file")}
     if codex_instructions.PROJECT_TRUST in report["scope"]:
         lines += [codex_instructions.PROJECT_TRUST, ""]
+    if report.get("sandbox_decisions"):
+        lines.extend([SESSION_CHECK, ""])
+    covered = {risk["entry"].partition(":")[0] for risk in risks if "_sandbox" in risk}
+    reviewers = {risk["entry"].partition(":")[0] for risk in risks if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id}
     for source, entries in groups.items():
-        lines += [file_heading(source, files, missing), *entries, ""]
+        decisions = report.get("sandbox_decisions", {}).get(source, ())
+        if source in covered:
+            decisions = ()
+        elif source in reviewers:
+            decisions = decisions[-1:]
+        lines += [file_heading(source, files, missing), *entries, *(f"- {line}" for line in decisions), ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
     if requirements := report.get("system_requirements"):

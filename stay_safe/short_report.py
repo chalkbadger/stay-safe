@@ -4,12 +4,12 @@ from pathlib import Path
 import re
 import sys
 
-from . import claude, claude_startup
+from . import approval_decision, claude, claude_startup
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import HURT, NEAR, SHARE, SHARED, SHARING_GAP
-from .report import OVERVIEW_LABELS, count, ordered
+from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
@@ -405,6 +405,7 @@ def sharing_lines(runs):
 
 PROJECT_SCRIPT_WARNING = "Claude can run project scripts it may be able to change."
 UNRATED_PREFIX = "We can't rate"
+SESSION = "Check /status in Codex CLI. The host or session may override settings."
 
 
 def short_content(runs, startup=""):
@@ -420,6 +421,16 @@ def short_content(runs, startup=""):
         lines.append("We can't tell which mode Claude Code will use.")
     for warning in sandboxes:
         lines.append(f"{warning} We can't tell if Codex asks first.")
+    for report, _ in runs:
+        decisions = report.get("sandbox_decisions", {})
+        if not decisions:
+            continue
+        for source, answers in decisions.items():
+            label = f"Codex {source}" if len(report["top_level_settings"]) > 1 else "Codex file"
+            lines.extend(screen_rows(f"{label}: {answers[0]}"))
+            for answer in answers[1:]:
+                lines.extend(screen_rows(answer))
+        lines.append(SESSION)
     targets = {}
     covered = set()
     counts = lines
@@ -608,6 +619,16 @@ def short_report(runs, args):
             lines.pop(-2)
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     screen = gateway_screen(routes, lines)
+    if len(screen) > 24 and any(report.get("sandbox_decisions") for report, _ in runs):
+        screen = list(filter(bool, screen))
+        if len(screen) > 24 and SESSION in screen:
+            index = screen.index(SESSION)
+            if index and screen[index - 1] == ORDINARY_READS:
+                screen[index - 1:index + 1] = [
+                    f"Ordinary project reads (no rule): {approval_decision.ALREADY_APPROVED} Check Codex CLI /status."
+                ]
+            elif index and screen[index - 1] == f"Codex file: {ORDINARY_READS}":
+                screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, f"Codex file: {ORDINARY_READS}")])
     if targets and not fix and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[lines.index(full):])

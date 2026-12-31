@@ -7,7 +7,8 @@ from stay_safe.short_report import short_lines
 from tests.support import ConfigCase
 
 
-SOURCES = "harnesses/codex.md, approvals_reviewer rows and linked Codex sources for reviewer values and CLI defaults"
+SOURCES = ("harnesses/codex.md, approvals_reviewer, sandbox_mode and approval_policy rows, including "
+           "https://learn.chatgpt.com/docs/sandboxing/auto-review and https://github.com/openai/codex/pull/68884")
 BASE = 'sandbox_mode = "workspace-write"\napproval_policy = "on-request"\n'
 UNKNOWN = "We couldn't determine who decides."
 
@@ -26,6 +27,11 @@ class SandboxDecisions(ConfigCase):
                 screen = "\n".join(lines)
                 self.assertIn(answer, screen, SOURCES + "\n" + screen)
                 self.assertIn("sandbox", screen.lower())
+                if reviewer is None:
+                    self.assertIn("0.180.0", screen)
+                    self.assertIn("eligible workspace-write sessions", screen)
+                if reviewer != "user":
+                    self.assertNotIn("You decide.", screen)
                 self.assertIn("/status", screen)
 
     # Why: #1905
@@ -37,6 +43,8 @@ class SandboxDecisions(ConfigCase):
                 finding, = [risk for risk in report["risks"] if risk["rule"] == "codex_ai_approval_reviewer"]
                 self.assertEqual(finding.get("decision"), answer, SOURCES)
                 self.assertIn(answer, finding["explanation"])
+                self.assertIn("You decide.", finding["advice"])
+                self.assertIn("does not revoke saved approvals", finding["advice"])
 
     # Why: #1905
     def test_never_separates_ordinary_reads_from_writes_requiring_an_exception(self):
@@ -74,16 +82,17 @@ class SandboxDecisions(ConfigCase):
                     ids = {risk["rule"] for risk in report["risks"]}
                     self.assertEqual("saved_approval" in ids, saved)
                     self.assertIn("workspace_write_without_prompts", ids)
+                    self.assertEqual("codex_ai_approval_reviewer" in ids, value != edit)
                     for text in ("\n".join(short_lines([(report, {})])[0]), *formats(report, sarif=value != edit)):
                         self.assertIn(answer, text, SOURCES)
                         self.assertIn("/status", text)
                         if value == edit:
                             self.assertNotIn("Another AI decides.", text)
 
-
     # Why: #1905
     def test_a_managed_policy_excluding_never_leaves_the_session_decision_open(self):
-        policy = {"allowed_approval_policies": {"configured_allowed": ["on-request"]}}
+        policy = {"allowed_approval_policies": {"configured_allowed": ["on-request"],
+                                                "source": "/etc/codex/requirements.toml"}}
         report = inspect([self.config(BASE.replace("on-request", "never"))], system_requirements=policy)
         screen = "\n".join(short_lines([(report, {})])[0])
         self.assertIn(UNKNOWN, screen, SOURCES)
