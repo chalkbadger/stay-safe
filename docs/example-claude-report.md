@@ -46,7 +46,7 @@ Claude Code combines settings from multiple files.
 
 *Related examples:* [I15](https://github.com/chalkbadger/stay-safe/blob/1c3d5a7bd5c2b849156db77663501881d1336c0b/incidents.md#i15-prompt-injection-through-github-issues), [I21](https://github.com/chalkbadger/stay-safe/blob/1c3d5a7bd5c2b849156db77663501881d1336c0b/incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets) (reported, not verified).
 
-*What to do:* Remove unrestricted code approvals. Ask before `git push` as written. Other spellings and aliases may work. A script could still push. Approve only needed scripts or isolate GitHub and package logins. Stay Safe can't see GitHub checks like required reviews. Remove all-site WebFetch grants. WebFetch works outside the sandbox. Check other rules too. Option patterns can match `git -C <folder> push` or another Git command with a `push` argument. Bash rules don't cover MCP tools.
+*What to do:* Remove unrestricted code approvals. Ask before `git push` as written. Other spellings and aliases may work. A script could still push. Approve only needed scripts or isolate GitHub and package logins. Stay Safe can't see GitHub checks like required reviews. Remove all-site WebFetch grants. WebFetch works outside the sandbox. Check other rules too. Not checked: claude.ai connectors, per-session Chrome or logins. Stop terminal fetches with `disableClaudeAiConnectors: true`. Option patterns can match `git -C <folder> push` or another Git command with a `push` argument. Bash rules don't cover MCP tools.
 
 *Change it:* rule 1 of `permissions.allow` in `<settings-1>`, or ask Claude Code: "Show me rule 1 of `permissions.allow` in `<settings-1>` and remove it; show only what you change."
 
@@ -76,7 +76,7 @@ stay-safe checked every Claude Code setting it supports in the files it read.
 - Flags (`--settings`, `--permission-mode`, `--allowedTools` and `--mcp-config`), unchecked managed settings and other files can override your config. This report cannot see mode changes after startup.
 - Live access. Stay-safe reads files. Watch what Claude Code asks before it acts.
 - We hide sensitive data. Plugin, marketplace, MCP server and package names can identify a project or a person, so check them before sharing.
-- The scan misses claude.ai connector tools and instructions plus the Remote Control auto-connect default. Stop terminal connector fetches with `disableClaudeAiConnectors: true`.
+- Not checked: Remote Control auto-connect default.
 - Files selected with `--config` are independent snapshots. This scan excludes project skills.
 
 [Full scope of this report](https://github.com/chalkbadger/stay-safe/blob/1c3d5a7bd5c2b849156db77663501881d1336c0b/docs/report.md#full-scope)

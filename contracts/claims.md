@@ -342,6 +342,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - In a POSIX shell, pasting both backup lines creates an owner-only copy when no backup exists. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
 - The short report puts running code, sharing it and deleting files first, with the matching prompts for my user settings. <!-- test_short.py::test_agreed_screen_expands_combined_approvals_and_keeps_one_backup -->
 - Empty Claude settings give no automatic action, while unrestricted Codex with approvals off can run commands anywhere. <!-- test_short.py::test_empty_settings_and_full_access_have_distinct_outcomes -->
+- I see Chrome startup alongside shell and push warnings on the short screen. <!-- test_short.py::test_chrome_default_fits_beside_shell_and_push_warnings, test_short.py::test_chrome_gets_its_own_row_and_keeps_the_existing_edit_fallback -->
 - The typical Claude Code, Codex and combined scans fit 24 lines of 80 columns. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
 - I see up to three findings and a count of the rest, with `--full` for the detailed Markdown when redirected. <!-- test_short.py::test_typical_screens_count_the_json_findings_and_link_to_full_markdown -->
 - Broad Python and rm approvals show what they allow without revealing my selected path. <!-- test_short.py::test_broad_approvals_show_actions_and_keep_the_selected_path_private -->
@@ -1038,9 +1039,11 @@ Tests: [test_claude_null_proxy_ports.py](../tests/understand_inspection_limits/t
 - When the setting that turns hooks off may not load, the hook finding stays. When that file has no load warning, the finding clears. <!-- test_claude_settings_load_dependencies.py::test_hook_finding_stays_visible_when_the_disabling_switch_may_not_load -->
 
 ### What a report says it covers
-Tests: [test_scope.py](../tests/understand_inspection_limits/test_scope.py), [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_limits.py)
+Tests: [test_signed_in_access.py](../tests/understand_inspection_limits/test_signed_in_access.py), [test_scope.py](../tests/understand_inspection_limits/test_scope.py), [test_spend_limits.py](../tests/understand_inspection_limits/test_spend_limits.py)
 
-- Claude Code reports say what they can't see about my account's connectors, and how to stop connector fetches in the terminal. <!-- test_scope.py::test_account_connector_limit_appears_once_in_claude_reports_only -->
+- I see unchecked accounts and browser use beside the Claude Code sharing fix, including how to skip configured Chrome startup for one session. <!-- test_signed_in_access.py::test_one_account_note_and_chrome_fix_travel_with_the_warning, test_signed_in_access.py::test_session_and_account_access_remain_unchecked_even_with_bad_or_unread_files -->
+- When the checked settings leave terminal connector fetches open, I see how to stop them. <!-- test_signed_in_access.py::test_terminal_remedy_respects_read_layers_and_independent_snapshots, test_signed_in_access.py::test_unread_local_override_keeps_terminal_remedy_and_gap, test_signed_in_access.py::test_scope_keeps_only_remote_control_with_terminal_connectors_off -->
+- Without a sharing warning, Claude Code reports keep the connector limit in scope. <!-- test_scope.py::test_account_connector_limit_appears_once_in_claude_reports_only -->
 - The Claude Code report says whether it checked my user and project settings together or read the files I selected separately. The JSON report describes both. <!-- test_scope.py::test_permission_scope_distinguishes_discovery_from_explicit_files -->
 - A discovery scan names the instruction files it read, and a selected-file scan leaves that out. <!-- test_scope.py::test_instruction_file_scope_appears_in_claude_discovery_only -->
 - Each instruction file stay-safe can't read is listed for me to read myself. <!-- test_scope.py::test_unread_instruction_files_share_one_list_with_the_read_files -->
@@ -1483,6 +1486,9 @@ Tests: [test_accept_edits.py](../tests/see_what_claude_code_does_without_asking/
 ### Claude Code approvals that work together
 Tests: [test_sharing_steps.py](../tests/see_what_claude_code_does_without_asking/test_sharing_steps.py), [test_interpreter_sharing.py](../tests/see_what_claude_code_does_without_asking/test_interpreter_sharing.py)
 
+- With Chrome startup enabled, I see how auto or VS Code bypass mode could let Claude share through the browser. <!-- test_sharing_steps.py::test_chrome_route_requires_startup_and_a_prompt_skipping_mode -->
+- A deny covering all Chrome tools clears the Chrome warning. A single tool deny leaves it visible. <!-- test_sharing_steps.py::test_whole_chrome_deny_removes_the_warning_and_keeps_other_paths -->
+- The sharing fix points to app approval for the built-in computer-use server. <!-- test_sharing_steps.py::test_computer_use_preserves_app_approval_without_assuming_browser_logins -->
 - I see when my approvals together could let outside text make Claude share through my account, including through an unrestricted package install or a recognized GitHub MCP write. <!-- test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks, test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps, test_sharing_steps.py::test_edit_and_install_blocks_remove_the_path -->
 - Outside auto mode, a blanket Bash approval or unrestricted code runner alone can be enough, even with the sandbox on, unless an ask or deny rule covers it. <!-- test_interpreter_sharing.py::test_open_command_runners_warn_and_respect_covered_prefixes, test_interpreter_sharing.py::test_code_approval_leads_in_discovery_and_private_reports, test_interpreter_sharing.py::test_code_requires_open_arguments_and_respects_the_saved_prefix, test_interpreter_sharing.py::test_wildcard_interpreters_open_sharing_outside_auto, test_interpreter_sharing.py::test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox -->
 - An ask or deny rule that covers a step breaks the path, while a narrower push rule leaves broader access visible. <!-- test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps, test_sharing_steps.py::test_edit_and_install_blocks_remove_the_path -->

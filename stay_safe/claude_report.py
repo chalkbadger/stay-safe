@@ -77,7 +77,7 @@ from .claude_report_configuration import (
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_AUTO_EDIT, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
-    account_scope, CONNECTORS, CONNECTORS_AND_REMOTE, remote_control_choice, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
+    account_scope, account_advice, remote_control_choice, SCOPE, setup_line, startup_connection, UNLOADED_SETTINGS_NOTE, windows_managed_policy_risks,
     WINDOWS_MANAGED_POLICY_SCOPE, WINDOWS_MANAGED_RULES,
 )
 
@@ -908,8 +908,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         else entry.get("configured_in") or (discovered_files or {}).get(entry["source"], entry["source"]))
             risk["explanation"], risk["advice"] = startup_connection(
                 entry["name"], location, local_settings_gap, source_scopes.get(entry["source"]))
-            if entry["name"] != "claudeInChromeDefaultEnabled":
+            if entry["name"] != claude.CHROME:
                 risk["incidents"] = []
+            else:
+                risk["_chrome"] = True
         elif entry["kind"] == "monitor":
             risk["_title"], risk["explanation"] = monitor_headline(entry["facts"])
             risk["advice"] = entry["facts"]["plugin_advice"]
@@ -1260,8 +1262,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             if risk["rule"] == PEERS.id:
                 risk["_version_covered"] = True
     risks.extend(launcher_risks)
-    account_limit = CONNECTORS if remote_known else CONNECTORS_AND_REMOTE
-    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes, account_limit]
+    report_scope = [*(CLOUD_SCOPE if cloud else SCOPE if discovered else SCOPE[1:]), *startup_scope, *launcher_notes]
+    account_position = len(report_scope)
     report_scope.append("The auto memory check reports the settings it reads and includes the scanner's environment "
                         "switch during discovery. Memory files, managed memory settings and Claude Code's `--settings` "
                         "are outside that check.")
@@ -1327,16 +1329,43 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
                                   discovered_files)
-    citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
-    from .claude_web import promote
+    from .claude_web import permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
     files = discovered_files or {}
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
+    chrome = next((r for r in risks if r.get("_chrome")), None)
+    chrome_route = False
+    if chrome:
+        readable = {source: reader for source, reader in permission_readers.items()
+                    if source not in settings_that_may_not_load}
+        _, permission_settings, _ = permission_layers(readable, source_scopes, resolution)
+        chrome_denies = {parts for data in permission_settings
+                         for rule in strings(table(data.get("permissions")).get("deny"))
+                         if (parts := claude.mcp_rule(rule)) and parts[0] == "claude-in-chrome"}
+        if ("claude-in-chrome", None) in chrome_denies:
+            risks.remove(chrome)
+            chrome = None
+    if chrome:
+        mode = (user_mode["observations"] if user_mode and not managed_mode
+                and user_mode["source"] not in settings_that_may_not_load else None)
+        prompts = "Chrome site approval applies."
+        if mode == ["auto"] and user_mode["source"] in auto_sources:
+            prompts += (" In auto mode, the extension can skip site approval for a call the classifier approves,"
+                        " unless rules deny any site.")
+            chrome_route = not chrome_denies
+        elif mode == ["bypassPermissions"] and not bypass_off:
+            prompts += " In VS Code bypass mode, most browser actions can run without asking."
+            chrome_route = True
+        chrome["explanation"] += " " + prompts
+    citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     prompted, edit_tools, skill_actions, skill_details = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
-        unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps)
+        unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps, chrome_route)
+    limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
+    if limit:
+        report_scope.insert(account_position, limit)
     skill_note = ""
     if skill_details:
         skill_note = "Skills can approve these actions during use: " + " ".join(skill_details)
@@ -1901,7 +1930,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         else:
             summary.append((f"- [{HARNESS}](#{heading_id(heading)}) — not assessed.", "", ""))
     overview = []
-    labels = [title if id(risk) in approvals or "_web_group" in risk else overview_label(risk, title, cloud=cloud, separate=separate)
+    labels = ["Sharing through your account and Chrome startup" if risk.get("_chrome") and "_web_group" in risk
+              else title if id(risk) in approvals or "_web_group" in risk
+              else overview_label(risk, title, cloud=cloud, separate=separate)
               for risk, title in zip(risks, titles)]
     label_counts = {}
     for label in labels:

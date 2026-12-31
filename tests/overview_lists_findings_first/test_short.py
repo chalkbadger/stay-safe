@@ -467,6 +467,86 @@ class ShortReport(ConfigCase):
             apply(undo)
             self.assertEqual(settings.read_bytes(), before)
 
+    # Why: #1879
+    def test_chrome_default_fits_beside_shell_and_push_warnings(self):
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default",
+                                                                 "allow": ["Bash(*)", "Bash(git push *)"]},
+                                               "autoContinueAtUsageLimit": False}))
+        (self.home / ".claude.json").write_text('{"claudeInChromeDefaultEnabled":true}', encoding="utf-8")
+        for invalid in (False, True):
+            if invalid:
+                (self.project / ".claude").mkdir()
+                self.config("{", self.project / ".claude/settings.json")
+            run = self.scan()
+            self.assertEqual(run.returncode, 2 if invalid else 0)
+            self.assertEqual("Not checked:" in run.stdout, invalid)
+            self.assertNotIn("didn't find anything risky", run.stdout)
+            for text in ("Run any code", "Publish code", "Claude is set to use your signed-in Chrome."):
+                self.assertEqual(run.stdout.count(text), 1, text)
+            self.assertLessEqual(len(run.stdout.splitlines()), 24)
+            self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+
+    # Why: #1879
+    def test_chrome_gets_its_own_row_and_keeps_the_existing_edit_fallback(self):
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.project, check=True, timeout=hang_guard())
+        folder = self.home / ".claude"
+        folder.mkdir()
+        for mode, rules, rows, status, extra in (
+            ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 3),
+            ("default", ["Bash(*)", "Bash(git push *)"], 19, 0, 1),
+        ):
+            with self.subTest(mode=mode):
+                settings = {"permissions": {"defaultMode": mode, "allow": rules}}
+                config = {"autoConnectIde": True}
+                if mode == "auto":
+                    config["remoteControlAtStartup"] = True
+                else:
+                    settings["autoContinueAtUsageLimit"] = False
+                (folder / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+                self.config(json.dumps(config), self.home / ".claude.json")
+                control = self.scan("--agent", "claude")
+                self.assertEqual(control.returncode, status)
+                self.assertNotIn("Chrome", control.stdout)
+                self.assertIn(f"Also found: {extra} more.", control.stdout)
+                self.assertIn("Back up once", control.stdout)
+                self.assertIn("Edit ~/.claude/settings.json", control.stdout)
+                self.assertIn("Rescan:", control.stdout)
+                self.assertIn("Undo:", control.stdout)
+                self.config(json.dumps(dict(config, claudeInChromeDefaultEnabled=True)), self.home / ".claude.json")
+                run = self.scan("--agent", "claude")
+                self.assertEqual(run.returncode, status)
+                self.assertIn("Claude is set to use your signed-in Chrome.", run.stdout.splitlines())
+                self.assertLessEqual(len(run.stdout.splitlines()), 24)
+                self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
+                opening = control.stdout.split("Back up once")[0]
+                if mode == "auto":
+                    near = "A hijacked agent could hurt you. One approval away: pushing or publishing."
+                    reach = "A hijacked agent could reach other people through your account."
+                    self.assertIn(near, opening.splitlines())
+                    self.assertNotIn(reach, opening.splitlines())
+                    self.assertNotIn(near, run.stdout.splitlines())
+                    opening = opening.replace(near, reach)
+                for line in opening.splitlines():
+                    if line:
+                        self.assertIn(line, run.stdout.splitlines())
+                if rows == 24:
+                    self.assertNotIn("Back up once", run.stdout)
+                    self.assertIn("To change these, see the steps in --full.", run.stdout)
+                else:
+                    self.assertEqual(len(run.stdout.splitlines()), rows + 1)
+                    self.assertEqual(run.stdout.replace("Claude is set to use your signed-in Chrome.\n", ""),
+                                     control.stdout)
+        self.config('{"claudeInChromeDefaultEnabled":true}', self.home / ".claude.json")
+        self.config('{"permissions":{"defaultMode":"default"},"autoContinueAtUsageLimit":false}', folder / "settings.json")
+        standalone = self.scan("--agent", "claude")
+        self.assertIn("Claude is set to use your signed-in Chrome.", standalone.stdout)
+        self.assertNotIn("Also found", standalone.stdout)
+        self.config('{"permissions":{"defaultMode":"default","allow":["Bash(python3 *)"]},'
+                    '"autoContinueAtUsageLimit":false}', folder / "settings.json")
+        single = self.scan("--agent", "claude")
+        self.assertIn("Your agent can do 1 risky thing without asking you:", single.stdout.splitlines())
+        self.assertIn("Claude is set to use your signed-in Chrome.", single.stdout.splitlines())
+
     # Why: #1507
     def test_empty_settings_and_full_access_have_distinct_outcomes(self):
         path = self.config("{}", "settings.json")

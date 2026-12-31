@@ -13,6 +13,9 @@ from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
+CHROME_DEFAULT_ON = "Claude is set to use your signed-in Chrome."
+
+
 def command_without_options(*, private=False):
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
@@ -307,6 +310,8 @@ def action_list(runs):
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
                     routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
+            if risk.get("_chrome") and risk["rule"] == "startup_connection":
+                continue
             total += 1
             if risk.get("_skill_grant") and report.get("_skill_actions"):
                 rank, title = report["_skill_actions"][0]
@@ -401,6 +406,7 @@ def short_content(runs, startup=""):
     sharing = [] if startup else sharing_lines(runs)
     unknown = sum(unrated.values())
     summarized = unknown + scripts
+    chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         lines.extend([f"Your agent can do {amount} without asking you:", ""])
@@ -427,11 +433,12 @@ def short_content(runs, startup=""):
         counts = [] if routes and targets else lines
         if len(actions) > 3:
             counts.append(f"{len(actions) - 3} more like these.")
-        if total > len(covered) + summarized:
-            counts.append(f"Also found: {total - len(covered) - summarized} more.")
+        extra = total - len(covered) - summarized
+        if extra > 0:
+            counts.append(f"Also found: {extra} more.")
     else:
         lines.extend(sharing)
-        if not lines and not summarized:
+        if not lines and not summarized and not chrome:
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes:
@@ -454,6 +461,8 @@ def short_content(runs, startup=""):
             if len(line) > 80:
                 line = f"{UNRATED_PREFIX} {unknown} {noun}approvals: {exact} exact, {broader} broader."
         lines.append(line)
+    if chrome:
+        lines.append(CHROME_DEFAULT_ON)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")

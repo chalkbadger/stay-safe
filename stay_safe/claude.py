@@ -1427,8 +1427,10 @@ MCP_ALIASES = {"streamable-http": "http"}
 GLOBAL_CONFIG_SOURCE = "global-config"
 REMOTE_CONTROL = "remoteControlAtStartup"
 DISABLE_REMOTE = "disableRemoteControl"
-REMOTE_SETTINGS = (REMOTE_CONTROL, DISABLE_REMOTE)
-STARTUP_KEYS = ("claudeInChromeDefaultEnabled", "autoConnectIde", REMOTE_CONTROL)
+DISABLE_CONNECTORS = "disableClaudeAiConnectors"
+REMOTE_SETTINGS = (REMOTE_CONTROL, DISABLE_REMOTE, DISABLE_CONNECTORS)
+CHROME = "claudeInChromeDefaultEnabled"
+STARTUP_KEYS = (CHROME, "autoConnectIde", REMOTE_CONTROL)
 STARTUP_INVALID = "`{}` should be true or false. stay-safe skipped it."
 ACCOUNT_KEYS = ("mcpServers", *STARTUP_KEYS)
 PROJECT_KEYS = ("mcpServers",)
@@ -1751,6 +1753,9 @@ class SettingsReader(Reader):
             value = data[key]
             if not isinstance(value, bool):
                 self.gap(STARTUP_INVALID.format(key))
+                continue
+            if key == DISABLE_CONNECTORS:
+                self.add([key], "setting", [str(value).lower()], {"connector_choice": available})
                 continue
             decided = value if key == DISABLE_REMOTE else not value or self.scope in ("user", "managed")
             self.add([key], "setting", [str(value).lower()], {"remote_choice": available and decided})
