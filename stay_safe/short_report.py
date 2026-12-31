@@ -448,7 +448,7 @@ def short_report(runs, args):
         lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
-        before_edit = lines.copy()
+        before_edit = lines[:]
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan))
     if lines and lines[-1]:
