@@ -9,7 +9,7 @@ from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
 from tests.startup_config import CHROME, StartupConfigCase
 from tests.support import fixture_pythonpath, hang_guard
-from tests.sharing_support import NPM_OPTIONS, INSTALL, NEAR, PUSH, PREFIX, SHARE, SharingCase
+from tests.sharing_support import ASK_PUSH, DENY_PUSH, PUBLISH_NEAR, NPM_OPTIONS, INSTALL, NEAR, PUSH, PREFIX, SHARE, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -19,7 +19,9 @@ class SharingPath(SharingCase):
             for block in ("WebFetch", "Bash(python3 *)", "Bash(git:*)", "Bash(git push *)", "Bash(git pu*)"):
                 text = render(self.scan(settings("WebFetch", PREFIX, PUSH, **{kind: [block]})))
                 self.assertNotIn(SHARE, text)
-                self.assertEqual(NEAR in text, "git" in block)
+                self.assertNotIn(NEAR, text)
+                state = ASK_PUSH if kind == "ask" else DENY_PUSH
+                self.assertEqual(f"{state} {PUBLISH_NEAR}" in text, "git" in block)
             for block in ("Bash(git push)", "Bash(git push other)"):
                 self.assertIn(SHARE, render(self.scan(settings("WebFetch", PREFIX, PUSH, **{kind: [block]}))))
             exact = "Bash(git push private-target)"

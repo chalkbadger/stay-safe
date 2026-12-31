@@ -1,11 +1,11 @@
 Your saved approvals in this project weren't checked. That includes sharing.
 Run: python3 -m stay_safe --include-private
-Your agent can do 3 risky things without asking you:
-
+Your agent can do 4 risky things without asking you:
 1. Run any code            you approved every python3 and npm command
 2. Publish and merge code  you approved git push and gh pr merge
 3. Delete files            you approved every rm command
 A hijacked agent could reach other people through your account.
+1 more like these.
 Also found: 2 more.
 Not checked: 1 private settings file.
 

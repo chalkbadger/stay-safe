@@ -7,7 +7,7 @@ from stay_safe.report import render, render_all
 from stay_safe.short_report import short_lines
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.overview_lists_findings_first.test_web_approvals import LOCK, settings
-from tests.sharing_support import NEAR, SHARE, SharingCase
+from tests.sharing_support import ASK_PUSH, PUBLISH_NEAR, NEAR, SHARE, SharingCase
 from tests.support import agent_home, run_home
 
 
@@ -182,7 +182,8 @@ class InterpreterSharing(SharingCase):
             with self.subTest(asks=asks):
                 report = self.scan(settings("WebFetch", "Bash(python3 *)", defaultMode="auto", ask=asks))
                 restored, = [risk for risk in report["risks"] if "restores it when you leave" in risk["title"]]
-                self.assertIn(f"Outside auto mode, a script could still push. {NEAR}", restored["explanation"])
+                near = f"{ASK_PUSH} {PUBLISH_NEAR}" if push in asks else NEAR
+                self.assertIn(f"Outside auto mode, a script could still push. {near}", restored["explanation"])
                 self.assertNotIn("running scripts", render(report))
                 self.assertNotIn(SHARE, render(report))
 
