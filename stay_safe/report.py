@@ -2317,6 +2317,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     if title == risk.get("_launch_compact_heading"):
         return title[:title.index("`", 1) + 1]
     if location := risk.get("_launch_location") or risk.get("_gemini_hook_location"):
+        if risk["rule"] == MODEL_GATEWAY.id:
+            return f"{location}: `{risk['_launch_flags']}`"
         return location
     rule = risk["rule"]
     if risk["entry"] == LEGACY_ENTRY:
