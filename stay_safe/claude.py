@@ -2026,8 +2026,7 @@ class SettingsReader(Reader):
                 if read_deny:
                     if specifier in ENV_READ_DENIES:
                         self.covered_commands.add(ENV_READ)
-                    self.read_block(specifier)
-                    recognized = specifier in ENV_READ_DENIES or specifier in HOME_READS
+                    recognized = self.read_block(specifier) or specifier in ENV_READ_DENIES
                 if key == "deny" and (marker := instruction_marker(tool, specifier, self.scope)):
                     self.covered_commands.add(marker)
                     recognized = True
@@ -2593,7 +2592,7 @@ class SettingsReader(Reader):
     def read_block(self, path):
         self.home_read_rule |= path in (None, "~/**")
         self.read_wildcard |= path in (*PROJECT_ENV, "//**/.env")
-        if path not in HOME_READS and not (path in PROJECT_ENV and self.scope == "project"):
+        if path not in (*HOME_READS, "~/**/.env") and not (path in PROJECT_ENV and self.scope == "project"):
             return False
         deny = read_deny_path(path, self.scope)
         if deny[0].startswith("?"):
