@@ -327,8 +327,11 @@ class WhoDecides(ConfigCase):
                 self.assertIn(answer, [risk.get("decision") for risk in public["risks"]])
                 for risk in public["risks"]:
                     self.assertIn(risk.get("decision", YOU), ANSWERS)
-                for name, text in exported(report):
-                    self.assertIn(answer, text, name)
+                results = json.loads(render(report, "sarif"))["runs"][0]["results"]
+                self.assertIn(answer, [result["properties"].get("decision") for result in results])
+                if report["harness"] == "Claude Code":
+                    for name in ("plain", "markdown", "html"):
+                        self.assertIn(f"Who decides: {answer}", unescape(render(report, name)).replace("*", ""), name)
 
 
 class WhoDecidesScreen(ConfigCase):

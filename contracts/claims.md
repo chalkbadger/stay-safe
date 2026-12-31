@@ -378,6 +378,18 @@ Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_co
 - The Codex opening names the files read and counts project launches and system policy access warnings as findings. <!-- test_overview.py::test_codex_opening_counts_launches_as_findings_and_limits_the_file_list, test_overview.py::test_system_policy_access_overview_counts_findings_and_names_access_check -->
 - I see how many Codex findings are about network access, credentials or connected tools. <!-- test_overview.py::test_network_credentials_and_tools_group_uses_topic_and_count -->
 
+### Who decides each action
+Tests: [test_who_decides.py](../tests/overview_lists_findings_first/test_who_decides.py)
+
+- Each Claude Code approval or mode action keeps its cause, and I see who decides: an approval or bypass mode is already approved and auto mode leaves it to another AI. <!-- test_who_decides.py::test_each_claude_action_shows_who_decides_beside_its_cause -->
+- An approval narrowed by a covering deny is blocked and one narrowed by an ask is my decision, in the full report and exports, and it leaves the numbered actions. <!-- test_who_decides.py::test_a_covering_deny_blocks_and_an_ask_leaves_the_prompt_to_me_outside_the_count -->
+- A hook that can answer before a tool call leaves who decides open and names the hook to check. A hook after the call or in the background changes nothing, and a deny still blocks. <!-- test_who_decides.py::test_hooks_before_a_tool_call_leave_the_answer_open_and_observers_change_nothing -->
+- When I close one approval with an ask, the other keeps its row and answer. After the suggested ask edit, the closed action leaves the numbered actions and no export calls it approved. <!-- test_who_decides.py::test_closing_one_route_at_a_time_leaves_the_other_answer_visible, test_who_decides.py::test_the_suggested_ask_edit_rescans_to_my_prompt_unless_a_hook_still_answers -->
+- Files I select keep their own answers. <!-- test_who_decides.py::test_selected_claude_files_keep_their_own_answers, test_who_decides.py::test_selected_codex_files_keep_their_own_app_answers -->
+- For a Codex app tool, `approve` is already approved, and a prompt goes to the reviewer set on the tool, the app, `apps._default` or the top level. A linked account, a managed requirement or a tool without an approval setting leaves it open. <!-- test_who_decides.py::test_codex_app_prompts_go_to_the_tool_then_app_then_default_then_top_level_reviewer, test_who_decides.py::test_enabled_app_tools_need_an_approval_setting_to_count_as_already_approved -->
+- I read the answers in JSON and SARIF, and in plain text, Markdown and HTML for Claude Code findings. <!-- test_who_decides.py::test_app_and_claude_answers_reach_every_export -->
+- With both agents, the answers stay beside three actions and the overflow in 24 rows of 80 columns. <!-- test_who_decides.py::test_combined_screen_keeps_answers_beside_three_actions_and_overflow_in_24_by_80 -->
+
 ### This session
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py), [test_session.py](../tests/overview_lists_findings_first/test_session.py)
 

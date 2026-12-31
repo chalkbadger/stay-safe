@@ -7,3 +7,4 @@
 
 - Codex reports now show who answers requests to leave the sandbox, which commands can run without a request, and how to check the current session with `/status`.
 - The short report counts a Codex app tool as preapproved only when its approval policy supports that. The full report still flags enabled tools that can change or delete data.
+- Claude Code findings and actions now say who decides each approval: already approved, another AI (auto mode), blocked by a deny rule, you (an ask rule), or that a hook before the tool call leaves it open, naming the hook. Codex app tools report the answer for `approve` and for prompts from the tool, app, `apps._default` or top-level reviewer in JSON, SARIF and the short report.
