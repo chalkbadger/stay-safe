@@ -313,7 +313,8 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                     item, = json.loads(output)["selected_file"]
                     self.assertEqual(item["summary"], expected)
                 elif args == ("--format", "sarif"):
-                    result, = [r for r in json.loads(output)["runs"][0]["results"] if r["ruleId"] == RULE]
+                    result, = [r for r in json.loads(output)["runs"][0]["results"]
+                               if r["ruleId"] == RULE and r["level"] == "warning"]
                     self.assertIn("Your agent could read the selected file and send it out.", result["message"]["text"])
                     self.assertIn(f"Command send: {YOU}", result["message"]["text"])
                 else:
@@ -425,6 +426,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                 self.assertIn(run.returncode, (0, 2), run.stderr)
                 results = [r for r in json.loads(run.stdout)["runs"][0]["results"] if r["ruleId"] == RULE]
                 self.assertEqual([(r["level"], r["message"]["text"]) for r in results], [("note", summary)])
+                self.assertEqual(results[0]["properties"]["send"], "blocked")
 
     # Why: #1908
     def test_separate_project_roots_are_refused(self):
