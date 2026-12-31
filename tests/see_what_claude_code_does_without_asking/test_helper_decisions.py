@@ -333,3 +333,13 @@ class HelperDecisionTests(ConfigCase):
         full = self.scan("--agent", "claude", "--config", str(auto), "--config", str(unset), "--full")
         self.assertEqual(full.returncode, 2, full.stderr)
         self.assertEqual(full.stdout.count(f"{OPENING} Subagents: {YOU} Workflows: {UNKNOWN} "), 1, full.stdout)
+
+    # Why: #1917
+    def test_a_managed_hook_that_could_decide_for_agent_calls_leaves_the_subagent_answer_open(self):
+        bash = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/opt/example/check-bash"}]}]}
+        for hooks, subagents in ((HOOK, UNKNOWN), (bash, YOU)):
+            with self.subTest(hooks=hooks):
+                report = self.managed_report(selected(ask=["Agent"]), {"hooks": hooks})
+                note, = [gap for gap in report["inspection_gaps"] if OPENING in gap]
+                self.assertIn(f"{OPENING} Subagents: {subagents} Workflows: {UNKNOWN} ", note)
+                self.assertEqual(helper_lines(short_lines([(report, {})])[0]), self.expect(subagents, UNKNOWN) + [SPEND])
