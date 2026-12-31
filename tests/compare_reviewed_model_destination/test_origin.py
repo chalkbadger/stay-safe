@@ -89,6 +89,8 @@ class OriginTests(DestinationCase):
         self.settings(None, project=other)
         self.assertEqual(self.inline("save")[0], 0)
         self.assertEqual(self.inline(), (0, comparison(SAME_NONE, warning=False), ""))
+        os.rmdir(self.project / ".claude")
+        self.assertEqual(self.inline(), (0, comparison(SAME_NONE, warning=False), ""))
 
     # Why: #1911
     def test_save_refuses_an_address_it_could_not_compare_and_keeps_the_earlier_review(self):

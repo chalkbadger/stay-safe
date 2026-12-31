@@ -107,7 +107,8 @@ It exits `0` for the same, `3` for a difference and `2` when comparison is
 unavailable, for example without a saved review for this folder, with an
 unreadable file, a value that isn't one `http` or `https` address whose host is
 a DNS name, IPv4 address or bracketed IPv6 address, or another
-gateway name such as `ANTHROPIC_BEDROCK_BASE_URL` in the same file. A difference
+gateway name such as `ANTHROPIC_BEDROCK_BASE_URL` in the same file, or when
+`.claude` is a link to another folder. A difference
 stays reported until you save again. When the project sets an address, the
 gateway warning and the setting to check follow.
 

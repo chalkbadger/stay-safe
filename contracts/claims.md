@@ -213,6 +213,7 @@ Tests: [test_transitions.py](../tests/compare_reviewed_model_destination/test_tr
 - Only the scheme, host and effective port of `ANTHROPIC_BASE_URL` in `.claude/settings.json` count. A different host case or an explicit default port is the same destination; a different scheme, host or port is a change. <!-- test_origin.py::test_scheme_host_and_effective_port_decide_the_result_and_host_case_or_default_port_alone_do_not -->
 - When only the path or query differs, I see that the destination is the same and that only the scheme, host and port were compared, never that the route or address is unchanged. <!-- test_origin.py::test_a_path_or_query_difference_is_the_same_destination_and_the_wording_stays_with_the_destination -->
 - Without a saved review for this folder, when the settings file is unreadable, when it is missing though it existed at my saved review, or when the value isn't one http or https address whose host is a DNS name, IPv4 address or bracketed IPv6 address, I see why comparison is unavailable and the command exits 2. <!-- test_origin.py::test_comparison_is_unavailable_without_a_review_or_a_readable_single_supported_address, test_origin.py::test_another_checkout_with_the_same_settings_has_no_saved_review -->
+- When `.claude` is a link to another folder, comparison is unavailable, saving keeps my earlier review and the gateway warning still shows. <!-- test_origin.py::test_a_linked_settings_folder_leaves_comparison_unavailable_and_keeps_the_review -->
 - When the same file sets another Claude Code gateway name, comparison is unavailable instead of the same. <!-- test_origin.py::test_another_gateway_name_in_the_same_file_leaves_comparison_unavailable -->
 - Whenever the project sets a model address, including when it is the same or comparison is unavailable, I see the scan's gateway warning naming `.claude/settings.json: ANTHROPIC_BASE_URL`, then how to replace and delete the saved review. The file is read as the ordinary scan reads it, so a repeated key doesn't hide the warning. <!-- test_transitions.py::test_saved_review_reports_added_changed_same_and_removed_without_accepting_the_current_destination, test_origin.py::test_comparison_is_unavailable_without_a_review_or_a_readable_single_supported_address, test_origin.py::test_duplicate_keys_are_read_as_the_ordinary_scan_reads_them_and_keep_the_gateway_warning -->
 - Saving refuses an address it couldn't compare and keeps my earlier review. <!-- test_origin.py::test_save_refuses_an_address_it_could_not_compare_and_keeps_the_earlier_review -->
@@ -224,13 +225,15 @@ Tests: [test_storage.py](../tests/compare_reviewed_model_destination/test_storag
 - A symlinked review folder or file, a multiply linked review file, or a review folder or file my group or others can open makes save and delete refuse and comparison unavailable, with every file left as it was. <!-- test_storage.py::test_symlinked_folder_or_file_multiple_links_and_shared_folders_are_refused -->
 - From a folder that contains my home folder or lies inside the review folder, save and delete refuse and comparison is unavailable. <!-- test_storage.py::test_a_folder_that_contains_my_home_or_lies_inside_the_store_is_refused -->
 - Saving again swaps in a new review file in one step and leaves no partial copy, even when writing the new file fails. <!-- test_storage.py::test_replacing_a_review_swaps_in_a_new_file_and_leaves_no_partial_copy, test_storage.py::test_a_failed_staging_write_leaves_only_the_earlier_review -->
+- When a save or delete took effect but the folder couldn't be synced afterwards, I'm told it was saved or deleted. <!-- test_storage.py::test_a_failed_folder_sync_after_the_change_reports_what_happened -->
 - Delete removes only this folder's review. <!-- test_storage.py::test_delete_removes_only_this_checkouts_review -->
 - With other arguments, or on a system other than Linux or macOS, I see how to run the command and nothing is written. <!-- test_storage.py::test_other_platforms_and_extra_arguments_are_refused_without_writing -->
 
 ### Privacy
-Tests: [test_privacy.py](../tests/compare_reviewed_model_destination/test_privacy.py)
+Tests: [test_privacy.py](../tests/compare_reviewed_model_destination/test_privacy.py), [test_storage.py](../tests/compare_reviewed_model_destination/test_storage.py)
 
 - The address's host, user information, port, path and query, my folder's path and the review's file name stay out of every message; the saved review holds no address and the command makes no network requests. <!-- test_privacy.py::test_address_parts_checkout_path_and_store_identifiers_stay_out_of_every_result -->
+- When my home setting can't be resolved, I see the fixed refusals instead of an error naming a path. <!-- test_storage.py::test_a_home_setting_that_cannot_be_resolved_gets_the_fixed_refusals -->
 
 ## [nothing_in_my_setup_changes] I can scan without changing my settings.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1

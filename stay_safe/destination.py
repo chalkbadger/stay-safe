@@ -3,6 +3,7 @@ import ipaddress
 import json
 import os
 import re
+import stat
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -40,6 +41,7 @@ UNREADABLE = f"{LABEL} couldn't be read as a JSON object."
 VALUE = f"{NAME} isn't an http(s) address with a host."
 LOCATION = "run this from the project folder."
 OTHER = f"{LABEL} sets another model address name."
+LINKED = ".claude is a link to another folder."
 REFUSED = "the private review folder or file failed its safety checks."
 
 ABSENT, NONE, ORIGIN, UNKNOWN = "absent", "none", "origin", "unknown"
@@ -80,25 +82,35 @@ def origin(value):
     return f"{parts.scheme}://{host}:{PORTS[parts.scheme] if port is None else port}"
 
 
-def project():
-    try:
-        raw, _, reason = bounded_descriptor(open_input(SETTINGS), MAX_BYTES)
-    except FileNotFoundError:
-        return ABSENT, None, []
-    except (OSError, ValueError):
-        return UNKNOWN, UNREADABLE, []
-    try:
-        if reason:
-            raise ValueError
-        data = json.loads(raw.decode("utf-8"), parse_constant=invalid_json_constant)
-    except (ValueError, RecursionError):
-        return UNKNOWN, UNREADABLE, []
+def parsed(fd):
+    raw, _, reason = bounded_descriptor(fd, MAX_BYTES)
+    if reason:
+        raise ValueError
+    data = json.loads(raw.decode("utf-8"), parse_constant=invalid_json_constant)
     if not isinstance(data, dict):
-        return UNKNOWN, UNREADABLE, []
+        raise ValueError
+    return data
+
+
+def project():
+    linked = False
+    try:
+        linked = stat.S_ISLNK(SETTINGS.parent.lstat().st_mode)
+        if linked:
+            data = parsed(open_input(SETTINGS))
+        else:
+            with fix_files.directory(None, SETTINGS.parent) as folder:
+                data = parsed(open_input(SETTINGS.name, dir_fd=folder))
+    except FileNotFoundError:
+        return (UNKNOWN, LINKED, []) if linked else (ABSENT, None, [])
+    except (OSError, ValueError, RecursionError):
+        return UNKNOWN, LINKED if linked else UNREADABLE, []
     table = data.get("env", {})
     if not isinstance(table, dict):
-        return UNKNOWN, UNREADABLE, []
+        return UNKNOWN, LINKED if linked else UNREADABLE, []
     names = sorted(GATEWAY_ENDPOINTS.intersection(table))
+    if linked:
+        return UNKNOWN, LINKED, names
     if any(name != NAME for name in names):
         return UNKNOWN, OTHER, names
     if NAME not in table:
@@ -121,7 +133,10 @@ def check_location(folder):
     home = user_home()
     if home is None:
         raise ValueError
-    account = home.resolve()
+    try:
+        account = home.resolve()
+    except (OSError, RuntimeError):
+        raise ValueError
     store = account / STORE
     if folder == account or folder in account.parents or folder == store or store in folder.parents:
         raise Location
@@ -232,9 +247,10 @@ def save():
                 except FileNotFoundError:
                     pass
                 raise
-            os.fsync(fd)
-            if fix_files.read(fd, name, private=True)[0] != raw:
-                raise ValueError
+            try:
+                os.fsync(fd)
+            except OSError:
+                pass
     except Location:
         return refuse("saved", LOCATION)
     except (OSError, ValueError, RecursionError):
@@ -254,7 +270,10 @@ def delete():
         with fix_files.recovery_folder(folder) as account, open_store(account, False) as fd:
             fix_files.read(fd, name, private=True)
             os.unlink(name, dir_fd=fd)
-            os.fsync(fd)
+            try:
+                os.fsync(fd)
+            except OSError:
+                pass
     except Location:
         return refuse("deleted", LOCATION)
     except FileNotFoundError:
