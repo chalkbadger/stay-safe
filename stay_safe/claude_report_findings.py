@@ -155,6 +155,9 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {advice}"
     if rule in ("file_grant", "read_tool_env"):
         return title, lead, "", f"*What to do:* {risk['advice']}"
+    if rule == "selected_file_disclosure":
+        from .report import INJECTION
+        return title, lead, INJECTION, f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_RELEASE_ADVISORY.id:
         return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == CLAUDE_STARTUP.id:

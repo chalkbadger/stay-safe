@@ -6,7 +6,7 @@ import stat
 import sys
 
 from .provenance import Inventory
-from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches
+from . import chalkbadger_data, claude_report, claude_skills, claude_startup, launcher_guard, mcp_advisories, scheduled_launches, selected_file
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
 from .codex_instructions import project_configs, project_folders
@@ -515,7 +515,8 @@ def claude_instructions(references, sources=None):
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_commands=(), skill_grants=(), skill_gaps=(), skill_launches=(), references=None,
-               check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False, include_private=False, rerun=None):
+               check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False, include_private=False, rerun=None,
+               selected=None):
     sources = sources or Inventory()
     if status not in ("missing", "directory"):
         sources.skipped(label, "Could not open the settings directory.")
@@ -556,6 +557,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files, fixing=fixing, private=private, rerun=rerun,
+                                 selected=selected,
                                  private_starts=private_starts, plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
@@ -634,7 +636,8 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
                                        skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants,
                                        project_entries=launches, gaps=skill_gaps,
-                                       launch_references=references, advisories=advisories, sources=sources)
+                                       launch_references=references, advisories=advisories, sources=sources,
+                                       selected=getattr(args, "selected", None))
         return [*runs, (report, files)]
     home, label, status = claude_home()
     skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(
@@ -677,7 +680,8 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
                                  include_private=include_private, rerun=rerun,
                                  skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
-                                 check_launcher=check_launcher, advisories=advisories, sources=sources)
+                                 check_launcher=check_launcher, advisories=advisories, sources=sources,
+                                 selected=getattr(args, "selected", None))
         runs.append(claude_scan)
         managed_bypass_path = claude_scan[0].get("_managed_bypass_path")
     if include_codex:
@@ -739,6 +743,9 @@ def main(argv=None):
     parser.add_argument("--workspace", action="append", metavar="DIR",
                         help="Check project MCP declarations and compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
+    parser.add_argument("--records", action="append", metavar="FILE",
+                        help="Check whether each agent could read this project-relative file and send it out by "
+                             "command. The file is never opened.")
     parser.add_argument("--agent", action="append", choices=AGENTS,
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
     parser.add_argument("--fail-on-findings", action="store_true",
@@ -807,6 +814,7 @@ def main(argv=None):
         parser.exit(1, "--workspace checks Codex settings only.\n")
     if args.rules and "claude" in agents:
         parser.exit(1, "--rules reads Codex files only.\n")
+    args.selected = selected_target(parser, args, argv, agents)
     shared = Inventory()
     advisories = mcp_advisories.load(args.mcp_advisories, shared)
     if args.config or args.rules:
@@ -860,6 +868,28 @@ def main(argv=None):
         sys.stdout.flush()
         sys.stderr.write(closing_line(runs, args.format))
     return status
+
+
+def selected_target(parser, args, argv, agents):
+    if args.records is None:
+        return None
+    if not selected_file.spelled_out(argv):
+        parser.exit(1, selected_file.FULL)
+    if len(args.records) != 1:
+        parser.exit(1, selected_file.ONE)
+    pieces = selected_file.parts(args.records[0])
+    if pieces is None:
+        parser.exit(1, selected_file.INVALID)
+    files = args.config or args.rules
+    if args.workspace is None and (files or agents == ["codex"]):
+        parser.exit(1, selected_file.NEEDS_ROOT)
+    roots = [Path(args.workspace)] if args.workspace is not None else []
+    if not files and agents != ["codex"]:
+        roots.append(Path("."))
+    for root in roots:
+        if error := selected_file.locate(root, pieces):
+            parser.exit(1, error)
+    return pieces
 
 
 def closing_line(runs, format_name):
@@ -957,5 +987,5 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
                    system_policy_folder=system_policy_folder, advisories=advisories, discovered_files=files,
-                   managed_bypass_path=managed_bypass_path,
+                   managed_bypass_path=managed_bypass_path, selected=getattr(args, "selected", None),
                    sources=sources, launch_sources=scheduled_launches.inspect(sources) if defaults else ((), ())), files

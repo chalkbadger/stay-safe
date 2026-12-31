@@ -3,7 +3,8 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
-from . import claude_env
+from . import claude_env, claude_web, disclosure
+from .selected_file import absolute
 from .save import quote_path
 from . import chalkbadger_data, claude, claude_asks, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
@@ -316,10 +317,43 @@ def login_warnings(risks, paths, files):
     return total, lines, short
 
 
+SELECTED_ENTRY = "selected-file:selected_file"
+
+
+def selected_layers(readers, scopes, resolution):
+    layers = claude_web.permission_layers(readers, scopes, resolution)[0]
+    locked = bool(resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
+    return layers, locked
+
+
+def selected_file_place(selected, plugin_home):
+    cwd = absolute(".")
+    user = plugin_home[0] if plugin_home and plugin_home[0] is not None else None
+    home = claude.user_home()
+    return (cwd + tuple(selected) if cwd else None, cwd, absolute(user) if user is not None else None,
+            absolute(home) if home is not None else None)
+
+
+def selected_file_result(place, readers, scopes, resolution, hosted, discovered_files, gaps, sources_read,
+                         project_unread, may_not_load, entries, implicit_auto, uncertain_mode):
+    layers, locked = selected_layers(readers, scopes, resolution)
+    web = claude_web.context(readers, scopes, resolution, hosted)[3]
+    settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
+    unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
+                  or (resolution and resolution.uncertain) or may_not_load)
+    hook = any(handler.get("event") in ("PreToolUse", "PermissionRequest")
+               for entry in entries if entry["kind"] == "hook" for handler in entry["facts"].get("handlers", ()))
+    return disclosure.claude_result(layers, locked, *place, unread=unread, implicit_auto=implicit_auto,
+                                    uncertain_mode=uncertain_mode,
+                                    network_approved=any(rule not in claude_web.FETCH for rule in web),
+                                    unknown_hook=hook, placed=[])
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), skill_grants=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False, private=None, rerun=None):
+            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False, private=None, rerun=None,
+            selected=None):
     private = private or {}
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
@@ -465,6 +499,16 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     env_matches = None
     if discovered and not cloud:
         env_matches = claude_env.check(permission_readers, source_scopes, resolution)
+    selected_place = None
+    if selected is not None:
+        selected_place = selected_file_place(selected, plugin_home)
+        placed = disclosure.placed_read_rules(*selected_layers(permission_readers, source_scopes, resolution), *selected_place)
+        for data, key, position in placed:
+            reader = next((r for r in permission_readers.values() if r.web_settings is data), None)
+            if reader:
+                reader.checked_rules.add((key, position))
+            elif env_matches is not None:
+                env_matches.managed_checked.add(claude_web.table(data.get("permissions")).get(key)[position - 1])
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
             resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
@@ -1368,6 +1412,23 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             prompts += " In VS Code bypass mode, most browser actions can run without asking."
             chrome_route = True
         chrome["explanation"] += " " + prompts
+    implicit_auto = discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT)
+    uncertain_mode = bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
+                          or (not discovered and mode_omissions)
+                          or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
+                          or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps)))
+    selected_results = []
+    if selected_place is not None:
+        item = selected_file_result(selected_place, permission_readers, source_scopes, resolution, hosted or cloud,
+                                    discovered_files, gaps, sources_read, project_unread, settings_that_may_not_load,
+                                    entries, implicit_auto, uncertain_mode)
+        gaps.extend(disclosure.gaps(item))
+        if disclosure.discloses(item):
+            entries.append({"id": SELECTED_ENTRY, "source": SELECTED_ENTRY.partition(":")[0], "name": "selected file",
+                            "kind": "selected file", "observations": [], "facts": {}})
+            risks.append(disclosure.finding(item, SELECTED_ENTRY))
+        item.pop("_how", None)
+        selected_results.append(item)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     prompted, edit_tools, skill_actions, skill_details = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
@@ -1467,11 +1528,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_login_count": login_count,
             "_skill_actions": skill_actions,
             "_skill_note": skill_note,
-            "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
-            "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
-                                    or (not discovered and mode_omissions)
-                                    or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
-                                    or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps))),
+            "_implicit_auto": implicit_auto,
+            "_uncertain_mode": uncertain_mode,
+            **({"selected_file": selected_results} if selected is not None else {}),
             "_new_user_asks": bool(discovered and not (cloud or hosted or proposal.locked or resolution and resolution.uncertain)
                                    and any(scope == "user" and by_id.get(f"{source}:settings", {}).get("observations") == ["absent"]
                                            for source, scope in source_scopes.items())),
