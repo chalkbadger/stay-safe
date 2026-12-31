@@ -55,8 +55,9 @@ class Terminal(FixCase):
         self.assertEqual(json.loads(self.settings.read_bytes())["permissions"]["ask"], approved)
         self.assertEqual((self.shared.read_bytes(), self.local.read_bytes()), unchanged)
         self.assertEqual(self.scans, 2)
-        self.assertIn("change this by hand", text)
-        self.assertIn("Edit files", text.split("Saved")[-1])
+        self.assertIn("Still open, change by hand: Edit files", text.split("Saved")[-1])
+        self.assertIn("1 other finding: python3 -m stay_safe --full", text)
+        self.assertNotIn("To change this by hand", text)
 
     # Why: #1839
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
@@ -118,7 +119,8 @@ class Terminal(FixCase):
         with patch.dict(claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[policy]):
             text = self.command("yes\n")[1]
-            self.assertIn("change this by hand", text)
+            self.assertIn("1 other finding: python3 -m stay_safe --full", text)
+            self.assertNotIn("To change this by hand", text)
             self.assertNotIn("Type yes", text)
             self.assertNotIn("stay_safe fix", self.command(args=[])[1])
         self.assertEqual(self.settings.read_bytes(), before)

@@ -5,10 +5,11 @@ import termios
 from . import chalkbadger_data, cli, fix_files, mcp_advisories
 from .claude_report_context import HARNESS, series
 from .claude_report_finding_text import blocked_allowance
+from .claude_report_opening import group_claude_findings
 from .fix_json import asks, check_home, parse
 from .provenance import Inventory
 from .report import count
-from .short_report import action_list, command_without_options, fix_groups, short_lines
+from .short_report import action_list, claude_actions, command_without_options, fix_groups, short_lines
 
 
 def confirm():
@@ -44,19 +45,44 @@ def question(number, total, title, rules, target):
     print(f"        adds {series(rules, ' and ')} to permissions.ask in {target}")
 
 
+def web_approval(risk):
+    return (risk["rule"] == "network_access" and not blocked_allowance(risk)
+            and risk.get("configured_evidence", [])[:2] == ["tool: WebFetch", "every address"])
+
+
+def other_findings(report, actions):
+    if report["harness"] != HARNESS:
+        covered = {number for _, item in actions for number in item["ids"]}
+        return len(report["risks"]) - len(covered)
+
+    def listed(risk):
+        if web_approval(risk):
+            return True
+        source = risk["entry"].partition(":")[0]
+        if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
+            return False
+        hooks = report["_hooks"].get(risk["entry"], {})
+        return risk.get("_unrated") or any(claude_actions(risk, hooks, report["_implicit_auto"]))
+
+    _, findings, approvals = group_claude_findings(report["risks"])
+    return sum(not any(listed(item) for item in approvals.get(id(risk), (risk,))) for risk in findings)
+
+
 def outcome(groups, after):
     remaining = {}
     manual = {}
     unread = False
+    other = 0
     for report, files in after:
         claude = report["harness"] == HARNESS
         if claude:
             unread = any(item["status"] == "skipped" and item["source"].endswith(("settings.json", "settings.local.json"))
                          for item in report["sources"])
-            if any(risk["rule"] == "network_access" and not blocked_allowance(risk)
-                   and risk.get("configured_evidence", [])[:2] == ["tool: WebFetch", "every address"] for risk in report["risks"]):
+            if any(web_approval(risk) for risk in report["risks"]):
                 manual["Fetch web pages"] = "fetch any web page (you approved it)"
-        for (_, title), item in action_list([(report, files)])[0]:
+        actions = action_list([(report, files)])[0]
+        other += other_findings(report, actions)
+        for (_, title), item in actions:
             if claude:
                 matched = [key for key, rules in groups.items() if key == title or set(rules).intersection(item.get("fix", ()))]
                 if matched:
@@ -71,14 +97,16 @@ def outcome(groups, after):
             print("Now:    Couldn't check all the original risks.")
         else:
             print(f"Now:    {len(remaining)} of those {len(groups)}")
-        for title in dict.fromkeys(title for titles in remaining.values() for title in titles):
-            print(f"        {title}")
+        for titles in remaining.values():
+            print("        " + series(titles, " and "))
     if manual:
         print("Still open, change by hand: " + "\n                            ".join(manual.values()))
     for line in short_lines(after)[0]:
         if line.startswith(("Not checked:", "Startup flags:", "We can't tell", "Couldn't read")) or "can't tell how risky" in line:
             print(line)
-    if not groups or manual.keys() - {"Fetch web pages"}:
+    if other:
+        print(f"{count(other, 'other finding', 'other findings')}: {command_without_options()} --full")
+    elif not groups or manual.keys() - {"Fetch web pages"}:
         print(f"To change this by hand, see {command_without_options()} --full.")
 
 
@@ -89,7 +117,7 @@ def review(args, home, label, write):
     target = f"{label}/{fix_files.TARGET}"
     approved = []
     if groups:
-        print("These changes apply in all your projects.")
+        print("These changes apply in projects that load your user settings.")
         if original and original[2] & 0o777 != 0o600:
             print("Only you will be able to read the settings file afterward.")
     for number, (title, rules) in enumerate(groups.items(), 1):
@@ -151,6 +179,6 @@ def run(args, undo):
         result = f"Removed the confirmed rules from {target}." if undo else f"Saved the confirmed rules in {target}."
         print(f"Stopped after installation. {result}")
         return 1
-    print(f"Stopped. Nothing was changed by stay-safe. {target} {reason}")
+    print(f"Stopped. Nothing was changed in your settings. {target} {reason}")
     print(f"To change it by hand, see {command_without_options()} --full.")
     return 1

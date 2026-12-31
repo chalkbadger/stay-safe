@@ -1,4 +1,7 @@
 import json
+import os
+import re
+import shutil
 import sys
 from unittest import skipUnless
 from unittest.mock import patch
@@ -21,7 +24,7 @@ class RiskGroups(FixCase):
         self.settings.chmod(0o644)
         before = self.settings.read_bytes()
         code, text = self.command("yes\n", "yes\n", "yes\n", name="stay-safe")
-        self.assertIn("These changes apply in all your projects.", text)
+        self.assertIn("These changes apply in projects that load your user settings.", text)
         self.assertIn("Only you will be able to read the settings file afterward.", text)
         self.assertNotIn(str(self.home), text)
         self.assertEqual(len(self.questions), 3, text)
@@ -42,6 +45,7 @@ class RiskGroups(FixCase):
         self.assertIn("Still open, change by hand: fetch any web page (you approved it)", text)
         self.assertNotIn("Also found", text)
         self.assertIn("Undo:   stay-safe fix --undo", text)
+        self.assertIn("4 other findings: stay-safe --full", text)
         self.assertEqual(self.scans, 2)
         self.assertEqual(code, 2)
         self.assertIn("Not checked:", text)
@@ -126,5 +130,76 @@ class RiskGroups(FixCase):
         after = text.split("Now:")[-1]
         self.assertIn("Publish code", after)
         self.assertIn("Merge code", after)
+        self.assertIn("Publish code and Merge code", after)
         self.assertIn("fetch any web page", after)
         self.assertEqual(self.scans, 2)
+
+    # Why: #1839
+    def test_remaining_count_accounts_for_the_full_report_across_agents(self):
+        fixtures = ROOT / "tests/report_size_fixtures"
+        listed = {
+            "cc-auto.json": ["Share code", "Delete files", "Install plugins", "Read credentials and change files",
+                             "Stop programs", "Rewrite global instructions", "Messages from other sessions", "approval runs"],
+            "cc-default.json": ["Share code", "Delete files", "Install plugins", "Read credentials and change files",
+                                "Stop programs", "Rewrite global instructions"],
+            "cc-bypass.json": ["Run any command", "Read credentials and change files", "Rewrite global instructions"],
+            "cc-discovery": ["Run a program"],
+            "cc-hooks-mcp.json": ["Edit files", "Run a program"],
+            "cc-http-hook-allowlist.json": ["Send hook data", "Run a program"],
+            "cc-pretool-hooks.json": ["Send hook data", "Run a program"],
+            "cc-multi-warning": ["Run a program"],
+            "codex-default.toml": [],
+            "codex-profile.toml": ["Run any command anywhere on your computer"],
+            "codex-ww.toml": ["Reach the network"],
+        }
+        self.assertEqual(set(listed), {p.name for p in fixtures.iterdir()})
+        for name, titles in listed.items():
+            with self.subTest(name=name):
+                fixture = fixtures / name
+                folder = self.root / name
+                folder.mkdir()
+                os.chdir(folder)
+                self.settings.write_text('{"permissions":{"defaultMode":"default"}}')
+                if fixture.is_dir():
+                    shutil.copytree(fixture, folder, dirs_exist_ok=True)
+                elif name.startswith("cc-"):
+                    self.settings.write_bytes(fixture.read_bytes())
+                else:
+                    codex = self.home / ".codex"
+                    codex.mkdir(exist_ok=True)
+                    (codex / "config.toml").write_bytes(fixture.read_bytes())
+                _, output = self.command(*["no\n"] * 8, name="stay-safe")
+                ending = output.split("No changes.")[-1]
+                for title in titles:
+                    self.assertIn(title, ending)
+                agent = "claude" if name.startswith("cc-") else "codex"
+                full = self.command(args=["--full", "--agent", agent])[1]
+                total = int(re.search(r"(?m)^(\d+) findings?\b", full)[1])
+                self.assert_count(ending, total - len(titles))
+        os.chdir(self.project)
+        self.settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(python3 *)"]},'
+                                 '"env":{"ANTHROPIC_BASE_URL":"https://example.invalid"}}')
+        for combined in (True, False):
+            if not combined:
+                (self.home / ".codex/config.toml").unlink()
+                (self.home / ".codex").rmdir()
+                self.write(self.settings, "Bash(python3 *)")
+                data = json.loads(self.settings.read_bytes())
+                data["env"] = {"ANTHROPIC_BASE_URL": "https://example.invalid"}
+                self.settings.write_text(json.dumps(data))
+            text = self.command("yes\n", name="stay-safe")[1]
+            self.assertEqual(self.scans, 2)
+            self.assertIn("Now:    0 of those 1", text)
+            self.assertNotIn("example.invalid", text)
+            self.assertIn("Send model requests to the configured address", self.command(args=["--agent", "claude", "--full"])[1])
+            if combined:
+                self.assertIn("Codex: Reach the network", text)
+            self.assert_count(text, 8 if combined else 2)
+
+    def assert_count(self, text, expected):
+        if expected:
+            noun = "finding" if expected == 1 else "findings"
+            self.assertIn(f"{expected} other {noun}: stay-safe --full", text)
+            self.assertNotIn("To change this by hand", text)
+        else:
+            self.assertNotRegex(text, r"\d+ other findings?:")
