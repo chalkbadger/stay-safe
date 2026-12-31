@@ -446,8 +446,7 @@ TERMINAL_FIX = f"fetches with `{claude.DISABLE_CONNECTORS}: true`."
 def account_advice(risks, entries, paths, discovered, remote_known, may_not_load, chrome):
     from .claude_web import SHARE
     from .report import ordered
-    # Discovery supplies user, shared, private and then chosen managed entries.
-    choices = [e for e in entries if e["facts"].get("connector_choice")]
+    choices = [e for e in entries if e.get("facts", {}).get("connector_choice")]
     if discovered:
         choices = choices[-1:]
     disabled = [e for e in choices if e["observations"] == ["true"] and e["source"] not in may_not_load]

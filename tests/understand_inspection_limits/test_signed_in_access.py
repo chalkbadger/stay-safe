@@ -68,7 +68,6 @@ class SignedInAccess(StartupConfigCase):
 class ConnectorSettings(SharingCase):
     # Why: #1879
     def test_terminal_remedy_respects_read_layers_and_independent_snapshots(self):
-        # Pinned mcp.md, lines 1680-1694, in harnesses/claude-code.md.
         off = {KEY: True}
         for user, project, managed in ((off, {}, {}), ({}, off, {}), ({}, {}, off)):
             report = self.discovery({**ALLOW, **user}, project, managed)

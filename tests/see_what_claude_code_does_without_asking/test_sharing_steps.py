@@ -207,7 +207,6 @@ class SharingPath(SharingCase):
 class BrowserSharing(StartupConfigCase):
     # Why: #1879
     def test_chrome_route_requires_startup_and_a_prompt_skipping_mode(self):
-        # Pinned chrome.md, lines 89-103 and 123-140, in harnesses/claude-code.md.
         for mode in ("default", "acceptEdits", "plan", "auto", "bypassPermissions"):
             self.write_settings(settings(INSTALL, defaultMode=mode), "user")
             for enabled in (False, True):
