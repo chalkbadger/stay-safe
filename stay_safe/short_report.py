@@ -778,6 +778,6 @@ def short_report(runs, args, crowded=False):
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
-            len(screen) > 24 or "To change these, see the steps in --full." in screen):
+            routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
         return short_report(runs, args, crowded=True)
     return "\n".join([*screen, ""])

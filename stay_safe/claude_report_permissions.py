@@ -767,12 +767,16 @@ def peer_setup(sources, by_id, note):
     return bool(sources) and not inbound
 
 
+def classifies_all_shell(sources, entries, scopes):
+    return any((classify := entries.get(f"{source}:autoMode.classifyAllShell")) and scopes.get(source) != "project"
+               and classify["observations"][0] == "true" for source in sources)
+
+
 def peer_risks(entry, sources, entries, scopes, files):
     if peer_stops_delivery(peer_inbound(sources, entries)):
         return []
     bash_blocked = whole_bash_deny(sources, entries)
-    classified = any((classify := entries.get(f"{source}:autoMode.classifyAllShell")) and scopes.get(source) != "project"
-                     and classify["observations"][0] == "true" for source in sources)
+    classified = classifies_all_shell(sources, entries, scopes)
     positions = {}
     dropped = False
     tools = []
