@@ -266,3 +266,15 @@ runpy.run_module("stay_safe", run_name="__main__")
             self.assertIn("Ask your administrator to add `Bash(psql *)` to `permissions.ask`", text)
             self.assertIn("managed-settings.json", text)
             self.assertNotIn("ask Claude Code", text)
+
+    # Why: #1915
+    def test_direct_client_limit_leaves_the_wider_prefix_approval_visible(self):
+        for field, answer in (("ask", "You decide."), ("deny", "Blocked.")):
+            with self.subTest(field=field):
+                path = self.settings("prefix.json", allow=["Bash(psql*)"], database=True, **{field: [PSQL]})
+                risks = json.loads(self.selected(path, output="json"))["risks"]
+                approval = next(item for item in risks if item["entry"] == "settings-1:permissions.allow.1")
+                credential = next(item for item in risks if item["entry"] == "settings-1:env")
+                self.assertEqual(approval["decision"], "Already approved.", SOURCE)
+                self.assertIn("Direct `psql`", credential["explanation"])
+                self.assertIn(answer, credential["explanation"], SOURCE)

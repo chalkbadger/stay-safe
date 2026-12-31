@@ -274,7 +274,7 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
     if gap or partial:
         for grant in matches:
             grant["_base_decision"] = grant["decision"] = answers.UNKNOWN
-    if matches:
+    if matches and not limit:
         answer, check = action_decision(matches[0], "Run psql", report)
     else:
         base = answers.UNKNOWN if gap or partial or not limit else base_answer({"rule": "saved_approval", "_limit": limit}, report)
