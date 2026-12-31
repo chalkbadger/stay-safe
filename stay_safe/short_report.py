@@ -224,9 +224,9 @@ def gateway_screen(routes, body, startup=""):
 def action_list(runs):
     actions = {}
     routes = []
-    sandboxes = []
+    sandboxes = {}
     flags = total = gaps = local = unrated = 0
-    for report, files in runs:
+    for run, (report, files) in enumerate(runs):
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
@@ -242,11 +242,9 @@ def action_list(runs):
                 flags += 1
                 continue
             source, _, field = risk["entry"].partition(":")
-            if not claude and risk["rule"] == "unrestricted_filesystem" and (
-                f"{source}: approval_policy is absent; the reader does not infer its effective value."
-                in report["inspection_gaps"]
-            ):
-                sandboxes.append("Your Codex file" if source in files else source)
+            if not claude and risk["rule"] == "unrestricted_filesystem":
+                sandboxes[run, source] = ("Your Codex settings turn off the sandbox." if source in files
+                                          else f"{source} turns off the sandbox.")
                 continue
             if risk["rule"] == "model_gateway":
                 if location := risk.get("_launch_location"):
@@ -281,12 +279,18 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
+                if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
+                    item.setdefault("sandboxes", []).append((run, source))
                 if claude and asks:
                     eligible = asks if risk.get("_mode") == "auto" else risk.get("_fix_rules", ())
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
-    return sorted(actions.items(), key=lambda pair: pair[0][0]), total, flags, gaps, local, unrated, routes, sandboxes
+    ranked = sorted(actions.items(), key=lambda pair: pair[0][0])
+    for _, item in ranked[:3]:
+        for snapshot in item.get("sandboxes", ()):
+            sandboxes.pop(snapshot, None)
+    return ranked, total, flags, gaps, local, unrated, routes, list(sandboxes.values())
 
 
 def read_failure(report):
@@ -315,8 +319,8 @@ def short_content(runs):
     uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
     if uncertain:
         lines.append("We can't tell which mode Claude Code will use.")
-    for source in sandboxes:
-        lines.append(f"{source} turns off the sandbox. We can't tell if Codex asks first.")
+    for warning in sandboxes:
+        lines.append(f"{warning} We can't tell if Codex asks first.")
     targets = {}
     covered = set()
     counts = lines
