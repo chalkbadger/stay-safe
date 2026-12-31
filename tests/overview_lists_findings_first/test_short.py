@@ -223,9 +223,12 @@ class ShortReport(ConfigCase):
                 prefix = r"\d+\. " if state == "approved" else ""
                 self.assertRegex(result.stdout, "(?m)^" + prefix + "Open a GitHub issue +" + state)
                 self.assertEqual(result.stdout.count("Open a GitHub issue"), 1)
-                if not switch:
-                    self.assertIn("2 risky things" if mode == "approve" else "1 risky thing", result.stdout)
-                    self.assertIn("Also found: 2 more.", result.stdout)
+                if state == "approved":
+                    self.assertIn("Your agent can do 1 risky thing without asking you:", result.stdout)
+                    self.assertIn("Also found: 3 more.", result.stdout)
+                elif state == "prompt":
+                    self.assertNotIn("Your agent can do", result.stdout)
+                    self.assertIn("Also found: 3 findings in Codex settings.", result.stdout)
 
     # Why: #1884
     def test_mixed_github_actions_keep_priority_limit_and_screen_size(self):
@@ -238,8 +241,9 @@ class ShortReport(ConfigCase):
         text = self.scan().stdout
         self.assertTrue(text.startswith("Someone else could control"), text)
         self.assertIn("1. Claude: " + WORM, text)
-        self.assertIn("5 risky things", text)
-        self.assertIn("2 more like these", text)
+        self.assertIn("4 risky things", text)
+        self.assertIn("1 more like these", text)
+        self.assertIn("Also found: 3 more.", text)
         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
         self.assertIn("Claude: Merge a GitHub pull request", text)
         self.assertRegex(text, r"(?m)^Codex: Open a GitHub issue +prompt")
