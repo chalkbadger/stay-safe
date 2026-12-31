@@ -512,15 +512,21 @@ def approval_label(rule, blocks):
     return " / ".join(names or [tool]) + " (arguments withheld)"
 
 
-def skill_actions(grants, layers, blocks, shown):
+def skill_actions(grants, layers, blocks, shown, gaps):
     from .short_report import claude_actions
     actions = set()
     details = []
     auto = auto_mode(layers)
     for location, rules in grants:
         labels = {}
+        scope = "user" if location.startswith(("~/", "$")) else "project"
+        unchecked = set()
         for rule in dict.fromkeys(rules):
             tool, spec = claude.RULE.fullmatch(rule).groups()
+            paths = claude.file_allowance(tool, spec, scope)
+            if paths is not None and not paths and tool not in unchecked:
+                gaps.append(f"Could not check the `{tool}` rule in `allowed-tools` in `{location}`.")
+                unchecked.add(tool)
             if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
                 continue
             notes = [f"tool: {tool}"]
@@ -529,9 +535,7 @@ def skill_actions(grants, layers, blocks, shown):
                 if not claude.webfetch_scope(spec) or any(block in FETCH for block in blocks):
                     continue
                 risk["rule"] = "network_access"
-            elif tool in ("Read", "Edit", "Write"):
-                scope = "user" if location.startswith(("~/", "$")) else "project"
-                paths = claude.credential_paths(tool, spec, scope, allow=True)
+            elif paths is not None:
                 if not paths and rule not in EDIT_RULES:
                     continue
                 risk["rule"] = "file_grant"
@@ -606,7 +610,7 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
     return None
 
 
-def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests, grants, entries):
+def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unread, may_not_load, bypass_requests, grants, entries, gaps):
     locked = resolution and resolution.lock_source("allowManagedPermissionRulesOnly")
     sandbox_sources = {None if discovered else risk["entry"].partition(":")[0] for risk in risks
                        if risk["rule"] == READS and not risk.get("_managed_advice")}
@@ -663,7 +667,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if discovered and grants and not locked:
             shown = set()
             skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown)
-            actions, details = skill_actions(grants, layers, blocks, shown)
+            actions, details = skill_actions(grants, layers, blocks, shown, gaps)
             if skill:
                 anchor, active, path = skill
                 if anchor["entry"] not in by_entry:

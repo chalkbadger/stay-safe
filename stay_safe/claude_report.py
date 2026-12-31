@@ -1290,7 +1290,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         unread.append(".claude/settings.json")
     prompted, edit_tools, skill_actions, skill_details = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
-        unread, settings_that_may_not_load, bypass_requests, skill_grants, entries)
+        unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps)
     skill_note = ""
     if skill_details:
         skill_note = "Skills can approve these actions during use: " + " ".join(skill_details)

@@ -1519,6 +1519,12 @@ def credential_paths(tool, spec, scope, *, allow=False):
     return (spec,) if spec in CREDENTIAL_PATHS else ()
 
 
+def file_allowance(tool, spec, scope):
+    if tool in ("Read", "Edit", "Write"):
+        return credential_paths(tool, spec, scope, allow=True)
+    return None
+
+
 def file_grants(readers, release=None):
     grants = {(tool, path) for reader in readers for _, tool, paths in reader.file_allows for path in paths}
     blocks = set()
@@ -2169,9 +2175,9 @@ class SettingsReader(Reader):
             return
         self.has_permission_rules = True
         keys = ["permissions", "allow", str(number)]
-        if found[1] in ("Read", "Edit", "Write"):
+        paths = file_allowance(found[1], found[2], self.scope)
+        if paths is not None:
             self.rule_scope("allow", *found.groups())
-            paths = credential_paths(found[1], found[2], self.scope, allow=True)
             if paths:
                 self.file_allows.append((number, found[1], paths))
             else:
