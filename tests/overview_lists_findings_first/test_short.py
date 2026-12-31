@@ -35,11 +35,15 @@ class ShortReport(ConfigCase):
     def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir()
-        settings.write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
         skill = self.project / ".claude/skills/demo/SKILL.md"
         skill.parent.mkdir(parents=True)
-        for value, status in (("WebFetch Bash(node *) Bash(git push *)", 0), ("Bash(", 2)):
-            with self.subTest(value=value):
+        grants = "WebFetch Bash(node *) Bash(git push *)"
+        for value, status, block in ((grants, 0, None), (grants, 0, "ask"), (grants, 0, "deny"), ("Bash(", 2, None)):
+            with self.subTest(value=value, block=block):
+                permissions = {"defaultMode": "default"}
+                if block:
+                    permissions[block] = ["Bash(git push *)"]
+                settings.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
                 skill.write_text(f"---\nallowed-tools: {value}\n---\nPlain text.\n", encoding="utf-8")
                 result = self.scan("--agent", "claude")
                 self.assertEqual(result.returncode, status, result.stderr)
@@ -49,6 +53,7 @@ class ShortReport(ConfigCase):
                     self.assertIn("Share through your account", result.stdout)
                 self.assertLessEqual(len(result.stdout.splitlines()), 24)
                 self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+
     def project_startup(self, command, **settings):
         folder = self.project / ".claude"
         folder.mkdir(exist_ok=True)

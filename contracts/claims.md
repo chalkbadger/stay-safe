@@ -361,9 +361,9 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_sharing_path.py](../tests/overview_lists_findings_first/test_sharing_path.py), [test_skill_sharing.py](../tests/overview_lists_findings_first/test_skill_sharing.py)
 
 - The account warning identifies the skill approvals and the turn they cover. <!-- test_skill_sharing.py::test_one_skill_leads_once_with_turn_and_shareable_rules -->
-- A skill can complete the path with my settings, but separate skills stay separate and a matching ask or deny closes the path. <!-- test_skill_sharing.py::test_only_settings_can_supply_a_missing_step_and_blocks_win -->
+- One skill can complete a path with my settings. A matching ask or deny closes that grant, and I still see the warning if another path remains. <!-- test_skill_sharing.py::test_only_settings_can_supply_a_missing_step_and_blocks_win -->
 - I can locate the skill without seeing private arguments or a token-like folder name. <!-- test_skill_sharing.py::test_custom_home_and_private_arguments -->
-- I see where the edit is approved and which skill field to narrow. <!-- test_skill_sharing.py::test_mixed_path_includes_the_edit_location_and_directs_me_to_the_skill -->
+- I see the settings rule behind the warning, where the edit is approved and which skill field to narrow. <!-- test_skill_sharing.py::test_mixed_path_includes_the_edit_location_and_directs_me_to_the_skill -->
 - Unrelated skill approvals and body text leave the report unchanged. <!-- test_skill_sharing.py::test_unrelated_grants_and_body_text_leave_the_report_unchanged -->
 - The short report shows the sharing risk for the skill turn or an incomplete check instead of an all-clear. <!-- test_short.py::test_skill_warning_or_unchecked_grant_prevents_an_all_clear -->
 - I see first when my approvals together could let outside text run code and reach other people through my account. <!-- test_sharing_path.py::test_overlapping_paths_lead_once_and_withhold_arguments_in_each_format -->

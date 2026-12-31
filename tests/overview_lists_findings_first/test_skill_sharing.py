@@ -63,6 +63,21 @@ class SkillSharing(SkillCase):
                 self.configure(allow=["Bash(git push *)"], **{kind: [block]})
                 self.assertNotIn(SHARE, self.reports()[1, "markdown"], (kind, block))
 
+        self.personal.unlink()
+        self.grant(self.skill, "WebFetch Bash(node *) Bash(git push *)")
+        for kind in ("ask", "deny"):
+            with self.subTest(kind=kind):
+                self.configure(defaultMode="default", **{kind: ["Bash(git push *)"]})
+                reports = self.reports()
+                text = reports[1, "markdown"]
+                self.assertIn(SHARE, text)
+                self.assertNotIn("None of stay-safe's rules matched", text)
+                finding, = json.loads(reports[1, "json"])["risks"]
+                self.assertEqual(finding["title"], SHARE)
+                for phrase in ("WebFetch", "Bash(node *)", ".claude/skills/demo/SKILL.md", "turn that uses"):
+                    self.assertIn(phrase, finding["explanation"])
+                self.assertNotIn("git push", finding["explanation"])
+
     # Why: #466
     def test_custom_home_and_private_arguments(self):
         self.configure(allow=["WebFetch", "Edit"])
@@ -81,7 +96,11 @@ class SkillSharing(SkillCase):
     def test_mixed_path_includes_the_edit_location_and_directs_me_to_the_skill(self):
         self.configure(allow=["WebFetch", "Edit"])
         self.grant(self.skill, "Bash(git push *)")
-        text = self.reports()[1, "markdown"]
+        reports = self.reports()
+        text = reports[1, "markdown"]
+        finding, = [risk for risk in json.loads(reports[1, "json"])["risks"] if risk.get("title") == SHARE]
+        self.assertEqual((finding["rule"], finding["entry"]), ("network_access", "settings-1:permissions.allow.1"))
+        self.assertIn("tool: WebFetch", finding["configured_evidence"])
         self.assertIn("`Edit` at `settings-1:permissions.allow.2`", text)
         opening = text.split("## Claude Code findings")[0]
         self.assertIn("allowed-tools", opening)
