@@ -1451,9 +1451,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                             discovered_files, gaps, sources_read, project_unread,
                                             settings_that_may_not_load)
         gaps.extend(other_projects.gaps(other_results))
-        if risk := other_projects.finding(other_results, other_projects.ENTRY):
-            entries.append({"id": other_projects.ENTRY, "source": other_projects.ENTRY.partition(":")[0],
-                            "name": other_projects.KIND, "kind": other_projects.KIND, "observations": [], "facts": {}})
+        if risk := other_projects.finding(other_results, other_projects.entry_id()):
             risks.append(risk)
         other_projects.public(other_results)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]

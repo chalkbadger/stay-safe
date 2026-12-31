@@ -319,7 +319,7 @@ def other_project_results(entries, rejected, gaps, risks, others, workspace, req
         items = [other_projects.item("Codex", number, one, source if len(requested) > 1 else None)
                  for number, one in enumerate(routes, 1)]
         gaps.extend(other_projects.gaps(items, f"{source}: " if source else ""))
-        if entry and (risk := other_projects.finding(items, entry["id"])):
+        if entry and (risk := other_projects.finding(items, other_projects.entry_id(source))):
             risks.append(risk)
         results.extend(other_projects.public(items))
     return results

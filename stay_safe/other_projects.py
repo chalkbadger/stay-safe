@@ -9,7 +9,7 @@ from .selected_file import WILDCARDS, SelectedInput, absolute, covers, glob_matc
 
 OPTION = "--other-project"
 PLACEHOLDER = "../NAME"
-ENTRY = "other-projects:other_projects"
+SOURCE = "other-projects"
 KIND = "other projects"
 INVALID = f"{OPTION} needs one folder beside the project, as ../NAME. Use --help.\n"
 FULL = f"Use the full {OPTION} option.\n"
@@ -214,6 +214,10 @@ def item(agent, number, routes, source=None):
             "summary": summary(agent, number, commands, file_tools, source), "_routes": routes}
 
 
+def entry_id(snapshot=None):
+    return f"{SOURCE}:{snapshot}" if snapshot else SOURCE
+
+
 def evidence(one):
     routes = [f"command {one[COMMANDS]}"] + ([f"file tools {one[FILE_TOOLS]}"] if FILE_TOOLS in one else [])
     return f"{one['project']}: {', '.join(routes)}"
@@ -243,7 +247,8 @@ def finding(items, entry):
             lines.append(f"{ROUTES[route][0]} can read {numbers(projects)}{access}: {reason}.")
     agent = items[0]["agent"]
     return {"rule": OTHER_PROJECTS.id, "entry": entry, "title": TITLE, "explanation": " ".join(lines),
-            "configured_evidence": [evidence(one) for one in items], "incidents": list(OTHER_PROJECTS.incidents),
+            "configured_evidence": [evidence(one) for one in items], "_footer": "your other projects",
+            "incidents": list(OTHER_PROJECTS.incidents),
             "advice": claude_advice(open_routes, causes_seen) if agent == "Claude Code" else CODEX_ADVICE}
 
 
