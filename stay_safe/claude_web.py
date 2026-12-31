@@ -496,6 +496,8 @@ def approval_effects(risk, rule, blocks, web=None):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
             return
+        if re.fullmatch(r"mcp__[A-Za-z0-9_-]+?__[A-Za-z0-9_-]+", rule) and not rule.endswith("__*"):
+            risk["_mcp_tool"] = claude.name_digest(rule)
         risk["_mcp_grant"] = ("all" if allowed[1] is None else
                               "pull" if allowed[1] == "create_pull_request" else "single")
         return
