@@ -154,10 +154,7 @@ class MessageTextTests(ConfigCase):
             self.assertTrue(any("server identity" in gap for gap in report["inspection_gaps"]))
             self.assertNotIn("private.invalid", json.dumps(report))
 
-    # Why: #1908
-    def test_combined_screen_keeps_message_choices_three_actions_and_overflow(self):
-        folder = self.project(["mcp__post__*", "mcp__repo__*", "Bash(git push:*)", "Bash(rm:*)",
-                               "Bash(npm install:*)", "Edit"])
+    def combined(self, folder):
         home = folder.parent
         (home / ".codex").mkdir()
         (home / ".codex" / "config.toml").write_text(
@@ -170,15 +167,39 @@ class MessageTextTests(ConfigCase):
         lines = run.stdout.splitlines()
         self.assertLessEqual(len(lines), 24, run.stdout)
         self.assertTrue(all(len(line) <= 80 for line in lines), run.stdout)
+        self.assertEqual(len(re.findall(r"^[123]\. ", run.stdout, re.M)), 3, run.stdout)
+        self.assertIn("more like these.", run.stdout)
+        return run
+
+    # Why: #1908
+    def test_combined_screen_keeps_message_choices_three_actions_and_overflow(self):
+        folder = self.project(["mcp__post__*", "mcp__repo__*", "Bash(git push:*)", "Bash(rm:*)",
+                               "Bash(npm install:*)", "Edit"])
+        home = folder.parent
+        run = self.combined(folder)
+        lines = run.stdout.splitlines()
         self.assertIn("Claude: Gmail email, reply, forward (post): Already approved.", lines)
         self.assertIn("Claude: GitHub issue comment, PR reply (repo): Already approved.", lines)
         self.assertIn("Gmail asks by default", run.stdout)
-        self.assertEqual(len(re.findall(r"^[123]\. ", run.stdout, re.M)), 3, run.stdout)
-        self.assertIn("more like these.", run.stdout)
         run = run_home(home, "--workspace", ".", "--records", FILE, "--format", "json", cwd=folder)
         codex, claude = json.loads(run.stdout)["reports"]
         self.assertEqual(self.messages(codex), {})
         self.assertEqual(len(self.messages(claude)), 5)
+
+    # Why: #1908
+    def test_blocked_email_and_comment_fit_beside_remaining_replies_on_the_combined_screen(self):
+        folder = self.project([MAIL, COMMENT, "mcp__post__reply", "mcp__post__forward",
+                               "mcp__repo__add_reply_to_pull_request_comment", "Edit", "Bash(git push:*)",
+                               "Bash(rm:*)", "Bash(npm install:*)"])
+        path = folder / ".claude" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        settings["permissions"]["deny"] = [MAIL, COMMENT]
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        run = self.combined(folder)
+        self.assertIn("email: Blocked.", run.stdout)
+        self.assertIn("issue comment: Blocked.", run.stdout)
+        self.assertIn("reply, forward: Already approved.", run.stdout)
+        self.assertIn("PR reply: Already approved.", run.stdout)
 
     # Why: #1908
     def test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network(self):
