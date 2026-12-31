@@ -10,6 +10,7 @@ from unittest.mock import patch
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from stay_safe.short_report import short_lines
+from tests.claude_scope import ScopeCase
 from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard, section
 
 RULE = "global_instructions_writable"
@@ -142,10 +143,20 @@ class GlobalInstructionState(ConfigCase):
         self.assertIn("Check PreToolUse group 1, hook 1.", screen)
         note, = state_notes(render(report, "markdown"))
         self.assert_note(note, EXACT, "ask", UNKNOWN)
+        self.assertIn(f"`{EXACT}` is in `permissions.ask`", note)
+        for promise in ("ask before", "makes", "blocks"):
+            self.assertNotIn(promise, note)
         self.assertIn("Check PreToolUse: matcher group 1, hook 1.", note)
         other = {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/opt/fictional/guard"}]}]}
         report = self.selected({"permissions": {"defaultMode": "auto", "ask": [EXACT]}, "hooks": other})
         self.assertIn(state_line(YOU), self.screen(report).splitlines())
+
+    # Why: #1916
+    def test_contrasting_selected_files_name_their_file_on_the_short_screen(self):
+        report = self.selected({"permissions": {"defaultMode": "bypassPermissions", "ask": [EXACT]}},
+                               {"permissions": {"defaultMode": "bypassPermissions", "deny": [EXACT]}})
+        state = [line for line in self.screen(report).splitlines() if TITLE in line]
+        self.assertEqual(state, [f"file 1: {state_line(YOU)}", f"file 2: {state_line(BLOCKED)}"])
 
     # Why: #1916
     def test_each_route_closes_on_its_own_and_an_unplaced_spelling_keeps_the_warning(self):
@@ -290,3 +301,38 @@ class GlobalInstructionState(ConfigCase):
                 self.assertEqual(numbered(ask), numbered(none))
                 self.assertEqual(len(numbered(ask)), 3)
                 self.assertRegex(ask, r"(?m)^(\d+ more like these\.|Also found: \d+ more\.)")
+        hooks = {"PreToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "exit 2"}]}]}
+        settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", "ask": [EXACT]}, "hooks": hooks}),
+                            encoding="utf-8")
+        for args, prefix in ((("--agent", "claude"), ""), ((), "Claude: ")):
+            with self.subTest(hook=True, prefix=prefix):
+                run = self.scan(*args)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                lines = run.stdout.splitlines()
+                self.assertLessEqual(len(lines), 24, run.stdout)
+                self.assertLessEqual(max(map(len, lines)), 80, run.stdout)
+                index = lines.index(state_line(UNKNOWN, prefix))
+                self.assertEqual(lines[index + 1].strip(), "Check PreToolUse group 1, hook 1.", run.stdout)
+
+
+class ManagedOnlyRules(ScopeCase):
+    # Why: #1916
+    def test_a_managed_lock_keeps_the_warning_and_gives_no_state_for_ordinary_rules(self):
+        user = {"permissions": {"defaultMode": "bypassPermissions"}}
+        project = {"permissions": {"deny": [EXACT]}}
+        with patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": ""}):
+            for locked in (False, True):
+                with self.subTest(locked=locked):
+                    report = self.discovered(user, project, {"allowManagedPermissionRulesOnly": locked})
+                    screen = "\n".join(short_lines([(report, {})])[0])
+                    markdown = render(report, "markdown")
+                    warnings = [risk for risk in report["risks"] if risk["rule"] == RULE]
+                    if locked:
+                        self.assertEqual(len(warnings), 1)
+                        self.assertNotIn(TITLE, screen)
+                        self.assertNotIn("your global instructions", markdown)
+                        self.assertIn("administrator", warnings[0]["advice"])
+                    else:
+                        self.assertEqual(warnings, [])
+                        self.assertIn(state_line(BLOCKED), screen.splitlines())
+                        self.assertEqual(len(state_notes(markdown)), 1)
