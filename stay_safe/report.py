@@ -3466,6 +3466,8 @@ def sarif_run(report):
     properties = {}
     if account := account_scope(report):
         properties["accountScope"] = account
+    if skill_note := report.get("_skill_note"):
+        properties["skillApprovals"] = skill_note
     if scope := report.get("_startup_scope"):
         properties["startupScope"] = scope
     if LAUNCH_ACCESS in report.get("scope", ()):

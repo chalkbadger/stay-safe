@@ -1,6 +1,7 @@
 # Unreleased
 
 - The short report names GitHub file reads, issue comments and pull request merges approved through Claude Code MCP, and shows whether Codex prompts or approves opening a GitHub issue.
+- Claude Code scans now show actions a personal or project skill approves while in use and identify skill rules that let a hijacked agent reach other people through your account.
 
 - Use `--include-private` to check your private Claude Code settings and approvals together with user and project settings. The report leaves out private names, addresses and command arguments.
 - A linked shell startup file alone no longer makes a scan incomplete. Detailed Claude Code reports count `Read(~/**/.env)` toward home sandbox blocks and lead with sandbox host limits for broad curl approvals.
