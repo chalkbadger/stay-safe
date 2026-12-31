@@ -1,26 +1,36 @@
 from . import approval_decision as answers, claude
-from .claude_web import approvals, covers, permission_layers, strings, table
+from .claude_report_context import LOCAL_GAPS
+from .claude_report_permissions import classifies_all_shell
+from .claude_web import approvals, permission_layers, strings, table
 
 
 def limiting(rule, permissions):
-    allowed = claude.mcp_rule(rule)
     for key in ("deny", "ask"):
-        for data in permissions:
-            for block in strings(table(data.get("permissions")).get(key)):
-                if allowed:
-                    other = claude.mcp_rule(block)
-                    if other and claude.mcp_reach(other, allowed) == "all":
-                        return key
-                elif covers(block, rule) or bash_overlap(block, rule):
-                    return key
+        if any(covers(block, rule) for data in permissions for block in strings(table(data.get("permissions")).get(key))):
+            return key
     return None
 
 
-def bash_overlap(block, rule):
+def trailing(spec):
+    return spec[:-2] + " *" if spec.endswith(":*") else spec
+
+
+def covers(block, rule):
+    if block == rule:
+        return True
+    allowed, other = claude.mcp_rule(rule), claude.mcp_rule(block)
+    if allowed and other:
+        return other[1] is None and other[0] == allowed[0]
     match, other = claude.RULE.fullmatch(rule), claude.RULE.fullmatch(block)
-    if not (match and other and match[1] == other[1] == "Bash" and match[2]):
+    if not (match and other and match[1] == other[1]):
         return False
-    return claude.bash_matches(other[2], match[2].removesuffix(":*").removesuffix(" *"))
+    denied, approved = other[2], match[2]
+    if denied in (None, "*"):
+        return True
+    denied = trailing(denied)
+    if approved is None or not denied.endswith("*") or "*" in denied[:-1]:
+        return False
+    return trailing(approved).startswith(denied[:-1])
 
 
 def limit_allowances(risks, readers, scopes, resolution, discovered):
@@ -51,17 +61,19 @@ def place(source, files):
 
 def deciding_hooks(report, source, files):
     found = []
-    for entry_id, facts in report.get("_hooks", {}).items():
+    managed = report.get("_managed_hooks", {})
+    for entry_id, facts in {**report.get("_hooks", {}), **managed}.items():
         origin = entry_id.partition(":")[0]
         if facts.get("turned_off") or facts.get("managed_hook_block"):
             continue
-        if source is not None and not report["_discovered"] and origin != source:
+        if source is not None and not report["_discovered"] and origin != source and entry_id not in managed:
             continue
         for record in facts.get("handlers", ()):
             if (record["event"] in claude.DECISION_EVENTS and not record["background"]
                     and record["if_state"] != "never_runs" and not record.get("http_blocked")
                     and claude.supported(record)):
-                found.append((record, f"{hook_name(record)} in {place(origin, files)}", short_name(record)))
+                where = f"managed `{origin}`" if entry_id in managed else place(origin, files)
+                found.append((record, f"{hook_name(record)} in {where}", short_name(record)))
     return found
 
 
@@ -70,24 +82,30 @@ def receives(record, tools):
         return True
     if tools == "mcp":
         return record["mcp_match"]
+    if isinstance(tools, tuple):
+        names = record.get("mcp_names")
+        return names is None or tools[1] in names
     return any(tool in record.get("receives", ()) for tool in tools)
 
 
 def risk_tools(risk):
     notes = risk.get("configured_evidence", ())
     if risk.get("_mcp_grant") or "_github_action" in risk or risk.get("rule") == "approved_mcp_tools":
-        return "mcp"
+        return exact_tool(risk) or "mcp"
     tools = [note.removeprefix("tool: ") for note in notes if note.startswith("tool: ")]
     if any(risk.get(key) for key in ("_approved_commands", "_delete_grant", "_install_grant", "_web_command")):
         tools.append("Bash")
     return tools or "any"
 
 
+def exact_tool(risk):
+    return ("mcp", risk["_mcp_tool"]) if risk.get("_mcp_tool") else None
+
+
 BASH_TITLES = {"Run any code", "Publish code", "Merge code", "Publish and merge code", "Install packages",
                "Send your files out", "Delete files", "Share code", "Install plugins", "Run any command"}
 TITLE_TOOLS = {"Edit files": ["Edit", "Write"], "Read your SSH keys": ["Read"], "Read credential files": ["Read"],
-               "Fetch web pages": ["WebFetch"], "Use every tool on a server": "mcp", "Open pull requests": "mcp",
-               "Use a server tool": "mcp"}
+               "Fetch web pages": ["WebFetch"]}
 
 
 def action_decision(risk, title, report):
@@ -129,6 +147,8 @@ def base_answer(risk, report):
         if any(claude.decision_hook(record) for record in handlers):
             return answers.UNKNOWN
         return answers.ALREADY_APPROVED if any(note.startswith("SessionStart:") for note in notes) else None
+    if rule == "auto_mode_peer_messages":
+        return answers.AI if risk.get("_classified") else answers.ALREADY_APPROVED
     if rule == "network_access" and "HTTP hook" in notes:
         return answers.ALREADY_APPROVED
     if rule != "commands_without_prompts" and (notes == ["auto"] or report["_implicit_auto"] and (
@@ -137,16 +157,46 @@ def base_answer(risk, report):
     if risk.get("_bypass_enabled") or notes == ["bypassPermissions"] or rule == "accept_edits":
         return answers.ALREADY_APPROVED
     if ".permissions.allow." in "." + risk["entry"].partition(":")[2] or risk.get("_skill_grant"):
+        tools = risk_tools(risk)
+        if risk["entry"].partition(":")[0] in report["_classified"] and isinstance(tools, list) and (
+                "Bash" in tools or "PowerShell" in tools):
+            return answers.AI
         return answers.ALREADY_APPROVED
     return None
 
 
+UNREAD = {"event": "PreToolUse", "invalid": ["matcher"], "mcp_match": True, "receives": []}
+UNREAD_GAPS = ((claude.UNREAD_PLUGINS, "enabled plugin hooks"), ("hooks stay unchecked", "enabled plugin hooks"),
+               *((gap, ".claude/settings.local.json") for gap in LOCAL_GAPS))
+
+
+def unread_evidence(report, source, files):
+    labels = [label for gap in report["inspection_gaps"] for text, label in UNREAD_GAPS
+              if text in gap
+              and (report["_discovered"] or gap.partition(": ")[0] in (source, gap))]
+    labels += [f"`{(files or {}).get(name, name)}`" for name in report["_settings_that_may_not_load"]
+               if report["_discovered"] or name == source]
+    return [(UNREAD, f"{label} (may not load)" if label.startswith("`") else f"{label} (not read)", label)
+            for label in dict.fromkeys(labels)]
+
+
+def classified_sources(report):
+    entries = {entry["id"]: entry for entry in report["catalog"]}
+    scopes = report.get("_source_scopes", {})
+    if report["_discovered"]:
+        sources = list(scopes) or sorted({entry_id.partition(":")[0] for entry_id in entries})
+        on = bool(report["_auto_sources"]) and classifies_all_shell(sources, entries, scopes)
+        return {risk["entry"].partition(":")[0] for risk in report["risks"]} if on else set()
+    return {source for source in report["_auto_sources"] if classifies_all_shell((source,), entries, {})}
+
+
 def label(report, files=None):
+    report["_classified"] = sorted(classified_sources(report))
     hooks = {}
     for risk in report["risks"]:
         source = risk["entry"].partition(":")[0]
         if source not in hooks:
-            hooks[source] = deciding_hooks(report, source, files)
+            hooks[source] = deciding_hooks(report, source, files) + unread_evidence(report, source, files)
         base = base_answer(risk, report)
         risk["_base_decision"] = base
         decision, check = settle(base, risk_tools(risk), hooks[source])
@@ -159,7 +209,8 @@ def label(report, files=None):
             risk["_who_check"] = check
     report["_deciding"] = hooks
     if report.get("_edit_tools"):
-        report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"], deciding_hooks(report, None, files))
+        report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"],
+                                          deciding_hooks(report, None, files) + unread_evidence(report, None, files))
 
 
 def with_decision(risk):
@@ -181,3 +232,7 @@ def merge(decisions):
         if decision in found:
             return decision
     return next(iter(found), None) if len(found) == 1 else (answers.UNKNOWN if found else None)
+
+
+def unread_plugins(report, source, files):
+    return unread_evidence(report, source, files)
