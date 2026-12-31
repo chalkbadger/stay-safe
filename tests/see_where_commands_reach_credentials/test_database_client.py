@@ -185,3 +185,29 @@ runpy.run_module("stay_safe", run_name="__main__")
         self.assertIn("plain text", report)
         self.assertIn("only when it recognizes", report)
         self.assertNotRegex(report, PAIR)
+
+    # Why: #1915
+    def test_a_project_override_changes_which_address_commands_could_receive(self):
+        agent_home(self.root, claude=self.settings("user.json", allow=[PSQL], database=True).read_text(encoding="utf-8"))
+        folder = self.project / ".claude"
+        folder.mkdir()
+        for env, paired in (({"DATABASE_URL": ""}, False), ({"DATABASE_URL": "second-private-address"}, True),
+                            ({"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}, False)):
+            with self.subTest(names=list(env), paired=paired):
+                (folder / "settings.json").write_text(json.dumps({"env": env}), encoding="utf-8")
+                report = self.scan("--agent", "claude", "--include-private")
+                self.assertNotIn("second-private-address", report)
+                self.assertIn("plain text", report)
+                self.assertEqual(len(PAIR.findall(report)), int(paired))
+                if paired:
+                    self.assertIn("Already approved.", next(line for line in report.splitlines() if PAIR.search(line)))
+                else:
+                    self.assertNotIn("gets `DATABASE_URL` from", report)
+
+    # Why: #1915
+    def test_moving_the_approval_to_ask_keeps_the_direct_decision(self):
+        path = self.settings("moved.json", ask=[PSQL], database=True)
+        report = self.selected(path)
+        self.assertRegex(report, PAIR)
+        self.assertIn("You decide.", report)
+        self.assertIn("plain text", report)
