@@ -121,7 +121,7 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                     self.assertIn("Claude Code: read allowed", output)
                     self.assertEqual(output.count(INPUT), 1)
                 if args == ("--format", "sarif"):
-                    result, = [r for r in json.loads(output)["runs"][0]["results"] if r["ruleId"] == RULE]
+                    result, = [r for r in json.loads(output)["runs"][0]["results"] if r["ruleId"] == RULE and r["level"] == "warning"]
                     output = result["message"]["text"]
                 self.assertIn("Command send: Already approved.", plain(output))
                 self.assertIn(INPUT, plain(output))
