@@ -693,7 +693,8 @@ class ShortReport(ConfigCase):
                             self.assertIn("Also found: 4 more.", text)
                     else:
                         self.assertNotIn("turns off the sandbox", text)
-        text = self.scan("--config", str(self.config(off)), "--config", str(second)).stdout
+        second = self.config(off, "second.toml")
+        text = self.scan("--agent", "codex", "--config", str(self.config(off)), "--config", str(second)).stdout
         self.check_warning_screen(text)
         for source in ("config-1", "config-2"):
             self.assertEqual(text.count(source + " turns off the sandbox"), 1)
@@ -712,6 +713,10 @@ class ShortReport(ConfigCase):
         self.assertIn(warning, text.partition("Your agent can do")[0])
         self.assertIn("Claude: Run any code", text)
         self.assertIn(warning, self.scan("--agent", "codex", "--startup-summary").stdout)
+        self.config('sandbox_mode="danger-full-access"', self.home / ".codex/config.toml")
+        text = self.scan().stdout
+        self.check_warning_screen(text)
+        self.assertIn(warning, text.partition("Your agent can do")[0])
 
     # Why: #1865
     def test_address_warning_never_sits_beside_the_all_clear(self):
