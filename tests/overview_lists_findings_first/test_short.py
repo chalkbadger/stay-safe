@@ -60,6 +60,21 @@ class ShortReport(ConfigCase):
                 self.assertIn("See it all:", result.stdout)
                 self.assertNotIn("logins", result.stdout)
 
+        user = self.home / ".claude/settings.json"
+        project = self.project / ".claude/settings.json"
+        user.parent.mkdir()
+        project.parent.mkdir()
+        for source in ("user", "project"):
+            with self.subTest(source=source):
+                if source == "user":
+                    user.write_text('{"permissions":{"allow":["Bash"]},"sandbox":{"network":{"httpProxyPort":null}}}')
+                else:
+                    user.write_text('{"permissions":{"defaultMode":"auto"}}')
+                    project.write_text('{"sandbox":{"enabled":true,"network":{"httpProxyPort":null}}}')
+                result = self.scan()
+                self.assertIn("See it all:", result.stdout)
+                self.assertNotIn("logins", result.stdout)
+
     # Why: #1862
     def test_combined_scan_offers_logins_once_and_startup_leaves_it_out(self):
         agent_home(self.root, claude='{"permissions":{"defaultMode":"auto"}}',

@@ -285,8 +285,8 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
-- When commands can read saved login files, I see one command to find and cancel old logins after the full report command, including when offered a fix. <!-- test_short.py::test_file_reads_end_the_redirected_scan_with_one_logins_command, test_short.py::test_logins_follows_fix_and_full_with_the_same_launcher, test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
-- Without a finding that commands can read login files, I see no checklist command. <!-- test_short.py::test_no_logins_command_for_inactive_settings_keychain_environment_or_gaps -->
+- When the scan reports that commands can read saved login files based on settings it expects to load, I see one command to find and cancel old logins after the full report command, including when offered a fix. <!-- test_short.py::test_file_reads_end_the_redirected_scan_with_one_logins_command, test_short.py::test_logins_follows_fix_and_full_with_the_same_launcher, test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
+- When the scan finds no such access or reports it only through settings that may not load, I see no checklist command. <!-- test_short.py::test_no_logins_command_for_inactive_settings_keychain_environment_or_gaps -->
 - At startup I see the warning without the checklist command. <!-- test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
 - Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
 - When a saved approval can run and its risk is unclear, I see the count instead of an all-clear. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only -->
