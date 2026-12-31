@@ -1,19 +1,5 @@
 from . import approval_decision as answers, claude
-from .claude_web import approval_effects, approvals, covers, permission_layers, strings, table
-
-def action_titles(rule, evidence):
-    from .short_report import claude_actions
-    probe = {"rule": "saved_approval", "configured_evidence": evidence}
-    approval_effects(probe, rule, [])
-    return [(rank, title) for rank, title, _, _ in claude_actions(probe, {}, False)]
-
-
-def rule_evidence(rule):
-    match = claude.RULE.fullmatch(rule)
-    if not match or match[1] != "Bash":
-        return ["tool: " + (match[1] if match else rule)]
-    words = (match[2] or "").removesuffix(":*").split()
-    return ["tool: Bash", *(["program: " + words[0]] if words else [])]
+from .claude_web import approvals, covers, permission_layers, strings, table
 
 
 def limiting(rule, permissions):
@@ -39,41 +25,15 @@ def bash_overlap(block, rule):
 
 def limit_allowances(risks, readers, scopes, resolution, discovered):
     by_entry = {risk["entry"]: risk for risk in risks}
-    rule_actions = []
-    snapshots = {None: None} if discovered else {source: source for source in readers}
-    for key, source in snapshots.items():
+    for source in [None] if discovered else list(readers):
         _, permissions, _ = permission_layers(readers, scopes, resolution, source)
-        limited = set()
-        hidden = set()
         for name, reader in readers.items():
             if source and name != source:
                 continue
             for number, rule in approvals(reader.web_settings):
                 risk = by_entry.get(f"{name}:permissions.allow.{number}")
-                if not (limit := limiting(rule, permissions)):
-                    continue
-                if not risk:
-                    hidden.update(title for _, title in action_titles(rule, rule_evidence(rule)))
-                    continue
-                risk["_limit"] = limit
-                risk["_limited_actions"] = action_titles(rule, risk["configured_evidence"])
-                limited.update(title for _, title in risk["_limited_actions"])
-        for name, reader in readers.items():
-            if source and name != source:
-                continue
-            rules = table(reader.web_settings.get("permissions"))
-            for kind in ("deny", "ask"):
-                for number, rule in enumerate(strings(rules.get(kind)), 1):
-                    if not isinstance(rule, str) or not rule.startswith("Bash"):
-                        continue
-                    if kind == "ask" and limiting(rule, [{"permissions": {"deny": [
-                            block for data in permissions for block in strings(table(data.get("permissions")).get("deny"))]}}]):
-                        continue
-                    for rank, title in action_titles(rule, rule_evidence(rule)):
-                        if title not in limited:
-                            limited.add(title)
-                            rule_actions.append((name, kind, number, rank, title, title in hidden))
-    return rule_actions
+                if risk and (limit := limiting(rule, permissions)):
+                    risk["_limit"] = limit
 
 
 def hook_name(record):
@@ -198,33 +158,15 @@ def label(report, files=None):
         if check:
             risk["_who_check"] = check
     report["_deciding"] = hooks
-    notes = []
-    for source, kind, number, rank, title, shown in report.pop("_rule_actions", ()):
-        if source not in hooks:
-            hooks[source] = deciding_hooks(report, source, files)
-        base = answers.BLOCKED if kind == "deny" else answers.YOU
-        decision, check = settle(base, ["Bash"], hooks[source])
-        text = f"{title} under rule {number} in `permissions.{kind}`: {decision}"
-        if check:
-            text += f" Check {check[0]}."
-        if shown:
-            report.setdefault("_limited_rules", []).append((source, decision, title, check))
-        notes.append({"id": f"{source}:permissions.{kind}.{number}:decision", "source": source,
-                      "name": "decision", "kind": "setup note", "observations": [text], "decision": decision})
-    report["catalog"].extend(notes)
     if report.get("_edit_tools"):
         report["_edit_decision"] = settle(answers.ALREADY_APPROVED, ["Edit", "Write"], deciding_hooks(report, None, files))
 
 
-def decision_text(risk):
+def with_decision(risk):
+    if "decision" not in risk or risk["rule"] in ("codex_ai_approval_reviewer", "commands_without_prompts"):
+        return ""
     check = risk.get("_who_check")
-    return f"{risk['decision']} Check {check[0]}." if check else risk["decision"]
-
-
-def with_decision(text, risk):
-    if "decision" not in risk or risk["decision"] in (text or ""):
-        return text
-    return f"{text}\n\n*Who decides:* {decision_text(risk)}" if text else f"*Who decides:* {decision_text(risk)}"
+    return f"*Who decides:* {risk['decision']}" + (f" Check {check[0].rsplit(' in `', 1)[0]}." if check else "")
 
 
 def screen_reason(decision, reason):

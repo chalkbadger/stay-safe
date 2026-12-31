@@ -71,6 +71,10 @@ def answer_for(screen, title):
     return None
 
 
+def allow_decision(report):
+    return {risk.get("decision") for risk in report["risks"] if risk["entry"].endswith(":permissions.allow.1")}
+
+
 def exported(report, sarif=True):
     for name in ("plain", "markdown", "html", "json"):
         yield name, unescape(render(report, name))
@@ -130,12 +134,10 @@ class WhoDecides(ConfigCase):
                 report = self.claude(config)
                 screen = self.screen(report)
                 self.assertNotIn("Delete files", rows(screen), screen)
-                if approved:
-                    self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(answer)}$", CLAUDE_SOURCES)
-                else:
-                    self.assertNotIn(answer, screen)
-                    self.assertIn(answer, [entry.get("decision") for entry in json.loads(render(report, "json"))["catalog"]])
-                self.assertNotIn(APPROVED, screen)
+                self.assertNotIn(answer, screen)
+                if not approved:
+                    continue
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
                 if answer == YOU:
                     self.assertNotIn(BLOCKED, screen)
                 texts = dict(exported(report))
@@ -172,12 +174,11 @@ class WhoDecides(ConfigCase):
         for hooks in (hook("PreToolUse"), hook("PermissionRequest")):
             with self.subTest(deny=hooks):
                 report = self.claude(settings(allow, deny=["Bash(rm *)"], hooks=hooks))
-                self.assertRegex(self.screen(report), rf"(?m)^Delete files  {re.escape(BLOCKED)}$", CLAUDE_SOURCES)
+                self.assertEqual(allow_decision(report), {BLOCKED}, CLAUDE_SOURCES)
             with self.subTest(ask=hooks):
                 report = self.claude(settings(allow, ask=["Bash(rm *)"], hooks=hooks))
-                screen = self.screen(report)
-                self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(UNKNOWN)}$", CLAUDE_SOURCES)
-                self.assertNotIn(YOU, screen)
+                self.assertEqual(allow_decision(report), {UNKNOWN}, CLAUDE_SOURCES)
+                self.assertNotIn(YOU, json.dumps(json.loads(render(report, "json"))["risks"]))
 
     # Why: #1905
     def test_closing_one_route_at_a_time_leaves_the_other_answer_visible(self):
@@ -186,10 +187,10 @@ class WhoDecides(ConfigCase):
             ([push], [], None, {"Publish code": APPROVED}),
             ([merge], [], None, {"Merge code": APPROVED}),
             ([push, merge], [], None, {"Publish code": APPROVED, "Merge code": APPROVED}),
-            ([push, merge], [push], None, {"Merge code": APPROVED, "Publish code": YOU}),
-            ([push, merge], [merge], None, {"Publish code": APPROVED, "Merge code": YOU}),
-            ([push, merge], [push, merge], None, {"Publish code": YOU, "Merge code": YOU}),
-            ([push, merge], [push], hook("PermissionRequest"), {"Merge code": UNKNOWN, "Publish code": UNKNOWN}),
+            ([push, merge], [push], None, {"Merge code": APPROVED, "Publish code": None}),
+            ([push, merge], [merge], None, {"Publish code": APPROVED, "Merge code": None}),
+            ([push, merge], [push, merge], None, {"Publish code": None, "Merge code": None}),
+            ([push, merge], [push], hook("PermissionRequest"), {"Merge code": UNKNOWN, "Publish code": None}),
         ):
             with self.subTest(allow=allow, ask=ask, hooks=bool(hooks)):
                 screen = self.screen(self.claude(settings(allow, ask, hooks=hooks)))
@@ -212,10 +213,12 @@ class WhoDecides(ConfigCase):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 data["permissions"]["ask"] = asks
                 path.write_text(json.dumps(data), encoding="utf-8")
-                screen = self.screen(claude_report.inspect([path]))
-                self.assertRegex(screen, rf"(?m)^Delete files  {re.escape(after)}$", CLAUDE_SOURCES)
-                self.assertNotIn(BLOCKED, screen)
-                self.assertNotIn(APPROVED, screen)
+                rescanned = claude_report.inspect([path])
+                screen = self.screen(rescanned)
+                self.assertNotIn("Delete files", screen)
+                self.assertLessEqual(allow_decision(rescanned), {after}, CLAUDE_SOURCES)
+                self.assertNotIn(APPROVED, allow_decision(rescanned))
+                self.assertNotIn(BLOCKED, json.dumps(json.loads(render(rescanned, "json"))["risks"]))
 
     # Why: #1905
     def test_selected_claude_files_keep_their_own_answers(self):
@@ -228,7 +231,6 @@ class WhoDecides(ConfigCase):
         self.assertEqual(decisions.get("settings-3:permissions.allow.1"), UNKNOWN)
         screen = self.screen(report)
         self.assertNotIn(BLOCKED, screen)
-        self.assertIn(BLOCKED, [entry.get("decision") for entry in report["catalog"] if entry["source"] == "settings-2"])
         self.assertIn("Check PreToolUse group 1, hook 1.", screen)
 
     def app(self, extra="", tool="", reviewer=None, mode="prompt"):

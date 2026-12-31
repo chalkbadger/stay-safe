@@ -286,7 +286,6 @@ def action_list(runs):
     routes = []
     sandboxes = {}
     qualified = {}
-    limited = {}
     checks = {}
     flags = total = gaps = local = scripts = 0
     unrated = {"exact": 0, "broader": 0}
@@ -317,10 +316,6 @@ def action_list(runs):
             label = f"{agent}: {title}" if len(runs) > 1 else title
             actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {},
                                     "decisions": [approval_decision.ALREADY_APPROVED]}
-        for _, decision, title, check in report.get("_limited_rules", ()):
-            limited.setdefault((prefix, decision), {})[title] = None
-            if check:
-                checks[check[1]] = None
         modes = {risk["entry"].partition(":")[0]: risk["configured_evidence"][0].lstrip(":")
                  for risk in report["risks"] if risk["rule"] in ("unrestricted_filesystem", "workspace_write_without_prompts")
                  and risk["configured_evidence"]}
@@ -367,11 +362,6 @@ def action_list(runs):
             elif claude:
                 if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
-                if risk.get("_limited_actions") and "_github_action" not in risk:
-                    for _, title in risk["_limited_actions"]:
-                        limited.setdefault((prefix, risk["decision"]), {})[title] = None
-                    if check := risk.get("_who_check"):
-                        checks[check[1]] = None
                 if risk.get("_project_script"):
                     scripts += 1
                 if scope := risk.get("_unrated"):
@@ -421,8 +411,6 @@ def action_list(runs):
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
-    for (prefix, decision), titles in limited.items():
-        qualified[prefix + ", ".join(titles), decision] = None
     ranked = sorted(actions.items(), key=lambda pair: (pair[0][0], pair[1].get("secondary", False)))
     for _, item in ranked[:3]:
         for snapshot in item.get("sandboxes", ()):
@@ -481,7 +469,7 @@ UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
 
 
-def short_content(runs, startup=""):
+def short_content(runs, startup="", crowded=False):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
@@ -536,12 +524,12 @@ def short_content(runs, startup=""):
                 lines.append(f"{number}. {title}  see --full for the approvals")
                 continue
             elif len(cause) <= 80:
-                lines.extend([cause.rstrip(), "    " + decision])
+                lines.extend([cause.rstrip()] if crowded else [cause.rstrip(), "    " + decision])
             else:
                 lines.append(f"{number}. {title}  {decision}")
             for target, asks in item["targets"].items():
                 targets.setdefault(target, []).extend(asks)
-        if shared and shared != approval_decision.ALREADY_APPROVED:
+        if shared and shared != approval_decision.ALREADY_APPROVED and not crowded:
             line = f"1-{min(len(actions), 3)}: {shared}"
             if shared == approval_decision.UNKNOWN and checks and len(f"{line} Check {checks[0]}.") <= 80:
                 line += f" Check {checks.pop(0)}."
@@ -592,7 +580,7 @@ def short_content(runs, startup=""):
     for title, state in qualified:
         line = f"{title}  {state}"
         lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
-    if checks and any(approval_decision.UNKNOWN in line for line in lines):
+    if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
         lines.extend(screen_rows(f"Check {checks[0]}."))
     if flags:
         counts.append(f"Startup flags: {flags}.")
@@ -687,9 +675,9 @@ def can_read_logins(runs):
     return False
 
 
-def short_report(runs, args):
+def short_report(runs, args, crowded=False):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
-    lines, targets, routes, sandbox = short_content(runs)
+    lines, targets, routes, sandbox = short_content(runs, crowded=crowded)
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
@@ -728,9 +716,10 @@ def short_report(runs, args):
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     screen = gateway_screen(routes, lines)
     edit_start = "Back up once and keep the first backup out of Git:"
-    if len(screen) == 25 and edit_start in lines and lines[lines.index(edit_start) - 1] == "" and any(
-            approval_decision.UNKNOWN in line or approval_decision.AI in line for line in lines):
+    if len(screen) > 24 and edit_start in lines and lines[lines.index(edit_start) - 1] == "" and any(
+            re.match(r"1-\d: |    (Another AI decides|We couldn't determine who decides)\.$", line) for line in lines):
         del lines[lines.index(edit_start) - 1]
+        footer -= 1
         screen = gateway_screen(routes, lines)
     if len(screen) > 24 and any(report.get("sandbox_decisions") for report, _ in runs):
         screen = list(filter(bool, screen))
@@ -747,4 +736,8 @@ def short_report(runs, args):
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
+    if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
+                             for line in lines) and (
+            len(screen) > 24 or "To change these, see the steps in --full." in screen):
+        return short_report(runs, args, crowded=True)
     return "\n".join([*screen, ""])

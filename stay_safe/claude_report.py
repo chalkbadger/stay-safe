@@ -1372,7 +1372,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     prompted, edit_tools, skill_actions, skill_details = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
         unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps, chrome_route)
-    rule_actions = claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered)
+    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered)
     limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
     if limit:
         report_scope.insert(account_position, limit)
@@ -1457,7 +1457,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
     login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
-    report = {"format_version": 3, "harness": HARNESS, "_rule_actions": rule_actions, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+    report = {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
@@ -1789,7 +1789,6 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                          user_settings_location=user_settings_location,
                                          sandbox_edit_path=sandbox_edit_path,
                                          change_reference=change_references.get(number))
-        step = claude_decisions.with_decision(step, risk)
         if risk["rule"] == MODEL_GATEWAY.id and "_launch_location" not in risk and not gateway_check_shown:
             step += ("\n\n*Check:* In a project you trust, type `/status` in Claude Code "
                      "to see the address and proxy it's using.")

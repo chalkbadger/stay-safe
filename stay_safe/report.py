@@ -1891,8 +1891,6 @@ def set_finding_text(risk, contexts):
         return
     title, opening, evidence, step = words
     rule = risk["rule"]
-    if rule in ("automatic_tools", "destructive_tools") and risk["entry"].partition(":")[2].startswith("apps."):
-        step = with_decision(step, risk)
     risk["_presentation"] = title, opening, evidence, step
     if rule in (HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, WORKSPACE_WRITES.id, MODEL_GATEWAY.id,
                 KUBERNETES_MCP.id, MCP_READ_ONLY_WARNING.id, MCP_PACKAGE_ADVISORY.id):
@@ -3136,6 +3134,8 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
     else:
         configured = "; ".join(risk["configured_evidence"])
     footer = "" if compact or launch else f"*Rule {label} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"
+    if footer and risk["rule"] not in ("automatic_tools", "destructive_tools") and (decision := with_decision(risk)):
+        footer = f"{decision}\n\n{footer}"
     return evidence, footer
 
 
