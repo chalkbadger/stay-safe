@@ -3022,6 +3022,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
             "mcp_match": mcp_matchable(matcher),
+            "receives": sorted(matcher_coverage(matcher, "Bash", "Read", "Edit", "Write", "WebFetch", "Agent")),
             **({"bash_match": parse_matcher(matcher) is None or bool(matcher_coverage(matcher, "Bash"))}
                if event == "PermissionRequest" else {}),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),

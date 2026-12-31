@@ -519,7 +519,7 @@ def unrated_scope(spec):
     return "exact" if re.fullmatch(r"[a-zA-Z0-9_./+-]+(?: [a-zA-Z0-9_./:@%+=,-]+)*", spec) else "broader"
 
 
-def approval_effects(risk, rule, blocks):
+def approval_effects(risk, rule, blocks, web=None):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
             return
@@ -536,6 +536,10 @@ def approval_effects(risk, rule, blocks):
             risk["_approved_commands"] = {code: rule}
         return
     if not match[2]:
+        return
+    if (command := web_command(rule)) in ("curl", "wget", "gh api"):
+        if web is None or rule in web:
+            risk["_web_commands"] = {risk["entry"]: command}
         return
     pattern = match[2].removesuffix(":*").removesuffix(" *")
     if any(claude.bash_matches(other[2], pattern) for block in blocks
@@ -562,8 +566,6 @@ def approval_effects(risk, rule, blocks):
             risk["_unrated"] = unrated_scope(match[2])
     elif "program: rm" in risk["configured_evidence"]:
         risk["_delete_grant"] = rule if pattern in ("rm", "rm -rf") else None
-    elif web_command(rule) in ("curl", "wget", "gh api"):
-        risk["_web_command"] = web_command(rule)
     else:
         risk["_unrated"] = unrated_scope(match[2])
 
@@ -585,6 +587,7 @@ def approval_label(rule, blocks):
 def skill_actions(grants, layers, blocks, shown, gaps):
     from .short_report import claude_actions
     actions = set()
+    commands = {}
     details = []
     auto = auto_mode(layers)
     for location, rules in grants:
@@ -604,7 +607,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
             if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
                 continue
             notes = observations.get(f"permissions.allow.{number}", [])
-            risk = {"rule": "saved_approval", "configured_evidence": notes}
+            risk = {"rule": "saved_approval", "configured_evidence": notes, "entry": (location, number)}
             if number in files or rule in EDIT_RULES:
                 risk["rule"] = "file_grant"
             elif not notes:
@@ -615,6 +618,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
                 risk["rule"] = "network_access"
             else:
                 approval_effects(risk, rule, blocks)
+                commands.update(risk.get("_web_commands", {}))
             choices = [(rank, title) for rank, title, _, _ in claude_actions(risk, {}, False)]
             if risk.get("_unrated"):
                 choices.append((6, "Run an approved command"))
@@ -626,7 +630,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
         if labels:
             pairs = [title + " (" + ", ".join(f"`{item}`" for item in items) + ")" for title, items in labels.items()]
             details.append(", ".join(pairs) + f" from `allowed-tools` in `{location}`.")
-    return sorted(actions), details
+    return sorted(actions), details, commands
 
 
 def reaches_account(path):
@@ -689,7 +693,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     edit_tools = []
-    actions, details = [], []
+    actions, details, skill_commands = [], [], {}
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
     edit_locations = {}
@@ -723,7 +727,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                                            "and restores it when you leave.")
                 risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
             if risk and not program and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
-                approval_effects(risk, rule, blocks)
+                approval_effects(risk, rule, blocks, web)
                 origin = risk["entry"].partition(":")[0]
                 if (discovered and not hosted and origin not in may_not_load and scopes.get(origin) in ("user", "project")
                         and rule.startswith("Bash(") and rule != "Bash(*)" and rule.isprintable()
@@ -742,7 +746,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if discovered and grants and not locked:
             shown = set()
             skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown)
-            actions, details = skill_actions(grants, layers, blocks, shown, gaps)
+            actions, details, skill_commands = skill_actions(grants, layers, blocks, shown, gaps)
             if skill:
                 anchor, active, path = skill
                 if anchor["entry"] not in by_entry:
@@ -861,6 +865,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     anchor.setdefault("_approved_commands", {}).update(risk["_approved_commands"])
                     if risk.get("_broad_git"):
                         anchor["_broad_git"] = True
+                if id(risk) in consumed and risk.get("_web_commands") and risk is not anchor:
+                    if risk["entry"].partition(":")[0] not in may_not_load:
+                        anchor.setdefault("_web_commands", {}).update(risk["_web_commands"])
                 if id(risk) in consumed and "_skill_warning" in risk:
                     anchor["_skill_source"] = risk["_skill_source"]
                     anchor["_skill_warning"] = risk["_skill_warning"]
@@ -904,7 +911,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted, list(dict.fromkeys(edit_tools)), actions, details
+    return prompted, list(dict.fromkeys(edit_tools)), actions, details, skill_commands
 
 
 LOCAL_CURL = re.compile(

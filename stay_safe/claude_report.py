@@ -5,7 +5,7 @@ from pathlib import Path, PureWindowsPath
 
 from . import claude_env
 from .save import quote_path
-from . import chalkbadger_data, claude, claude_asks, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -1373,9 +1373,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             chrome_route = True
         chrome["explanation"] += " " + prompts
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
-    prompted, edit_tools, skill_actions, skill_details = promote(
+    prompted, edit_tools, skill_actions, skill_details, skill_commands = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
         unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps, chrome_route)
+    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered)
     limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
     if limit:
         report_scope.insert(account_position, limit)
@@ -1460,7 +1461,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
     login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
-    return {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+    report = {"format_version": 3, "harness": HARNESS, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
@@ -1470,6 +1471,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_short_logins": short_logins,
             "_login_count": login_count,
             "_skill_actions": skill_actions,
+            "_skill_commands": skill_commands,
             "_skill_note": skill_note,
             "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
             "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
@@ -1526,7 +1528,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_user_settings_location": user_settings_location,
             "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "private", "from_plugin",
                                                                     "from_project", "plugin_advice", "failure_context",
-                                                                    "managed_hook_block",
+                                                                    "managed_hook_block", "turned_off",
                                                                     "http_list_matched")
                                     if key in entry["facts"]}
                        for entry in entries if entry["kind"] == "hook"},
@@ -1535,6 +1537,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
+    claude_decisions.label(report, discovered_files)
+    return report
 
 
 def duplicate_mcp_notes(definitions):

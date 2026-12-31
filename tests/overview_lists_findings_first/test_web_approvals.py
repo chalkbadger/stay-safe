@@ -37,6 +37,18 @@ class WebApprovals(OverviewCase):
                                          discovered=True, scopes=["user", "project"],
                                          discovered_files={"settings-1": "user", "settings-2": "project"})
 
+    # Why: #1906
+    def test_file_sending_keeps_both_full_report_controls(self):
+        pair = ["Bash(curl *)", "Bash(gh api *)"]
+        for rules in (pair, pair[::-1]):
+            found = self.scan(settings(*rules))
+            for fmt in ("plain", "markdown", "json", "html", "sarif"):
+                with self.subTest(rules=rules, fmt=fmt):
+                    text = render(found, fmt)
+                    for term in (*rules, "settings-1:permissions.allow.1", "settings-1:permissions.allow.2",
+                                 "sandbox.network.allowedDomains"):
+                        self.assertIn(term, text)
+
     # Why: #1700
     def test_broad_approvals_lead_in_each_format_and_name_the_rule(self):
         for rule in ["Bash", "Bash(*)", "WebFetch", "WebFetch(domain:*)",
