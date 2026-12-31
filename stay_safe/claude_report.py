@@ -719,11 +719,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                             and user_mode and user_mode["observations"] in (["plan"], ["default"], ["manual"]))
             if project_edit:
                 gaps[index] += " " + PROJECT_AUTO_EDIT
-            decisions = helper_decisions(sources, permission_readers)
+            decisions = helper_decisions(sources, permission_readers, source_scopes, resolution,
+                                         None if discovered else source)
             view = {"_discovered": discovered, "_hooks": {e["id"]: e["facts"] for e in entries if e["kind"] == "hook"}}
             hooks = claude_decisions.deciding_hooks(view, None if discovered else source, discovered_files)
             decisions = (claude_decisions.settle(decisions[0], ["Agent"], hooks)[0], decisions[1])
-            helpers[None if discovered or len(paths) == 1 else source] = decisions
+            if not any(f"{other}: {DISABLE_AUTO_GAP}" in gaps or other in settings_that_may_not_load for other in sources):
+                helpers[None if discovered or len(paths) == 1 else source] = decisions
             gaps[index] += subagent_workflow_advice(sources, permission_readers, usage_asks, decisions)
             if project_edit and (not sandbox_on_source or auto != "true"):
                 continue

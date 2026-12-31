@@ -508,6 +508,8 @@ SESSION = "Check /status in Codex CLI. The host or session may override settings
 def helper_lines(runs):
     lines = []
     for report, _ in runs:
+        if report.get("_uncertain_mode"):
+            continue
         for source, (subagents, workflows) in report.get("_helper_decisions", {}).items():
             label = f"Claude Code {source}" if source else "Claude Code"
             lines.extend([f"{label} subagents: {subagents}", f"{label} workflows: {workflows}"])

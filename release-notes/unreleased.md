@@ -1,6 +1,6 @@
 # Unreleased
 
-- In Claude Code auto mode, the short report and the full note now say who decides before subagents start and workflows run, and where to check Claude Code spending.
+- In Claude Code auto mode, the full report now says who decides before subagents start and workflows run, and where to check Claude Code spending. The short report shows the same lines when it has room.
 
 - The short report counts WebFetch and GitHub merge approvals separately from running code or installing packages, counts overlapping Git publishing actions once and shows how to create and undo a first Claude Code settings file.
 

@@ -1141,12 +1141,10 @@ def usage_controls(sources, readers):
 SPENDING = "Check Claude Code spending: claude.ai/settings/usage or where you pay."
 
 
-def subagent_decision(sources, readers):
+def subagent_decision(layers):
     found = set()
-    for source in sources:
-        if source not in readers:
-            continue
-        permissions = readers[source].web_settings.get("permissions", {})
+    for data in layers:
+        permissions = data.get("permissions", {})
         for key in ("deny", "ask"):
             rules = permissions.get(key, []) if isinstance(permissions, dict) else None
             if not isinstance(rules, list):
@@ -1165,10 +1163,11 @@ def subagent_decision(sources, readers):
     return approval_decision.AI
 
 
-def helper_decisions(sources, readers):
+def helper_decisions(sources, readers, scopes, resolution, source):
+    from .claude_web import permission_layers
     disabled, _ = usage_controls(sources, readers)
-    return (subagent_decision(sources, readers),
-            approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN)
+    _, permissions, _ = permission_layers(readers, scopes, resolution, source)
+    return subagent_decision(permissions), approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN
 
 
 def subagent_workflow_advice(sources, readers, usage_asks, decisions):
