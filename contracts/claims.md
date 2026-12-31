@@ -300,6 +300,7 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
+- I can see who answers Codex sandbox requests alongside three actions and the overflow count on the combined screen. <!-- test_short.py::test_codex_reviewer_stays_visible_beside_three_actions_and_overflow -->
 - With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
 - My private rerun with a file placeholder fits the screen alongside a model address warning. <!-- test_short.py::test_private_placeholder_screen_fits_and_retains_the_edit -->
 - When a private file cannot be read, my short report names that gap once. <!-- test_short.py::test_private_gap_appears_once_when_the_file_cannot_be_read -->
@@ -645,6 +646,7 @@ Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_default
 ### Who answers Codex approval requests
 Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/test_approvals_reviewer.py)
 
+- When I inspect several files, I see each file's sandbox answer separately from what I need to check in this session. <!-- test_approvals_reviewer.py::test_sandbox_answers_stay_with_their_files_and_leave_session_overrides_open -->
 - With `on-request`, I see whether Codex asks me or an AI reviewer answers requests. <!-- test_approvals_reviewer.py::test_an_ai_reviewer_answers_requests_instead_of_me, test_approvals_reviewer.py::test_a_recognized_reviewer_is_not_listed_as_an_unread_setting, test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
 - With `on-request` and no reviewer set, I see that the CLI defaults to AI review in eligible workspace-write sessions from Codex 0.180.0. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_cli_default -->
 - With approval set to `never`, I see that Codex sends no approval requests, even with a reviewer set. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
@@ -2042,7 +2044,14 @@ Tests: [test_parent_root.py](../tests/see_what_the_sandbox_stops/test_parent_roo
 - An ambiguous, inactive or unrelated root gives no parent note. <!-- test_parent_root.py::test_ambiguous_inactive_and_nonancestor_roots_keep_the_generic_limit -->
 
 ### Codex AI review for commands outside the sandbox
-Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py)
+Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py), [test_sandbox_decisions.py](../tests/see_what_the_sandbox_stops/test_sandbox_decisions.py)
+
+- I see who answers a request to leave the sandbox on the short screen. <!-- test_sandbox_decisions.py::test_short_screen_names_the_reviewer_for_leaving_the_sandbox -->
+- I can distinguish an explicit AI reviewer from a conditional default in the exported finding. <!-- test_sandbox_decisions.py::test_exported_ai_review_finding_distinguishes_configured_and_conditional_review -->
+- With requests off, I can tell which operations need an exception that Codex cannot request. <!-- test_sandbox_decisions.py::test_never_separates_ordinary_reads_from_writes_requiring_an_exception -->
+- When I change the reviewer, I still see separate saved approvals and workspace writes. <!-- test_sandbox_decisions.py::test_ai_reviewer_edit_leaves_saved_approval_and_workspace_writes_independent -->
+- When managed policy excludes my choice, I see that the session decision needs checking. <!-- test_sandbox_decisions.py::test_a_managed_policy_excluding_never_leaves_the_session_decision_open, test_sandbox_decisions.py::test_managed_lists_excluding_the_policy_or_sandbox_withhold_the_file_answer -->
+- With a legacy profile selected, I see that I need to check who decides requests in that file. <!-- test_sandbox_decisions.py::test_a_legacy_selector_withholds_the_answer_only_in_its_own_file -->
 
 - With `approval_policy = "on-request"` and an AI reviewer set, I see that repository text can steer it into approving a command outside the sandbox. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format, test_codex_approval_reviewer.py::test_only_the_omitted_reviewer_observes_known_sandbox_exclusions -->
 - I'm told to set `approvals_reviewer = "user"` for repositories I don't control. <!-- test_codex_approval_reviewer.py::test_ai_review_warns_and_gives_the_human_reviewer_edit_in_every_format -->
