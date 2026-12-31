@@ -491,7 +491,6 @@ def github_limits(risk, rule, permissions, servers, resolution):
 
 
 def deletion_controls(readers, recognized, may_not_load):
-    """Match exact controls before the readers report unchecked rule positions."""
     controls = []
     for reader in readers:
         if reader.source in may_not_load:

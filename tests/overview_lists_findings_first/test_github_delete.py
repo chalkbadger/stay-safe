@@ -7,7 +7,6 @@ from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.sharing_support import INSTALL, PUSH, SHARE, SharingCase
 
 
-# Why: #1914. See harnesses/claude-code.md, MCP tool names and permission precedence.
 DELETE = "mcp__team_git__delete_file"
 TITLE = "Delete a GitHub repository file"
 LOCAL = "Bash(rm -rf *)"
@@ -18,6 +17,7 @@ def screen(report):
 
 
 class GithubDelete(SharingCase):
+    # Why: #1914
     def test_local_and_repository_deletion_close_independently(self):
         for local in (False, True):
             for remote in (False, True):
@@ -31,6 +31,7 @@ class GithubDelete(SharingCase):
                     if not remote:
                         self.assertIn(TITLE + "  asks first", text)
 
+    # Why: #1914
     def test_moving_one_rule_keeps_other_approvals_and_independent_sharing(self):
         original = self.github(settings(LOCAL, INSTALL, DELETE), "team.git")
         text = screen(original)
@@ -48,6 +49,7 @@ class GithubDelete(SharingCase):
                 self.assertIn(TITLE + "  " + state, text)
                 self.assertEqual(text.count(SHARE), len(extra))
 
+    # Why: #1914
     def test_configured_control_reaches_details_without_private_arguments(self):
         for rules, state in (({"ask": [DELETE]}, "asks first"), ({"deny": [DELETE]}, "blocked by deny"),
                              ({"allow": [DELETE], "deny": ["mcp__team_git__*"]}, "blocked by deny"),
@@ -65,6 +67,7 @@ class GithubDelete(SharingCase):
                     self.assertIn("delete_file", text)
             self.assertIn(TITLE + "  " + state, screen(report))
 
+    # Why: #1914
     def test_only_recognized_exact_writable_deletion_is_ranked(self):
         actions = ["mcp__team_git__" + name for name in ("get_file_contents", "merge_pull_request")]
         text = screen(self.github(settings(DELETE, *actions), "team.git"))
