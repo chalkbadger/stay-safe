@@ -540,3 +540,30 @@ class ShortReport(ConfigCase):
         self.assertNotIn("Configured model routing", text)
         self.assertNotIn("private-", text)
         self.assertIn("Also found:", text)
+
+    def test_project_launch_routes_name_the_location_and_setting_without_changing_actions(self):
+        self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                               codex='approval_policy="never"\nsandbox_mode="danger-full-access"\n')
+        package = self.project / "package.json"
+        make = self.project / "Makefile"
+
+        def scripts(prefix):
+            command = prefix("ANTHROPIC_BASE_URL") + "claude private-argument"
+            package.write_text(json.dumps({"scripts": {"private-task": command}}), encoding="utf-8")
+            make.write_text("test:\n\t" + prefix("OPENAI_BASE_URL") + "codex --yolo\n", encoding="utf-8")
+
+        for args in ((), ("--agent", "claude"), ("--agent", "codex")):
+            with self.subTest(args=args):
+                scripts(lambda name: "")
+                before = self.scan(*args)
+                scripts(lambda name: f"{name}=https://hidden.invalid/private-path ")
+                after = self.scan(*args)
+                self.assertEqual((before.returncode, after.returncode), (0, 0))
+                actions, marker, routing = after.stdout.partition("Configured model routing")
+                self.assertTrue(marker)
+                self.assertEqual(actions.strip(), before.stdout.partition("See it all:")[0].strip())
+                for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL",
+                                 "Line 2 of Makefile: OPENAI_BASE_URL", "fallback", "could rewrite model replies"):
+                    self.assertEqual(routing.count(expected), 1)
+                for hidden in ("private-", "hidden.invalid", "--yolo", str(self.project)):
+                    self.assertNotIn(hidden, after.stdout)
