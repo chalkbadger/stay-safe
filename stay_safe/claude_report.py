@@ -1330,7 +1330,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
                                   discovered_files)
-    from .claude_web import GITHUB_ACTIONS, database_client, permission_layers, promote, strings, table
+    from .claude_web import GITHUB_ACTIONS, permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
     recognized = {server for server, _ in templates.values()}
     for risk in risks:
@@ -1344,10 +1344,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
-    for risk in risks:
-        if risk["rule"] == CREDENTIALS.id and "DATABASE_URL" in by_id[risk["entry"]]["facts"]["names"]:
-            database_client(risk, permission_readers, source_scopes, resolution, discovered, files,
-                            settings_that_may_not_load)
     chrome = next((r for r in risks if r.get("_chrome")), None)
     chrome_route = False
     if chrome:
@@ -1538,6 +1534,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
     claude_decisions.label(report, discovered_files)
+    for risk in risks:
+        if risk["rule"] == CREDENTIALS.id and "DATABASE_URL" in by_id[risk["entry"]]["facts"]["names"]:
+            claude_decisions.database_client(report, risk, permission_readers, source_scopes, resolution, files,
+                                             unread or unread_settings_source or local_unread, excluded)
     return report
 
 

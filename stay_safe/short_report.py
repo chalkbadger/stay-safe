@@ -394,7 +394,13 @@ def action_list(runs):
                     scripts += 1
                 if scope := risk.get("_unrated"):
                     unrated[scope] += 1
-                if "_github_limits" in risk:
+                if answer := risk.get("_database_client"):
+                    title = "Run psql"
+                    if answer != approval_decision.ALREADY_APPROVED:
+                        qualified[prefix + title + " (DATABASE_URL)", answer] = None
+                        continue
+                    choices = [(2, title, "a command could pass DATABASE_URL", [])]
+                elif "_github_limits" in risk:
                     rank, title = risk["_github_action"]
                     if state := risk["_github_limits"]:
                         qualified[prefix + title, state] = None

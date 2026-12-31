@@ -163,9 +163,12 @@ runpy.run_module("stay_safe", run_name="__main__")
 
     # Why: #1915
     def test_wildcards_and_competing_rules_leave_an_independent_runner(self):
+        agent_home(self.root, claude="{}")
         for rule, ask, deny, answer in (
             ("Bash(psql:*)", [], [], "Already approved."),
             ("Bash(psql*)", [], [], "Already approved."),
+            (PSQL, [PSQL], [], "You decide."),
+            (PSQL, [], [PSQL], "Blocked."),
             (PSQL, [PSQL], [PSQL], "Blocked."),
             (PSQL, [], ["Bash(psql --secret-option *)"], "We couldn't determine who decides."),
         ):
@@ -176,6 +179,13 @@ runpy.run_module("stay_safe", run_name="__main__")
                 self.assertRegex(report, PAIR)
                 self.assertIn(answer, next(line for line in report.splitlines() if PAIR.search(line)), SOURCE)
                 self.assertIn("python", report)
+                if ask or deny == [PSQL]:
+                    (self.home / ".claude/settings.json").write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+                    screen = self.screen("--agent", "claude")
+                    self.assertIn("Run any code", screen)
+                    self.assertIn("python", screen)
+                    self.assertIn(answer, screen)
+                    self.assertNotRegex(screen, r"(?m)^\d+\. Run psql")
 
     # Why: #1915
     def test_scrub_leaves_storage_visible_without_claiming_inheritance(self):
