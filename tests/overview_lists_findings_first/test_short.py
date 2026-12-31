@@ -790,3 +790,18 @@ class LoginHandoff(FixCase):
                 f"See it all:   {command} --full",
                 f"Next: find and cancel old logins: {command} logins"])
             self.assertEqual(text.count(f"{command} logins"), 1)
+
+    # Why: #1871
+    def test_rerun_includes_private_and_retains_scan_options(self):
+        self.write(self.local, "Bash(git push *)")
+        for name, launcher in (("stay-safe", "stay-safe"), ("__main__.py", "python3 -m stay_safe")):
+            code, text = self.command(name=name, args=["--agent", "claude", "--fail-on-findings"])
+            self.assertEqual(code, 3)
+            self.assertTrue(text.startswith("Your saved approvals in this project weren't checked."), text)
+            self.assertIn(f"Run: {launcher} --agent claude --fail-on-findings --include-private", text)
+            self.assertNotIn("didn't find anything risky", text)
+        code, text = self.command(args=["--include-private"])
+        self.assertEqual(code, 0)
+        self.assertTrue(" ".join(text.split()).startswith(
+            "Included your private approvals from this project. Their private details aren't shown."))
+        self.assertIn("python3 -m stay_safe --include-private --full", text)
