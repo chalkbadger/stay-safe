@@ -292,6 +292,17 @@ class MissingHookScriptTests(ConfigCase):
                 self.assertIn(f"on `{event}`", first_title(present))
                 self.assertNotIn(MISSING, present.stdout)
 
+    # Why: #1868
+    def test_working_script_with_argument_keeps_its_hook_effect(self):
+        home = agent_home(self.root, claude=json.dumps(settings([{"command": "~/guard.sh --check"}])))
+        script = home / "guard.sh"
+        script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        script.chmod(0o700)
+        run = run_home(home, "--agent", "claude", USERPROFILE=str(home))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("**Hook 1 can run before Claude uses a tool.**", findings(run))
+        self.assertNotIn(MISSING, run.stdout)
+
     # Why: #956, #1466
     def test_ambiguous_and_exec_form_commands_get_no_missing_script_sentence(self):
         home = agent_home(self.root, claude=json.dumps(settings([
