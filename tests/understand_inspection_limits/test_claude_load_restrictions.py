@@ -19,7 +19,8 @@ class LoadRestrictionTests(ConfigCase):
             path.write_text(json.dumps(settings), encoding="utf-8")
         run = run_home(self.root, "--agent", "claude", "--format", "json", cwd=folder,
                        STAY_SAFE_TEST_NO_NETWORK="1")
-        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.returncode, 2 if any(gap.items() <= layer.items() for gap in INVALID
+                                               for layer in (user, project)) else 0, run.stderr)
         return json.loads(run.stdout)
 
     # Why: #1947
@@ -54,3 +55,14 @@ class LoadRestrictionTests(ConfigCase):
                 report = self.scan({**user, **gap}, {**INVALID[1], "disableAllHooks": False})
                 risk = self.assert_finding(report, "configured_program", "settings-1:hooks", decision=UNKNOWN)
                 self.assertIn("Claude Code may not load this settings file.", risk["state_note"])
+
+    # Why: #1947
+    def test_a_possible_replacement_preserves_both_status_line_warnings(self):
+        user = {"statusLine": {"type": "command", "command": "offline-user"}}
+        project = {"statusLine": {"type": "command", "command": "offline-project"}, **INVALID[0]}
+        for gap in ({}, INVALID[2]):
+            with self.subTest(gap=gap):
+                report = self.scan({**user, **gap}, project)
+                replacement = self.assert_finding(report, "configured_program", "settings-2:statusLine")
+                self.assertIn("Claude Code may not load this settings file.", replacement["state_note"])
+                self.assert_finding(report, "configured_program", "settings-1:statusLine")

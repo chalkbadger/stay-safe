@@ -1070,6 +1070,7 @@ Tests: [test_claude_load_restrictions.py](../tests/understand_inspection_limits/
 - I still see the read warning when Claude Code could skip the project restriction. <!-- test_claude_load_restrictions.py::test_a_project_deny_that_may_not_load_keeps_the_user_read_warning -->
 - I see “Blocked.” for a saved command only when a file that loads denies it. <!-- test_claude_load_restrictions.py::test_only_a_loaded_deny_establishes_that_the_command_is_blocked -->
 - When a project file that may not load turns hooks back on, I see the hook warning with the load note. <!-- test_claude_load_restrictions.py::test_a_possible_hook_override_adds_a_qualified_warning -->
+- When Claude Code could skip a replacement status line command, I see warnings for both commands. <!-- test_claude_load_restrictions.py::test_a_possible_replacement_preserves_both_status_line_warnings -->
 
 ### Claude Code settings with an invalid cleanup period
 Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
