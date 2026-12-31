@@ -70,7 +70,7 @@ jobs:
           done
           test -s help.txt
           set +e
-          uvx --python 3.11 "stay-safe@$version" --config "$sample" > report.md
+          uvx --python 3.11 "stay-safe@$version" --config "$sample" --full > report.md
           report_status=$?
           uvx --python 3.11 "stay-safe@$version" --config "$sample" --format sarif > report.sarif
           sarif_status=$?

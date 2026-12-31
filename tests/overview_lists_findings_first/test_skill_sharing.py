@@ -9,7 +9,7 @@ from stay_safe.cli import discover_runs
 from stay_safe.report import render_all
 from stay_safe.short_report import short_lines
 
-from tests.sharing_support import SHARE
+from tests.sharing_support import ASK_PUSH, DENY_PUSH, SHARE
 from tests.skill_command_support import SkillCase
 from tests.support import run_home
 
@@ -89,7 +89,9 @@ class SkillSharing(SkillCase):
                 self.assertEqual(finding["title"], SHARE)
                 for phrase in ("WebFetch", "Bash(node *)", ".claude/skills/demo/SKILL.md", "turn that uses"):
                     self.assertIn(phrase, finding["explanation"])
-                self.assertNotIn("git push", finding["explanation"])
+                state = ASK_PUSH if kind == "ask" else DENY_PUSH
+                self.assertEqual(finding["explanation"].count(state), 1)
+                self.assertNotIn("git push", finding["explanation"].replace(state, ""))
 
     # Why: #466
     def test_custom_home_and_private_arguments(self):
