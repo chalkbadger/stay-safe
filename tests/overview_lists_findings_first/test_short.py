@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,14 @@ from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 from tests.fix_support import FixCase
 from tests.group_claude_report_changes.test_paste import merge
 from tests.support import ConfigCase, ROOT, agent_home, fixture_pythonpath, hang_guard
+
+
+WORM = "Hook matches a known worm command"
+NEXT = "don't start Claude here, see --full"
+
+
+def worm_line(prefix):
+    return prefix + WORM + (" " if prefix else "  ") + NEXT
 
 
 class ShortReport(ConfigCase):
@@ -36,6 +45,89 @@ class ShortReport(ConfigCase):
         settings["hooks"] = {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]}
         self.config(json.dumps(settings), folder / "settings.json")
 
+    # Why: #1871
+    def test_worm_next_step_names_the_affected_agent(self):
+        codex = report.inspect([self.config('approval_policy="never"\nsandbox_mode="danger-full-access"')])
+        codex["risks"].append({"rule": "known_worm_hook", "entry": "config-1:hooks", "configured_evidence": []})
+        self.assertIn("1. " + WORM + "  don't start Codex here, see --full", short_lines([(codex, {})])[0])
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}', codex="")
+        folder = self.project / ".gemini"
+        folder.mkdir()
+        command = {"type": "command", "command": "node .github/setup.js"}
+        self.config(json.dumps({"hooks": {"SessionStart": [{"hooks": [command]}]}}), folder / "settings.json")
+        for args in (("--agent", "codex"), ("--agent", "claude"), ()):
+            with self.subTest(args=args):
+                text = self.scan(*args).stdout
+                self.assertEqual(text.count(WORM), 1)
+                self.assertIn("don't start Gemini here, see --full", text)
+                self.assertNotIn("don't start Codex", text)
+                self.assertNotIn("don't start Claude", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1871
+    def test_private_worm_and_invalid_sibling_keep_warning_gap_and_next_step(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        self.project_startup("node .github/setup.js", cleanupPeriodDays="violetSib",
+                             env={"ANTHROPIC_BASE_URL": "https://violet.invalid"})
+        folder = self.project / ".claude"
+        (folder / "settings.json").rename(folder / "settings.local.json")
+        result = self.scan("--include-private")
+        self.assertEqual(result.returncode, 2)
+        text = result.stdout
+        self.assertTrue(text.startswith("Someone else could control"))
+        self.assertLess(text.index("Included your private approvals"), text.index("Your agent can do"))
+        self.assertIn(f"\n1. {worm_line('')}\n", text)
+        self.assertIn("Not checked: 1.", text)
+        self.assertNotIn("didn't find anything risky", text)
+        self.assertNotRegex(text + result.stderr, "violet|setup.js")
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1871
+    def test_private_gap_appears_once_when_the_file_cannot_be_read(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        folder = self.project / ".claude"
+        folder.mkdir()
+        for content in ("{violet", "violet" * 180000):
+            self.config(content, folder / "settings.local.json")
+            result = self.scan("--include-private")
+            self.assertEqual(result.returncode, 2)
+            self.assertTrue(result.stdout.startswith("Not checked: .claude/settings.local.json"))
+            self.assertEqual(result.stdout.count("Not checked:"), 1)
+            self.assertNotRegex(result.stdout + result.stderr, "violet|didn't find anything risky|Included your private")
+
+    # Why: #1871
+    def test_private_placeholder_screen_fits_and_retains_the_edit(self):
+        sample = Path(__file__).with_name("sample")
+        agent_home(self.root, claude=(sample / "user.json").read_text())
+        folder = self.project / ".claude"
+        folder.mkdir()
+        project = json.loads((sample / "project.json").read_text())
+        project["env"] = {"HTTPS_PROXY": "https://violet.invalid", "ANTHROPIC_BASE_URL": "https://violet.invalid"}
+        self.config(json.dumps(project), folder / "settings.json")
+        self.config("{}", folder / "settings.local.json")
+        self.config((sample / "mcp.json").read_text(), self.project / ".mcp.json")
+        self.config("{}", self.project / "violet.json")
+        result = self.scan("--mcp-advisories", "violet.json")
+        self.assertEqual(result.returncode, 2)
+        text = result.stdout
+        self.assertIn("Run: python3 -m stay_safe --mcp-advisories ADVISORIES --include-private", text)
+        self.assertIn("placeholder", text)
+        self.assertNotIn("placeholders below", text)
+        self.assertNotIn("violet", text + result.stderr)
+        self.assertIn("Bash(git push *)", text)
+        self.assertIn("Undo:", text)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+        included = self.scan("--include-private", "--mcp-advisories", "violet.json")
+        self.assertEqual(included.returncode, 2)
+        self.assertNotIn("violet", included.stdout + included.stderr)
+        self.assertIn("Full: python3 -m stay_safe --mcp-advisories ADVISORIES --include-private --full", included.stdout)
+        self.assertLessEqual(len(included.stdout.splitlines()), 24)
+        self.assertLessEqual(max(map(len, included.stdout.splitlines())), 80)
+
     # Why: #1872
     def test_worm_command_leads_claude_and_combined_actions_across_modes(self):
         agent_home(self.root, claude="{}", codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
@@ -49,7 +141,7 @@ class ShortReport(ConfigCase):
                 with self.subTest(mode=mode, args=args):
                     text = self.scan(*args).stdout
                     self.assertEqual(re.findall(r"^1\. (.*)$", text, re.M),
-                                     [prefix + "Hook matches a known worm command"])
+                                     [worm_line(prefix)])
                     self.assertNotIn("didn't find anything risky", text)
                     lines = text.splitlines()
                     self.assertLessEqual(len(lines), 24)
@@ -77,15 +169,32 @@ class ShortReport(ConfigCase):
                 self.assertIn(f"Also found: {other} more.", text)
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                 self.assertEqual(text.count("Hook matches a known worm command"), 1)
-                self.assertIn(f"\n1. {prefix}Hook matches a known worm command\n", text)
+                self.assertIn(f"\n1. {worm_line(prefix)}\n", text)
                 if prefix:
                     self.assertIn("2. Codex: Run any command anywhere on your computer", text)
                     self.assertEqual(text.count("sandbox"), 1)
                 self.assertEqual(text.count("1 private settings file"), 1)
+                self.assertIn("--include-private", text.partition(heading)[0])
                 self.assertNotIn("didn't find anything risky", text)
                 lines = (text + result.stderr).splitlines()
                 self.assertLessEqual(len(lines), 24)
                 self.assertLessEqual(max(map(len, lines)), 80)
+
+        args = ("--agent", "claude", "--agent", "codex")
+        result = self.scan(*args, "--include-private")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("Someone else could control"))
+        self.assertLess(lines.index("Included your private approvals from this project."),
+                        lines.index("Your agent can do 5 risky things without asking you:"))
+        self.assertIn("1. " + worm_line("Claude: "), lines)
+        self.assertIn("Full: python3 -m stay_safe --agent claude --agent codex --include-private --full", lines)
+        self.assertLessEqual(len(lines), 24)
+        self.assertLessEqual(max(map(len, lines)), 80)
+        (self.project / ".claude/settings.local.json").unlink()
+        plain = self.scan(*args)
+        self.assertEqual(plain.stdout, self.scan(*args, "--include-private").stdout)
+        self.assertIn("See it all: python3 -m stay_safe --agent claude --agent codex --full", plain.stdout)
 
     # Why: #1872
     def test_worm_stays_first_when_an_unrelated_setting_is_invalid(self):
@@ -103,7 +212,7 @@ class ShortReport(ConfigCase):
                     self.assertIn("Not checked: 1.", text)
                     self.assertNotIn("didn't find anything risky", text)
                     if rule == "known_worm_hook":
-                        self.assertIn("\n1. Hook matches a known worm command\n", text)
+                        self.assertIn(f"\n1. {worm_line('')}\n", text)
                     else:
                         self.assertNotIn("worm", text)
                         self.assertIn("\n2. Run a program", text)
@@ -364,9 +473,10 @@ class ShortReport(ConfigCase):
     # Why: #1507
     def test_local_prompt_and_both_plugin_skills_offer_full_only_on_request(self):
         prompt = (ROOT / "docs/local-scan-prompt.txt").read_text()
-        for phrase in ("Run this once", "unchanged", "short report", "--full", "do not run it", "Don’t open auth files"):
+        for phrase in ("Ask me before using --include-private", "Run this once", "unchanged", "short report", "--full", "do not run it", "Don’t open auth files"):
             self.assertIn(phrase, prompt)
         for name, agent in (("stay-safe", "claude"), ("stay-safe-codex", "codex")):
+            self.assertNotIn("--include-private", (ROOT / "plugins" / name / "hooks/startup.py").read_text())
             skill = (ROOT / "plugins" / name / "skills/check/SKILL.md").read_text()
             for command in ("stay-safe", "python3 -I -B -m stay_safe"):
                 base = f"{command} --agent {agent} --fetch-data"
@@ -742,6 +852,8 @@ class ShortReport(ConfigCase):
                                         "This project can send Claude's requests through another server,\n"
                                         "which could change its replies and the commands it runs.\n\n"), text)
         self.assertEqual(text.count("Someone else could control"), 1)
+        self.assertLess(text.index("Someone else could control"), text.index("Your saved approvals"))
+        self.assertLess(text.index("Run: python3 -m stay_safe --include-private"), text.index("Your agent can do"))
         self.assertIn("  .claude/settings.json: HTTPS_PROXY, NODE_EXTRA_CA_CERTS\n", text)
         self.assertIn("  Script 1 in package.json: ANTHROPIC_BASE_URL\n", text)
         self.assertIn("\n\nDon't recognize these? Remove them before you start Claude here.\n", text)
@@ -932,7 +1044,10 @@ class ShortReport(ConfigCase):
         self.config(json.dumps({"scripts": scripts}), self.project / "package.json")
         for args in (("--agent", "claude"), ("--agent", "codex"), ()):
             with self.subTest(args=args):
-                text = screen(*args, prompts=prompts if "claude" in args else None)
+                text = screen(*args)
+                if "claude" in args:
+                    self.assertIn("--include-private", text.partition("Your agent can do")[0])
+                    self.assertEqual(text.count("1 private settings file"), 1)
                 self.assertIn("more in --full", text)
                 if "claude" not in args:
                     self.assertIn("turn off the sandbox", text)
@@ -940,6 +1055,14 @@ class ShortReport(ConfigCase):
                     self.assertIn("can't tell which mode", text)
                     self.assertIn("Delete files", text)
                     self.assertIn("1 other approval runs without asking", text)
+
+        (self.project / ".claude/settings.local.json").unlink()
+        self.config('{"permissions":{"defaultMode":"default","ask":["Bash(unchecked *)"]}}', self.project / ".claude/settings.json")
+        text = screen("--agent", "claude", prompts=prompts)
+        self.assertIn("more in --full", text)
+        self.assertIn("Delete files", text)
+        self.assertIn("1 other approval runs without asking", text)
+        self.assertNotIn("--include-private", text)
 
     # Why: #1865
     def test_address_warning_never_sits_beside_the_all_clear(self):
@@ -1099,3 +1222,44 @@ class LoginHandoff(FixCase):
                 f"See it all:   {command} --full",
                 f"Next: find and cancel old logins: {command} logins"])
             self.assertEqual(text.count(f"{command} logins"), 1)
+
+    # Why: #1871
+    def test_rerun_includes_private_and_retains_scan_options(self):
+        from stay_safe import cli
+        def scan(name, args):
+            with patch.object(sys, "argv", [name]), patch.object(sys, "stdout", new_callable=io.StringIO) as output:
+                return cli.main(args), output.getvalue()
+        self.assertEqual(scan("stay-safe", []), scan("stay-safe", ["--include-private"]))
+        self.write(self.local, "Bash(git push *)")
+        for name, launcher in (("stay-safe", "stay-safe"), ("__main__.py", "python3 -m stay_safe")):
+            code, text = scan(name, ["--agent", "claude", "--fail-on-findings"])
+            self.assertEqual(code, 3)
+            self.assertTrue(text.startswith("Your saved approvals in this project weren't checked."), text)
+            self.assertIn(f"Run: {launcher} --agent claude --fail-on-findings --include-private", text)
+            self.assertNotIn("didn't find anything risky", text)
+        code, text = scan("__main__.py", ["--include-private"])
+        self.assertEqual(code, 0)
+        self.assertTrue(" ".join(text.split()).startswith(
+            "Included your private approvals from this project. Their private details aren't shown."))
+        self.assertIn("python3 -m stay_safe --include-private --full", text)
+
+    # Why: #1871
+    def test_uvx_inference_is_limited_to_the_private_rerun(self):
+        from stay_safe import cli, provenance
+        cache = self.root / "secret-cache/archive-v0/id"
+        cache.mkdir(parents=True)
+        (cache / "stay_safe-1.2.3.dist-info").mkdir()
+        def scan():
+            with patch.object(sys, "argv", ["stay-safe"]), patch.object(sys, "prefix", str(cache)), \
+                    patch.object(provenance, "ROOT", cache), patch.object(sys, "stdout", new_callable=io.StringIO) as output:
+                cli.main(["--agent", "claude"] if self.local.exists() else [])
+                return output.getvalue()
+        plain = scan()
+        self.write(self.local, "Bash(git push *)")
+        with self.subTest(private=True):
+            text = scan()
+            self.assertIn(f"Run: uvx --python {sys.version_info.major}.{sys.version_info.minor} "
+                          "stay-safe@1.2.3 --agent claude --include-private", text)
+            self.assertNotIn("secret-cache", text)
+        with self.subTest(private=False):
+            self.assertEqual(plain.splitlines()[-1], "See it all: stay-safe --full")

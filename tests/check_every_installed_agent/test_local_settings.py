@@ -64,7 +64,7 @@ class LocalSettingsTests(ConfigCase):
         self.assertTrue(any("repository root was not inspected" in gap
                             for gap in automatic_report["inspection_gaps"]))
         link = "docs/usage.md#check-git-status-for-local-settings"
-        command = "--agent claude --config .claude/settings.local.json"
+        command = "--include-private"
         self.assertEqual(sum(link in line for line in automatic_report["scope"]), 1)
         self.assertEqual(" ".join(automatic_report["scope"]).count(command), 1)
         for kind in ("markdown", "sarif"):
@@ -124,13 +124,13 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout
                 self.assertIn("main checkout", output)
                 if args not in (("--format", "json"), ("--format", "sarif")):
-                    opening = output.partition("--agent claude --config")[0]
+                    opening = output.partition("--include-private")[0]
                     self.assertIn("main checkout", opening)
                     self.assertNotIn("starting folder", opening)
                 for private in (str(self.home), self.repo.name, wt.name, "private-content"):
                     self.assertNotIn(private, output + run.stderr)
                 self.assertEqual(output.count("docs/usage.md#check-git-status-for-local-settings"), 1)
-                self.assertEqual(output.count("--agent claude --config .claude/settings.local.json"), 1)
+                self.assertEqual(output.count("--include-private"), 1)
         (wt / ".git").unlink()
         self.check(wt)
 
@@ -196,3 +196,80 @@ with patch.object(sys.stdout, "isatty", return_value=True):
         self.git(self.home, "init", "-q")
         self.local(self.home)
         self.check(self.sub)
+
+    # Why: #1871
+    def test_include_private_keeps_each_root_and_starting_gap_separate(self):
+        self.git(self.repo, "init", "-q")
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
+        wt = self.home / "private-linked-tree"
+        self.git(self.repo, "worktree", "add", "--detach", str(wt))
+        self.local(self.repo)
+        root = self.repo / ".claude/settings.local.json"
+        for start, role in ((self.sub, "repository root"), (wt, "main checkout")):
+            self.local(start)
+            local = start / ".claude/settings.local.json"
+            for good, bad, place in ((root, local, "starting folder"), (local, root, role)):
+                good.write_text('{"permissions":{"allow":["Bash(git push *)"]}}')
+                target = self.home / "hidden-symlink"
+                target.write_text('{"permissions":{"allow":["Bash(gh pr merge *)"]}}')
+                bad.unlink()
+                bad.symlink_to(target)
+                scan = run_home(self.home, "--include-private", "--format", "json", cwd=start)
+                self.assertEqual(scan.returncode, 2, scan.stderr)
+                data = json.loads(scan.stdout)
+                self.assertTrue(any(place in gap and "settings.local.json" in gap for gap in data["inspection_gaps"]))
+                self.assertIn("git push", str(data["risks"]))
+                self.assertNotIn("gh pr merge", str(data["risks"]))
+                self.assertNotIn("private-", scan.stdout + scan.stderr)
+                self.assertNotIn("hidden-symlink", scan.stdout + scan.stderr)
+                bad.unlink()
+            root.write_text('{"permissions":{"allow":["Bash(gh pr merge *)"]}}')
+            root.parent.rename(self.home / "linked-settings")
+            root.parent.symlink_to(self.home / "linked-settings", target_is_directory=True)
+            scan = run_home(self.home, "--include-private", "--format", "json", cwd=start)
+            self.assertEqual(scan.returncode, 2)
+            self.assertIn(role, str(json.loads(scan.stdout)["inspection_gaps"]))
+            root.parent.unlink()
+            (self.home / "linked-settings").rename(root.parent)
+
+    # Why: #1871
+    def test_private_scan_rejects_redirect_to_another_worktrees_main_checkout(self):
+        self.git(self.repo, "init", "-q")
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
+        wt = self.home / "private-tree"
+        self.git(self.repo, "worktree", "add", "--detach", str(wt))
+        self.local(self.repo)
+        (self.repo / ".claude/settings.local.json").write_text('{"permissions":{"allow":["Bash(git push *)"]}}')
+        outside = self.home / "other-project"
+        outside.mkdir()
+        (outside / ".git").write_bytes((wt / ".git").read_bytes())
+        result = run_home(self.home, "--include-private", "--format", "json", cwd=outside)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("settings.local.json", str(json.loads(result.stdout)["inspection_gaps"]))
+        self.assertNotIn("git push", result.stdout)
+        self.assertNotIn("Included your private approvals", result.stdout)
+
+    # Why: #1871
+    def test_private_file_location_keeps_the_checkout_outside_the_path(self):
+        self.git(self.repo, "init", "-q")
+        self.local(self.repo)
+        output = run_home(self.home, "--include-private", cwd=self.sub)
+        self.assertIn("repository root", output.stdout)
+        self.assertIn("`.claude/settings.local.json`", output.stdout)
+        self.assertNotIn("`repository root: .claude/settings.local.json`", output.stdout)
+
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
+        linked = self.home / "private-linked-tree"
+        self.git(self.repo, "worktree", "add", "--detach", str(linked))
+        (self.repo / ".claude/settings.local.json").write_text('{"env":{"ANTHROPIC_BASE_URL":"https://violet.invalid"}}')
+        for cwd, place in ((self.sub, "repository root"), (linked, "main checkout")):
+            with self.subTest(place=place):
+                result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--include-private"], cwd=cwd,
+                                        env={"HOME": str(self.home), "PYTHONPATH": fixture_pythonpath()},
+                                        capture_output=True, text=True, timeout=hang_guard())
+                self.assertEqual(result.returncode, 2 if cwd == linked else 0, result.stderr)
+                self.assertIn(f"{place}: .claude/settings.local.json: ANTHROPIC_BASE_URL", result.stdout)
+                self.assertIn("This project can send Claude's requests", result.stdout)
+                self.assertNotRegex(result.stdout + result.stderr, "settings-[0-9]|private-|violet")
+                self.assertNotIn(str(self.home), result.stdout + result.stderr)
+                self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)

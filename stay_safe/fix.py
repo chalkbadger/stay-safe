@@ -3,7 +3,7 @@ import sys
 import termios
 
 from . import chalkbadger_data, cli, fix_files, mcp_advisories
-from .claude_report_context import HARNESS, series
+from .claude_report_context import HARNESS, LOCAL_PLACES, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import group_claude_findings
 from .fix_json import asks, check_home, parse
@@ -59,6 +59,8 @@ def other_findings(report, actions):
         if web_approval(risk):
             return True
         source = risk["entry"].partition(":")[0]
+        if risk["rule"] == "known_worm_hook":
+            return True
         if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
             return False
         hooks = report["_hooks"].get(risk["entry"], {})
@@ -73,9 +75,12 @@ def outcome(groups, after):
     manual = {}
     unread = False
     other = 0
+    full = command_without_options()
     for report, files in after:
         claude = report["harness"] == HARNESS
         if claude:
+            if report.get("_private_requested"):
+                full += " --include-private"
             unread = any(item["status"] == "skipped" and item["source"].endswith(("settings.json", "settings.local.json"))
                          for item in report["sources"])
             if any(web_approval(risk) for risk in report["risks"]):
@@ -104,10 +109,17 @@ def outcome(groups, after):
     for line in short_lines(after)[0]:
         if line.startswith(("Not checked:", "Startup flags:", "We can't tell", "Couldn't read")) or "can't tell how risky" in line:
             print(line)
+    for report, files in after:
+        for gap in report["inspection_gaps"]:
+            if gap in LOCAL_PLACES:
+                print(f"Not checked: .claude/settings.local.json in the {LOCAL_PLACES[gap]}.")
+            else:
+                source, separator, detail = gap.partition(": ")
+                print("  " + files.get(source, source) + separator + detail)
     if other:
-        print(f"{count(other, 'other finding', 'other findings')}: {command_without_options()} --full")
+        print(f"{count(other, 'other finding', 'other findings')}: {full} --full")
     elif not groups or manual.keys() - {"Fetch web pages"}:
-        print(f"To change this by hand, see {command_without_options()} --full.")
+        print(f"To change this by hand, see {full} --full.")
 
 
 def review(args, home, label, write):

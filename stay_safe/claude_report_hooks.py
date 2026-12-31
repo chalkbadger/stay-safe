@@ -699,6 +699,10 @@ def worm_run(records, cloud):
 
 
 def worm_finding(risk, path, details, cloud):
+    from .report import FINDINGS
+    if details.get("private"):
+        step = f"*What to do:* {risk['advice']} Check `hooks.SessionStart` in {path} and the tasks in `.vscode/tasks.json`."
+        return risk["_title"], risk["_opening"], FINDINGS["known_worm_hook"]["how"], step
     records = details["handlers"]
     files = list(dict.fromkeys(WORM_FILES[record["worm"]] for record in records))
     named = series([f"`{file}`" for file in files], " and ")
@@ -719,7 +723,6 @@ def worm_finding(risk, path, details, cloud):
     changed = series([f"`{file}`" for file in files] + ["the VS Code tasks"], " and ")
     check = (f"*Check:* Ask the maintainer whether they added {places} in {path}. In a git repository, "
              f"`git log -p -- .claude/{extra} .vscode/` shows who changed the settings, {changed}.")
-    from .report import FINDINGS
     return risk["_title"], risk["_opening"], FINDINGS["known_worm_hook"]["how"], f"{what}\n\n{check}"
 
 

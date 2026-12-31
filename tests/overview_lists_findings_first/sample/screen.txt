@@ -1,3 +1,5 @@
+Your saved approvals in this project weren't checked.
+Run: python3 -m stay_safe --include-private
 Your agent can do 3 risky things without asking you:
 
 1. Run any code            you approved every python3 and npm command

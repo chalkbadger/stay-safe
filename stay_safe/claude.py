@@ -175,8 +175,12 @@ def seconds(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
+class PrivatePlugin(str):
+    pass
+
+
 def plugin_label(plugin):
-    if len(plugin) <= 100 and PLUGIN_ID.fullmatch(plugin):
+    if not isinstance(plugin, PrivatePlugin) and len(plugin) <= 100 and PLUGIN_ID.fullmatch(plugin):
         return f"the plugin `{plugin}`"
     return PLUGIN_WITHHELD
 
@@ -1683,6 +1687,8 @@ class HttpHookInputs:
 
 
 class SettingsReader(Reader):
+    private = False
+
     scope = None
     cloud = False
     collect_hook_scripts = False
@@ -1922,8 +1928,8 @@ class SettingsReader(Reader):
         self.has_permission_rules = False
         misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
                      if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
-        for key in sorted(misplaced):
-            self.add(["permissions", key], "permission placement", [PERMISSION_RULE_PLACEMENT])
+        for position, key in enumerate(sorted(misplaced), 1):
+            self.add(["permissions", str(position) if self.private else key], "permission placement", [PERMISSION_RULE_PLACEMENT])
         self.unknown(table, PERMISSIONS | misplaced, "permissions")
         if MEMORY_READ_BLOCK in table:
             self.boolean(table, MEMORY_READ_BLOCK, None, f"permissions.{MEMORY_READ_BLOCK}")
@@ -2204,7 +2210,7 @@ class SettingsReader(Reader):
                 facts["auto_drops_code"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True
-            if re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
+            if not self.private and re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
                 facts["runner_command"] = "npm run test" if spec == "npm test" else spec
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)
         elif found[1] == "WebFetch":
@@ -2228,7 +2234,7 @@ class SettingsReader(Reader):
 
     def mcp_allow(self, keys, number, allowed):
         server, tool = allowed
-        named = public_name(server) and (tool is None or public_name(tool))
+        named = not self.private and public_name(server) and (tool is None or public_name(tool))
         observations = [f"server: {server}" if named else "server: name withheld",
                         EVERY_TOOL if tool is None else f"tool: {tool}" if named else ONE_TOOL]
         competing = []
@@ -2262,6 +2268,8 @@ class SettingsReader(Reader):
             if not boolean(enabled):
                 self.gap(PLUGIN_NOT_A_BOOLEAN.format(position))
                 continue
+            if self.private:
+                plugin = PrivatePlugin(plugin)
             self.add(["enabledPlugins", str(position)], "setting", ["on" if enabled else "off", plugin_label(plugin)],
                      {"plugin": plugin, "plugin_on": enabled})
 
@@ -2293,12 +2301,13 @@ class SettingsReader(Reader):
         records = [record for record in records if "worm" not in record]
         if worms:
             self.add(["hooks", "SessionStart"], "hook", [], {"kind": "command", "handlers": worms, "project": True,
-                                                            "worm_hooks": True, "configured_program": False})
+                                                            "worm_hooks": True, "private": self.private, "configured_program": False})
         for kind in KINDS:
             found = [record for record in records if record["kind"] == kind]
             if found:
                 name = ["hooks"] if kind == "command" else ["hooks", kind]
-                facts = {"kind": kind, "handlers": found, "project": self.scope == "project", **plugin}
+                facts = {"kind": kind, "handlers": found, "project": self.scope == "project" and not self.private,
+                         "private": self.private, **plugin}
                 if kind in FACTS:
                     facts[FACTS[kind]] = False
                 self.add(name, "hook", [], facts)
@@ -2471,6 +2480,7 @@ class SettingsReader(Reader):
                                 and handler["type"] == "command" and "args" not in handler else None)
                         if worm and self.scope == "project":
                             record["worm"] = worm
+                            record["private"] = self.private
                             if worm == "I19":
                                 record["loader"] = loader_state(self.folder)
                         elif worm and self.scope is None:
@@ -3163,7 +3173,9 @@ def handler_note(record, disabled, *, blocked):
     notes += [SKILL_VERSION] if record["event"] == "PreSkillShellCommand" else []
     notes += [PRE_TOOL_DECIDES if record["event"] == "PreToolUse" else DECIDES] if decides(record) else []
     notes += [effect(record, inactive)] if effect(record, inactive) else []
-    if "worm" in record:
+    if record.get("private") and "worm" in record:
+        notes.append("matches a known worm command")
+    elif "worm" in record:
         verb = "specifies" if disabled else "runs"
         notes.append(f"{verb} {WORM_COMMAND_OF[record['worm']]}, the {record['worm']} worm command")
         notes += [f"{WORM_FILES['I19']} {LOADER_STATES[record['loader']]}"] if "loader" in record else []
@@ -3365,11 +3377,12 @@ def http_hook_allowlist_gap(entries, discovered):
 
 
 @exclude_account_files
-def read_file(path, source, *, discovered=False, fixing=False, scope=None, competing_rules=None, cloud=False,
+def read_file(path, source, *, discovered=False, fixing=False, private=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
               project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
     reader = SettingsReader(source)
+    reader.private = private
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     reader.scope = scope
@@ -3380,7 +3393,7 @@ def read_file(path, source, *, discovered=False, fixing=False, scope=None, compe
         reader.cloud_push_notes = cloud_push_notes
     reader.folder = path.parent
     try:
-        if cloud or fixing:
+        if cloud or fixing or private:
             directory = open_folder(path.parent)
             try:
                 fd = open_input(path.name, dir_fd=directory)
@@ -3388,16 +3401,16 @@ def read_file(path, source, *, discovered=False, fixing=False, scope=None, compe
                 close_folder(directory)
         else:
             fd = open_input(path)
-        content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE, single_link=fixing)
+        content, _, reason = bounded_descriptor(fd, MAX_BYTES, inventory.TOO_LARGE, single_link=fixing or private)
         if reason == inventory.TOO_LARGE:
             inventory.record(outcome, "skipped", inventory.TOO_LARGE)
             reader.gap("Settings file exceeds the 1 MiB size limit.")
             return [], sorted(reader.gaps)
         if reason:
             raise ValueError("not a regular file")
-        if fixing:
-            from .fix_json import parse
-            _, data = parse(content)
+        if fixing or private:
+            from .fix_json import document, parse
+            _, data = document(content) if private else parse(content)
         else:
             data = json.loads(content.decode("utf-8"), parse_constant=invalid_json_constant)
         if not isinstance(data, dict):
@@ -3406,6 +3419,9 @@ def read_file(path, source, *, discovered=False, fixing=False, scope=None, compe
             return [], sorted(reader.gaps)
     except FileNotFoundError:
         inventory.record(outcome, "missing")
+        if private:
+            inventory.record(outcome, "skipped", UNREADABLE)
+            return [], [UNREADABLE]
         if cloud or not discovered:
             reader.gap(UNREADABLE if discovered else SELECTED_MISSING)
             return [], sorted(reader.gaps)
@@ -3429,6 +3445,9 @@ def read_file(path, source, *, discovered=False, fixing=False, scope=None, compe
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
     result = reader.read(data)
+    if private and reader.gaps and not reader.entries:
+        inventory.record(outcome, "skipped", UNREADABLE)
+        return result
     if memory_sources is not None and reader.memory_configured:
         memory_sources.add(source)
     if monitor_permissions is not None:

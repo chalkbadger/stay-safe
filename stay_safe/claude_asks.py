@@ -68,7 +68,7 @@ def covered_approvals(readers, managed_readers, scopes, files, entries, resoluti
         loaded = {}
         for key in snapshot:
             scope = scopes.get(key)
-            if files and files.get(key) == ".claude/settings.local.json":
+            if readers[key].private:
                 scope = "local"
             if scope not in excluded and key not in uncertain:
                 loaded[key] = readers[key]

@@ -1,10 +1,11 @@
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 from . import claude, claude_startup
-from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, series
+from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import SHARED
@@ -12,17 +13,25 @@ from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
-def command_without_options():
+def command_without_options(*, private=False):
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
+        if private and Path(sys.prefix).parent.name.startswith("archive-v"):
+            from .provenance import ROOT
+            try:
+                for item in os.listdir(ROOT):
+                    if match := re.fullmatch(r"stay_safe-([0-9]+\.[0-9]+\.[0-9]+)\.dist-info", item):
+                        return f"uvx --python {sys.version_info.major}.{sys.version_info.minor} stay-safe@{match[1]}"
+            except OSError:
+                pass
         return "stay-safe"
     if name == "stay_safe":
         return 'python3 -I -B "/actual/path/to/stay_safe"'
     return "python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"
 
 
-def command(args):
-    parts = [command_without_options()]
+def options(args):
+    parts = []
     for agent in args.agent or ():
         parts.extend(["--agent", agent])
     for number in range(len(args.config or ())):
@@ -37,7 +46,27 @@ def command(args):
         parts.append("--fetch-data")
     if args.fail_on_findings:
         parts.append("--fail-on-findings")
+    return parts
+
+
+def command(args, include_private=False):
+    parts = [command_without_options(private=include_private), *options(args)]
+    if include_private:
+        parts.append("--include-private")
     return " ".join(parts)
+
+
+def private_notice(runs, args):
+    for report, _ in runs:
+        gaps = [place for gap, place in LOCAL_PLACES.items() if gap in report["inspection_gaps"]]
+        if gaps and not args.include_private:
+            return [PRIVATE_SKIPPED, f"Run: {command(args, True)}"]
+        lines = PRIVATE_INCLUDED.replace(". ", ".\n", 1).splitlines() if report.get("_private_included") else []
+        if gaps:
+            lines.extend(f"Not checked: .claude/settings.local.json in the {place}." for place in gaps)
+        if lines:
+            return lines
+    return []
 
 
 def codex_action(risk, modes):
@@ -137,8 +166,6 @@ def claude_actions(risk, hooks, implicit):
             yield 4, "Install plugins", cause, asks
         else:
             yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
-    elif rule == "known_worm_hook":
-        yield -1, fallback_title(risk), "", []
     elif rule in ("read_tool_env", "computer_use"):
         yield 6, fallback_title(risk), "", []
 
@@ -187,8 +214,11 @@ def gateway_screen(routes, body, startup=""):
     if len(lines + rows + end + body) > limit:
         body = list(filter(bool, body))
     if len(lines + rows + end + body) > limit:
-        lines.pop()
-        end = [end[1]]
+        if len(lines + rows + end + body) == limit + 1:
+            end.pop()
+        else:
+            lines.pop()
+            end = [end[1]]
     if len(lines + end + body) >= limit:
         for i, row in enumerate(body):
             if row.startswith("Rescan:") and body[i + 1].endswith("backup:"):
@@ -219,6 +249,10 @@ def gateway_screen(routes, body, startup=""):
                 name = "base_url"
             shown = [f"  {location}: {name}{more}"]
     return lines + shown + end + body
+
+
+PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json",
+                    *(f"{place}: .claude/settings.local.json" for place in ROOT_LOCAL_GAPS))
 
 
 def action_list(runs):
@@ -253,8 +287,8 @@ def action_list(runs):
                     routes.append((location.replace("`", ""), tool, True, [setting]))
                 else:
                     location = files.get(source)
-                    if location not in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json", ".claude/settings.json",
-                                        ".claude/settings.local.json", "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
+                    if location not in (*PROJECT_SETTINGS, USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json",
+                                        "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
                         location = source
                     if claude:
                         names = risk.get("_project_proxy") or [field.removeprefix("env.")]
@@ -262,11 +296,14 @@ def action_list(runs):
                         names = [field]
                     else:
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
-                    routes.append((location, agent, location in (".claude/settings.json", ".claude/settings.local.json"), names))
+                    routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
             total += 1
-            if claude:
-                if source in report["_settings_that_may_not_load"] and risk["rule"] not in ("configured_program", "known_worm_hook"):
+            affected = "Gemini" if risk.get("_gemini_hook_signature") else agent
+            if risk["rule"] == "known_worm_hook":
+                choices = [(-1, OVERVIEW_LABELS[risk["rule"]], f"don't start {affected} here, see --full", [])]
+            elif claude:
+                if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
                     continue
                 if risk.get("_unrated"):
                     unrated += 1
@@ -275,7 +312,7 @@ def action_list(runs):
                 action = codex_action(risk, modes)
                 choices = [(*action, [])] if action else []
             for rank, title, reason, asks in choices:
-                label = f"{agent}: {title}" if len(runs) > 1 else title
+                label = f"{affected}: {title}" if len(runs) > 1 else title
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
@@ -334,6 +371,8 @@ def short_content(runs):
                 continue
             reason = item["reason"]
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
+            if reason.startswith("don't start "):
+                indent = min(len(title) + 2, 77 - len(reason))
             line = f"{number}. {title.ljust(indent)}{reason}".rstrip()
             if len(line) > 80:
                 lines.append(f"{number}. {title}  see --full for the approvals")
@@ -365,6 +404,9 @@ def short_content(runs):
         lines.append(f"Also found: {count(total - unrated, 'finding', 'findings')} in {agents} settings.")
     if flags:
         counts.append(f"Startup flags: {flags}.")
+    if any(report.get("_private_requested") for report, _ in runs):
+        gaps -= local
+        local = 0
     if gaps:
         detail = count(local, "private settings file", "private settings files") if local else str(gaps)
         if local and gaps > local:
@@ -442,10 +484,16 @@ def can_read_logins(runs):
 
 
 def short_report(runs, args):
-    rescan = command(args)
+    rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs)
+    notice = private_notice(runs, args)
+    if notice:
+        lines[:0] = notice
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
-        lines.append("Use the same paths in the same order for the placeholders below.")
+        if notice and notice[0] == PRIVATE_SKIPPED:
+            lines[0] += " Replace placeholders."
+        else:
+            lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
         before_edit = lines[:]
@@ -454,12 +502,11 @@ def short_report(runs, args):
     if lines and lines[-1]:
         lines.append("")
     if fix:
-        lines.extend([f"Fix these:    {command_without_options()} fix", f"See it all:   {rescan} --full"])
-    else:
-        full = f"See it all: {rescan} --full"
-        if sandbox and len(args.config or ()) > 1 and len(full) > 80:
-            full = f"Full: {rescan} --full"
-        lines.append(full)
+        lines.append(f"Fix these:    {command_without_options()} fix")
+    full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
+    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1):
+        full = f"Full: {rescan} --full"
+    lines.append(full)
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)

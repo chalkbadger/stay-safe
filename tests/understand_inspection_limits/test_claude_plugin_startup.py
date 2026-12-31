@@ -121,7 +121,7 @@ class ClaudePluginStartupTests(StartupCase):
             with self.subTest(permissions=permissions):
                 self.config(json.dumps({"permissions": permissions}), self.root / "home/.claude/settings.json")
                 message = self.startup(200)
-                self.assertIn("\n1. Hook matches a known worm command\n", message)
+                self.assertIn("\n1. Hook matches a known worm command  don't start Claude here, see --full\n", message)
                 self.assertIn("Someone else could control what your agent does.", message.partition("Your agent can do")[0])
                 self.assertNotIn("didn't find anything risky", message)
                 self.assertLessEqual(len(message), 1200)

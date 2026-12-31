@@ -168,3 +168,48 @@ class Terminal(FixCase):
         self.assertIn(gap, after)
         self.assertIn("Now:    0 of those 2", after)
         self.assertNotIn("Also found", after)
+
+    # Why: #1871
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_private_counts_and_unread_copy_at_rescan(self):
+        self.write(self.local, "Bash(git push *)", "Bash(violetbox hiddenarg)")
+        for args, expected in (([], 2), (["--include-private"], 0)):
+            code, text = self.command(args=args)
+            self.assertEqual(code, expected)
+            self.assertEqual("Publish" in text, bool(args))
+            self.assertNotIn("violetbox", text)
+        code, text = self.command("yes\n", "yes\n")
+        self.assertIn("Before: 2 risky things", text)
+        self.assertIn("Now:    0 of those 2", text)
+        self.assertNotIn("violetbox", text)
+        self.assertNotIn("hiddenarg", text)
+        for args, expected in (([], 2), (["--include-private"], 0)):
+            code, text = self.command(args=args)
+            self.assertEqual(code, expected)
+            self.assertNotIn("Publish", text)
+        self.local.write_text('{"violetbox":')
+        code, text = self.command()
+        self.assertEqual(code, 2)
+        self.assertIn("settings.local.json", text)
+        self.assertNotIn("violetbox", text)
+
+    # Why: #1871
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_fix_rescan_keeps_private_mode_and_names_the_remaining_file_gap(self):
+        self.write(self.settings, "Bash(git push *)")
+        self.local.write_text('{"permissions":{"defaultMode":"acceptEdits","allow":["Read(/srv/violet/**)"]}}')
+        for edited in (False, True):
+            plain_code, plain = self.command(args=[])
+            code, included = self.command(args=["--include-private"])
+            self.assertEqual((plain_code, code), (2, 2))
+            self.assertNotIn("Edit files", plain)
+            self.assertIn("Edit files", included)
+            self.assertEqual("git push" in included, not edited)
+            self.assertNotIn("violet", included)
+            if not edited:
+                status, output = self.command("yes\n")
+                self.assertEqual(status, 2)
+                self.assertIn("Now:    0 of those 1", output)
+                self.assertIn("Still open, change by hand: Edit files", output)
+                self.assertIn(".claude/settings.local.json: Rule 1", output)
+                self.assertNotRegex(output, "settings-2:|violet")

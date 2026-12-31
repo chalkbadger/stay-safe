@@ -123,11 +123,21 @@ Tests: [test_agents.py](../tests/check_every_installed_agent/test_agents.py), [t
 - When `CODEX_HOME` has an invalid name, Codex settings come from `~/.codex`. A valid name with accents still works. <!-- test_codex_home_selection.py::test_non_unicode_override_reads_and_labels_the_default_codex_files, test_codex_home_selection.py::test_existing_non_unicode_folder_reads_and_labels_the_default_codex_files, test_codex_home_selection.py::test_valid_utf8_override_keeps_its_original_filesystem_path, test_codex_home_selection.py::test_windows_home_lookup_accepts_paired_surrogates_and_ignores_unpaired_ones -->
 - With Claude Code settings alone, an invalid `CODEX_HOME` name still gives the Claude Code report. <!-- test_codex_home_selection.py::test_non_unicode_override_does_not_select_codex_in_a_claude_only_home -->
 
-### Claude Code: unread `.claude/settings.local.json` in Git folders on macOS and Linux
-Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_settings.py)
+### Claude Code private approvals
+Tests: [test_local_settings.py](../tests/check_every_installed_agent/test_local_settings.py), [test_private.py](../tests/check_every_installed_agent/test_private.py)
 
-- From a Git subfolder, I see that local settings there and at the repository root were not read, and which folder to check them from. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
-- From a linked worktree, I see the same for the main checkout, with my folder names withheld. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
+- With `--include-private`, my private and user approvals show the same path to other people as shared and user approvals. <!-- test_private.py::test_discovery_combines_private_approvals_in_either_direction_but_selections_stay_separate -->
+- With `--include-private`, I see the same model address, mode, hook, MCP approval and sandbox findings when I move the setting from shared to private settings. <!-- test_private.py::test_private_and_shared_settings_report_the_same_supported_findings -->
+- A malformed private permission list leaves a gap alongside my model address warning. <!-- test_private.py::test_invalid_permission_list_does_not_hide_a_private_address_warning -->
+- The warning about waiting for workspace trust appears on my shared allow rule and stays off the same rule in my private file. <!-- test_private.py::test_private_allow_rule_does_not_claim_the_shared_workspace_trust_hold -->
+- From a Git subfolder on Linux or macOS, I see the repository root named separately from the private file path. <!-- test_local_settings.py::test_private_file_location_keeps_the_checkout_outside_the_path -->
+- With `--include-private`, a copied worktree marker leaves the private settings location unchecked. <!-- test_local_settings.py::test_private_scan_rejects_redirect_to_another_worktrees_main_checkout -->
+- An abbreviated flag won't opt me into reading private approvals. <!-- test_private.py::test_abbreviated_private_flag_cannot_opt_in -->
+- With no private copy, the flag leaves my full report unchanged. <!-- test_private.py::test_absent_private_copy_changes_no_full_report -->
+- When a private copy can't be checked, I see its gap even if another copy was read. <!-- test_private.py::test_private_open_failure_is_a_gap, test_private.py::test_bad_private_copies_keep_a_gap_and_withhold_details, test_local_settings.py::test_include_private_keeps_each_root_and_starting_gap_separate -->
+
+- On macOS and Linux, from a Git subfolder a plain scan shows that local settings there and at the repository root were not read, and where the copies are. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies -->
+- On macOS and Linux, from a linked worktree I see the same for the main checkout, with my folder names withheld. <!-- test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - The report links once to manual Git checks for these files. <!-- test_local_settings.py::test_subfolder_discovery_names_both_root_and_starting_copies, test_local_settings.py::test_worktree_discovery_reports_the_unread_main_checkout_file_privately -->
 - With empty user settings and a repository-root copy that is unread or can't be located, the report holds back its advice on turning on the sandbox and choosing a permission mode. <!-- test_local_settings.py::test_unread_root_or_unknown_location_withholds_sandbox_and_mode_messages -->
 - With a broken `.git` file, I see that the file's location couldn't be checked, and my starting folder's copy is still listed. <!-- test_local_settings.py::test_uncertain_location_keeps_the_starting_copy_visible -->
@@ -259,6 +269,8 @@ Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_t
 
 - I see one question per risk with its matching rules and destination. <!-- test_groups.py::test_sample_names_three_groups_and_the_newly_visible_web_approval -->
 - My yes adds the displayed group while keeping earlier prompts and my first backup. <!-- test_groups.py::test_mixed_groups_and_rerun_keep_the_first_backup_and_existing_ask -->
+- After a fix, I still see my private edit mode and the file containing a rule the scan could not check. <!-- test_terminal.py::test_fix_rescan_keeps_private_mode_and_names_the_remaining_file_gap -->
+- My fix includes private approvals in its counts and names an unread private file after the rescan. <!-- test_terminal.py::test_private_counts_and_unread_copy_at_rescan -->
 - The rescan counts the original risks still present and names the actions that remain. <!-- test_groups.py::test_one_declined_group_can_split_into_two_remaining_action_names, test_groups.py::test_sample_names_three_groups_and_the_newly_visible_web_approval -->
 - I see the remaining web approval separately from the risks I chose to change. <!-- test_groups.py::test_sample_names_three_groups_and_the_newly_visible_web_approval -->
 - In a private Linux or macOS terminal, the installed command and Python module require a fresh typed yes for each change. <!-- test_entry_points.py::test_wheel_command_and_module_require_a_fresh_yes_at_the_terminal -->
@@ -286,6 +298,12 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 ### The default screen and the full report
 Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 
+- With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
+- My private rerun with a file placeholder fits the screen alongside a model address warning. <!-- test_short.py::test_private_placeholder_screen_fits_and_retains_the_edit -->
+- When a private file cannot be read, my short report names that gap once. <!-- test_short.py::test_private_gap_appears_once_when_the_file_cannot_be_read -->
+- I see a private worm warning and what to do alongside the gap for an invalid setting in the same file. <!-- test_short.py::test_private_worm_and_invalid_sibling_keep_warning_gap_and_next_step -->
+- I see how to include my private approvals with the same scan options before the risky actions. <!-- test_short.py::test_rerun_includes_private_and_retains_scan_options, test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
+
 - When the scan reports that commands can read saved login files based on settings it expects to load, I see one command to find and cancel old logins after the full report command, including when offered a fix. <!-- test_short.py::test_file_reads_end_the_redirected_scan_with_one_logins_command, test_short.py::test_logins_follows_fix_and_full_with_the_same_launcher, test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
 - When the scan finds no such access or reports it only through settings that may not load, I see no checklist command. <!-- test_short.py::test_no_logins_command_for_inactive_settings_keychain_environment_or_gaps -->
 - At startup I see the warning without the checklist command. <!-- test_short.py::test_combined_scan_offers_logins_once_and_startup_leaves_it_out -->
@@ -311,7 +329,8 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py)
 - When a long script list continues in the full report, I still see the sandbox warning on the first screen. <!-- test_short.py::test_many_fallback_scripts_fit_and_keep_the_sandbox_warning -->
 - For a project launch, the short report lists the location and model address variable separately from actions without approval. <!-- test_short.py::test_project_launch_routes_name_the_location_and_setting_without_changing_actions -->
 - The short report separates a configured Claude project proxy with certificate changes or a Codex OpenAI address override from actions without approval. <!-- test_short.py::test_configured_model_routes_are_separate_from_unprompted_actions_and_withhold_values, test_short.py::test_short_warning_includes_selected_addresses_and_excludes_inactive_overrides -->
-- I see a known worm command first in the numbered list. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes, test_short.py::test_worm_stays_first_when_an_unrelated_setting_is_invalid -->
+- The warning names the affected agent, including when both reports see the same Gemini hook. <!-- test_short.py::test_worm_next_step_names_the_affected_agent -->
+- When a Claude startup hook matches a known worm command, the first numbered action tells me to keep Claude closed here. <!-- test_short.py::test_worm_command_leads_claude_and_combined_actions_across_modes, test_short.py::test_worm_stays_first_when_an_unrelated_setting_is_invalid -->
 - After the project warnings, I see the worm counted once among the actions. <!-- test_short.py::test_crowded_screen_counts_the_worm_once_after_project_warnings -->
 - With an unrelated startup command, I still see bypass mode first. <!-- test_short.py::test_other_startup_command_keeps_bypass_first -->
 - In a POSIX shell, pasting both backup lines creates an owner-only copy when no backup exists. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
@@ -689,7 +708,7 @@ Tests: [test_claude_auto_memory.py](../tests/see_every_connection_and_setting/te
 - The note says Claude edits its memory files without asking, and to control commands with ask or deny rules instead of memory. <!-- test_claude_auto_memory.py::test_setup_explains_unprompted_memory_edits_even_when_configured_off -->
 - I see each memory switch with its value and where it was set. <!-- test_claude_auto_memory.py::test_setup_keeps_the_configured_boolean_and_environment_values_with_their_sources, test_claude_auto_memory.py::test_selected_settings_keep_the_files_switch_and_ignore_the_scanners_environment -->
 - I see the general location of my memory directory and which file sets it, with the project's directory over mine. <!-- test_claude_auto_memory.py::test_user_settings_name_a_directory_without_a_finding, test_claude_auto_memory.py::test_setup_names_the_highest_directory_from_the_files_read, test_claude_auto_memory.py::test_setup_places_a_memory_directory_reached_through_a_symlink_in_this_project -->
-- When a project-local settings file is left unread, the JSON report says how to select it. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
+- Following the private discovery hint in JSON shows my configured auto memory switch. <!-- test_claude_auto_memory.py::test_local_file_hint_appears_when_discovery_leaves_that_file_unchecked -->
 
 ## [each_risk_shows_its_cause] Each warning identifies the setting and evidence behind it.
 Issue: https://github.com/chalkbadger/stay-safe/issues/13
@@ -959,7 +978,7 @@ Tests: [test_launcher_guard.py](../tests/understand_inspection_limits/test_launc
 Tests: [test_unread_claude_settings.py](../tests/understand_inspection_limits/test_unread_claude_settings.py)
 
 - When my starting folder has private local settings, I see up front that their saved approvals weren't checked, with a command to check them. <!-- test_unread_claude_settings.py::test_unchecked_approvals_and_command_precede_the_count, test_unread_claude_settings.py::test_powershell_launches_the_quoted_interpreter_and_source_directory, test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
-- Running that command from my project shows my saved approval. On macOS and Linux, the command leaves out the path to my home folder. <!-- test_unread_claude_settings.py::test_copying_the_command_reports_the_approval_in_a_separate_scan, test_unread_claude_settings.py::test_a_linked_home_folder_stays_out_of_the_command -->
+- Running that command from my project shows my saved approval. On macOS and Linux, the command leaves out the path to my home folder. <!-- test_unread_claude_settings.py::test_copying_the_command_checks_private_approvals_in_discovery, test_unread_claude_settings.py::test_a_linked_home_folder_stays_out_of_the_command -->
 - The notice is the same whether Git tracks or ignores the file, and it links to Git checks I can run. <!-- test_unread_claude_settings.py::test_the_unread_copy_report_is_the_same_whether_eligible_ignored_or_tracked -->
 
 ### What Claude Code findings depend on
@@ -1019,7 +1038,7 @@ Tests: [test_claude_launcher.py](../tests/understand_inspection_limits/test_clau
 Tests: [test_claude_plugin_startup.py](../tests/understand_inspection_limits/test_claude_plugin_startup.py), [test_codex_plugin_startup.py](../tests/understand_inspection_limits/test_codex_plugin_startup.py)
 
 - When script locations would make the startup message too long, I still see the warning and where to find the rest. <!-- test_claude_plugin_startup.py::test_startup_keeps_the_warning_when_script_rows_fit_but_their_characters_do_not -->
-- At Claude Code startup I see a known worm command first in the numbered list. <!-- test_claude_plugin_startup.py::test_startup_lists_the_worm_first_even_with_other_approvals -->
+- At Claude Code startup, a known worm warning comes first and tells me to check the full report before starting Claude here. <!-- test_claude_plugin_startup.py::test_startup_lists_the_worm_first_even_with_other_approvals -->
 - I see the gateway warning alongside actions at startup. <!-- test_claude_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions, test_codex_plugin_startup.py::test_startup_keeps_gateway_warning_with_actions -->
 - Both plugin startup notices show the short findings and point to the terminal for the full report. <!-- test_claude_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal, test_codex_plugin_startup.py::test_startup_shows_the_short_screen_and_routes_edits_to_the_terminal -->
 - The startup notice points to a finding the CLI also reports and keeps its details private. <!-- test_claude_plugin_startup.py::test_startup_summarizes_the_same_saved_approval_as_the_cli, test_codex_plugin_startup.py::test_startup_summarizes_the_same_first_finding_as_the_cli -->
@@ -2908,7 +2927,7 @@ Tests: [test_remote_mcp_privacy.py](../tests/share_without_exposing_secrets/test
 - A host outside the catalog is withheld. <!-- test_remote_mcp_privacy.py::test_only_catalog_hosts_and_setting_names_can_appear_in_reports -->
 
 ### Claude Code values left out of a shared report
-Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secrets/test_claude_sandbox_exceptions.py), [test_skill_command_privacy.py](../tests/share_without_exposing_secrets/test_skill_command_privacy.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py), [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py), [test_mcp_read_only_privacy.py](../tests/share_without_exposing_secrets/test_mcp_read_only_privacy.py)
+Tests: [test_private.py](../tests/share_without_exposing_secrets/test_private.py), [test_claude_report.py](../tests/share_without_exposing_secrets/test_claude_report.py), [test_claude_sandbox_exceptions.py](../tests/share_without_exposing_secrets/test_claude_sandbox_exceptions.py), [test_skill_command_privacy.py](../tests/share_without_exposing_secrets/test_skill_command_privacy.py), [test_account_file.py](../tests/share_without_exposing_secrets/test_account_file.py), [test_workspace_trust.py](../tests/share_without_exposing_secrets/test_workspace_trust.py), [test_claude_startup_config.py](../tests/share_without_exposing_secrets/test_claude_startup_config.py), [test_mcp_package_privacy.py](../tests/share_without_exposing_secrets/test_mcp_package_privacy.py), [test_mcp_read_only_privacy.py](../tests/share_without_exposing_secrets/test_mcp_read_only_privacy.py)
 
 - Command arguments, domains, hook prompts, writable paths and environment values stay out of my Claude Code report. Known programs and `git push` can show. <!-- test_claude_report.py::test_narrow_git_arguments_stay_out_of_shared_reports, test_claude_report.py::test_claude_code_report_excludes_private_values, test_claude_report.py::test_project_program_commands_stay_withheld_in_every_format, test_claude_sandbox_exceptions.py::test_command_patterns_and_write_paths_stay_out_of_all_formats -->
 - A warning about a skill's command shows the line number and withholds the command's argument. A skill name that looks like a token is withheld. <!-- test_skill_command_privacy.py::test_skill_warning_withholds_command_and_private_name -->
@@ -2918,6 +2937,10 @@ Tests: [test_claude_report.py](../tests/share_without_exposing_secrets/test_clau
 - My reports omit bare `uvx` filenames with the lowercase suffix `.whl`, `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.lz`, `.tar.lzma`, `.tbz`, `.txz` or `.tlz`, and package names and tags starting with `sk-`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `glpat-`, `xox`, `npm_`, `pypi-`, `AKIA`, `ASIA`, `sk_live_`, `rk_live_` or `AIza`. <!-- test_mcp_package_privacy.py::test_only_the_package_and_version_appear_in_every_format -->
 - A scoped npm name such as `@scope/ghp_placeholder` still shows, because the check looks at the start of the full name. <!-- test_mcp_package_privacy.py::test_scoped_npm_names_check_the_prefix_from_the_start_of_the_full_name -->
 - A Docker image from another registry is shown as withheld when it is outside the read-only catalog. <!-- test_mcp_package_privacy.py::test_images_outside_the_catalog_on_other_registries_stay_withheld -->
+
+- A private approval leaves out the link to a matching npm script that a shared approval shows. <!-- test_private.py::test_private_runner_does_not_link_the_matching_launch -->
+- I see the launch from a private hook without the script name. <!-- test_private.py::test_private_hook_launch_keeps_the_warning_without_the_script_name -->
+- When I include private approvals, my combined reports and saved page withhold private names, arguments, addresses and login values. <!-- test_private.py::test_private_details_withheld_in_both_agent_reports_and_saved_page -->
 
 ### Claude Code managed policy values left out of a shared report
 Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py), [test_claude_windows_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_windows_managed_settings.py), [test_claude_managed_policy_access.py](../tests/share_without_exposing_secrets/test_claude_managed_policy_access.py)

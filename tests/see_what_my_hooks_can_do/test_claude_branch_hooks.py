@@ -70,9 +70,9 @@ class BranchHookTests(ClaudeHookReportCase):
         for output in (risk["state_note"], markdown, self.sarif_text(sarif)[0]):
             self.assertIn("could turn these hooks off", output)
             if output == markdown:
-                self.assertEqual(output.count("--agent claude --config .claude/settings.local.json"), 1)
+                self.assertEqual(output.count("--include-private"), 1)
                 launcher = r"& '.+\.exe'" if os.name == "nt" else "python3"
-                self.assertRegex(output, rf"(?m)^`{launcher} -I -B .+ --agent claude --config \.claude/settings\.local\.json`$")
+                self.assertRegex(output, rf"(?m)^`{launcher} -I -B .+ --full --include-private`$")
             else:
                 self.assertIn("`--agent claude --config .claude/settings.local.json`", output)
         for output in (markdown, self.sarif_text(sarif)[0]):
