@@ -222,3 +222,29 @@ class ClaudeSavedCredentials(ConfigCase):
                         self.assertIn("Git tracks", output)
                         self.assertIn("may already be shared", output)
                         self.assertNotIn("Orchid", output)
+
+    # Why: #1880
+    def test_known_login_survives_quoting_and_unsupported_shell_syntax(self):
+        token = "sk-ant-api03-" + "OrchidFern" * 3
+        commands = ["curl -H 'x-api-key: {}'", "client 'prefix {} suffix'", "curl -d '{{\"other\":\"{}\"}}'",
+                    "curl https://example.invalid/path?query={}&n=2", "client && send --key {}",
+                    "client -- {}", "client # {}", "echo \\; send {}", "client --token guess | send {}"]
+        rules = [bash(command.format(token)) for command in commands]
+        rows = inspect([self.config(settings(rules))])["risks"]
+        self.assertEqual([r["entry"] for r in rows if "contains a credential" in r["explanation"]],
+                         [LOCATION + str(i) for i in range(1, len(rules) + 1)])
+        self.assertNotIn("Orchid", json.dumps(rows))
+
+    # Why: #1880
+    def test_possible_login_in_headers_json_and_sshpass_requires_a_literal(self):
+        for form in ("curl -H 'X-Api-Key: {}'", 'curl --header "X-Auth-Token: {}"', "sshpass -p {} ssh example.invalid",
+                     """curl -d '{{"name":"reader","password":"{}"}}'""", """client '{{"token": "{}"}}'"""):
+            with self.subTest(form=form):
+                empty = "''" if form.startswith("sshpass") else ""
+                rules = [bash(form.format(v)) for v in (VALUE, "$TOKEN", "$(cat f)", "YOUR_TOKEN", "***", empty, "<token>")]
+                self.assertEqual(warned(inspect([self.config(settings(rules))])), [LOCATION + "1"])
+        controls = ["client $TOKEN", "echo $(cat f)", "client --token YOUR_TOKEN", "mysql -p", "client --max-tokens 500",
+                    "git show " + "ab34" * 10, "git clone ssh://git@github.com/example/project", "client --password-file x",
+                    "ssh -p 2222 host", "sshpass -p", "curl -H 'X-Trace: ordinary'", "client --token $(cat f)"]
+        rows = inspect([self.config(settings([bash(c) for c in controls]))])["risks"]
+        self.assertEqual([r["entry"] for r in rows if "credential" in r["explanation"]], [])

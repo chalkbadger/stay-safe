@@ -207,12 +207,17 @@ class RiskGroups(FixCase):
     # Why: #1880
     def test_fix_leaves_login_for_manual_removal_and_only_adds_safe_ask(self):
         login = "Bash(npm run ghp_OrchidSynthetic1234567890987654321Petal)"
+        header = "Bash(curl -H 'x-api-key: sk-ant-api03-" + "Dahlia" * 5 + "Lily' Daisy.invalid)"
+        self.write(self.shared, header)
         self.write(self.settings, login, "Bash(rm *)")
         code, text = self.command("yes\n", "yes\n")
         self.assertIn(code, (0, 2))
         self.assertIn("contains a credential", text)
         self.assertIn("revoke", text.lower())
-        self.assertNotRegex(text, "Orchid|Petal|ghp_|npm run")
+        self.assertIn(".claude/settings.json: 1 rule contains a credential.", text.splitlines())
+        self.assertIn("~/.claude/settings.json: 1 rule contains a credential.", text.splitlines())
+        self.assertEqual(json.loads(self.shared.read_bytes())["permissions"]["allow"], [header])
+        self.assertNotRegex(text, "Orchid|Petal|ghp_|npm run|sk-ant-|Dahlia|Lily|Daisy")
         data = json.loads(self.settings.read_bytes())["permissions"]
         self.assertEqual(data["allow"], [login, "Bash(rm *)"])
         self.assertEqual(data["ask"], ["Bash(rm *)"])

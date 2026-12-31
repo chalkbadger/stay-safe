@@ -152,8 +152,12 @@ class ClaudeReportSecretsTests(ConfigCase):
             "Bash(seedOrchid --token ghp_FernSynthetic1234567890987654321Petal)",
             "Bash(git clone https://Violet:Magnolia@Azalea.invalid/Juniper)",
             "Bash(curl -H 'Authorization: Bearer Gardenia' Iris.invalid)",
-            "Bash(LOTUS_PASSWORD=Marigold Tulip)"]}}), "Hydrangea.json")
-        args = ("--agent", "claude", "--config", str(path), "--config", str(self.root / "Fuchsia.json"))
+            "Bash(LOTUS_PASSWORD=Marigold Tulip)",
+            """Bash(seedPeony '{"password":"Hyacinth"}')""", "Bash(sshpass -p Begonia ssh Poppy)"]}}), "Hydrangea.json")
+        extra = self.config(json.dumps({"permissions": {"allow": [
+            "Bash(curl -H 'x-api-key: sk-ant-api03-" + "Dahlia" * 5 + "Lily' Daisy.invalid)"]}}), "Lavender.json")
+        args = ("--agent", "claude", "--config", str(path), "--config", str(extra),
+                "--config", str(self.root / "Fuchsia.json"))
         for options in ((), ("--full",), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif"), ("--save",)):
             with self.subTest(options=options):
                 if not options or options == ("--full",):
@@ -171,8 +175,11 @@ class ClaudeReportSecretsTests(ConfigCase):
                 self.assertIn("contains a credential", text)
                 self.assertIn("may contain a credential", text)
                 self.assertIn("settings-1", text)
+                self.assertIn("settings-2: 1 rule contains a credential", text)
+                self.assertIn("5 rules may contain a credential", text)
                 self.assertIn("revoke", text.lower())
                 self.assertNotIn("didn't find anything risky", text)
-                for word in ("Orchid", "ghp_", "Fern", "Petal", "Violet", "Magnolia", "Azalea", "Juniper",
+                for word in ("Lavender", "Dahlia", "Lily", "Daisy", "Peony", "Hyacinth", "Begonia", "Poppy", "sk-ant-",
+                             "Orchid", "ghp_", "Fern", "Petal", "Violet", "Magnolia", "Azalea", "Juniper",
                              "Gardenia", "Iris", "LOTUS", "Marigold", "Tulip", "Hydrangea", "Fuchsia"):
                     self.assertNotIn(word.lower(), (text + errors).lower())
