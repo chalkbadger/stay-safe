@@ -1,6 +1,6 @@
 from stay_safe.claude_report import inspect as inspect_claude
 from stay_safe.report import inspect, render
-from tests.support import ConfigCase
+from tests.support import ConfigCase, agent_home, run_home
 
 
 class ModelGatewayAdviceTests(ConfigCase):
@@ -44,3 +44,27 @@ class ModelGatewayAdviceTests(ConfigCase):
                 for name in ("HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"):
                     self.assertIn(name, text)
                 self.assertNotIn("private-", text)
+
+    # Why: #1865
+    def test_claude_status_check_once_for_settings_and_absent_for_script_alone(self):
+        home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        self.config('{"scripts":{"test":"ANTHROPIC_BASE_URL=private-url claude"}}', self.root / "package.json")
+        settings = home / ".claude/settings.json"
+        project = self.root / ".claude"
+        project.mkdir()
+        check = ("*Check:* In a project you trust, type `/status` in Claude Code "
+                 "to see the address and proxy it's using.")
+        for case in ("script", "proxy", "both", "addresses"):
+            with self.subTest(case=case):
+                if case == "proxy":
+                    self.config('{"env":{"HTTPS_PROXY":"private-host","NODE_EXTRA_CA_CERTS":"private-cert"}}',
+                                project / "settings.json")
+                if case == "both":
+                    self.config('{"env":{"ANTHROPIC_BASE_URL":"private-url",'
+                                '"ANTHROPIC_VERTEX_BASE_URL":"private-url"}}', settings)
+                if case == "addresses":
+                    (project / "settings.json").unlink()
+                full = run_home(home, "--agent", "claude", "--full", cwd=self.root).stdout
+                self.assertIn("Script 1", full)
+                self.assertEqual(full.count(check), int(case != "script"))
+                self.assertNotIn("/status", run_home(home, "--agent", "claude", cwd=self.root).stdout)
