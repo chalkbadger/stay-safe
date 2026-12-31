@@ -158,14 +158,10 @@ def network_base(send, mode, network_approved, unknown, asked=None):
     if send == UNDECIDED or unknown or asked == "sandbox":
         return approval_decision.UNKNOWN
     if asked:
-        return approval_decision.YOU if mode in ASK_MODES else approval_decision.UNKNOWN
+        return approval_decision.YOU
     if mode == "bypassPermissions" or network_approved:
         return approval_decision.ALREADY_APPROVED
-    if mode == "auto":
-        return approval_decision.AI
-    if mode in ("default", "manual", "acceptEdits"):
-        return approval_decision.YOU
-    return approval_decision.UNKNOWN
+    return approval_decision.AI if mode == "auto" else approval_decision.YOU
 
 
 def settle_claude(report, files):
@@ -202,6 +198,9 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
                   network_approved, placed):
     if target is None:
         return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
+    mode = claude_mode(layers, implicit_auto, uncertain_mode)
+    if mode not in ASK_MODES:
+        return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
     rule_layers = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
     base = bases(cwd, user_base)
     tool_closed, tool_unsure = read_rules(rule_layers, "deny", "Read", base, target, home, placed)
@@ -213,7 +212,6 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
     send = BLOCKED if bash_denied else (network_closed(layers) if sandbox_on else None) or ALLOWED
     if unread:
         read = UNDECIDED
-    mode = claude_mode(layers, implicit_auto, uncertain_mode)
     asked = ("sandbox" if sandbox_on else "ask") if whole_bash_denied(rule_layers, "ask") else None
     decision = network_base(send, mode, network_approved, unread, asked)
     item = result("Claude Code", read, send, decision, how="network")
