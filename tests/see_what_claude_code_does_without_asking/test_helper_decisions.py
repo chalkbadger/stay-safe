@@ -366,3 +366,20 @@ class HelperDecisionTests(ConfigCase):
                 gaps = " ".join(json.loads(result.stdout)["inspection_gaps"])
                 self.assertIn(claude.CLEANUP_PERIOD_GAP, gaps)
                 self.assertEqual(gaps.count(f"{OPENING} {expected}"), 1, gaps)
+
+    # Why: #1917
+    def test_a_workflow_switch_in_any_file_that_may_not_load_leaves_the_workflow_answer_open(self):
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir()
+        user.write_text(json.dumps(selected(disableWorkflows=True)), encoding="utf-8")
+        shared = self.project / ".claude" / "settings.json"
+        shared.parent.mkdir()
+        shared.write_text(json.dumps({"cleanupPeriodDays": "x", "disableWorkflows": False}), encoding="utf-8")
+        (self.project / ".claude" / "settings.local.json").write_text(
+            json.dumps({"cleanupPeriodDays": "x", "disableWorkflows": True}), encoding="utf-8")
+        result = self.scan("--agent", "claude", "--include-private", "--format", "json")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        gaps = " ".join(json.loads(result.stdout)["inspection_gaps"])
+        expected = (f"{OPENING} Subagents: {AI} Workflows: {UNKNOWN} "
+                    "Check `.claude/settings.json` and `.claude/settings.local.json` (may not load). ")
+        self.assertEqual(gaps.count(expected), 1, gaps)
