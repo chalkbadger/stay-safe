@@ -414,9 +414,11 @@ class OtherProjectTests(ConfigCase, ReportRuns):
                 if args == ("--format", "json"):
                     self.assertEqual([item["summary"] for item in json.loads(output)["other_projects"]], expected)
                 elif args == ("--format", "sarif"):
-                    result, = [r for r in json.loads(output)["runs"][0]["results"] if r["ruleId"] == RULE]
+                    results = [r for r in json.loads(output)["runs"][0]["results"] if r["ruleId"] == RULE]
+                    result, = [r for r in results if r["level"] == "warning"]
                     self.assertIn(TITLE, result["message"]["text"])
                     self.assertIn("File tools can read other project 2", result["message"]["text"])
+                    self.assertEqual([r["message"]["text"] for r in results if r["level"] == "note"], expected)
                 else:
                     for line in expected:
                         self.assertIn(line, plain(output))

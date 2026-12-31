@@ -1462,7 +1462,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risks.append(risk)
         other_projects.public(other_results)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
-    prompted, edit_tools, skill_actions, skill_details = promote(
+    prompted, edit_tools, skill_actions, skill_details, skill_commands = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
         unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps, chrome_route)
     limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
@@ -1559,6 +1559,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_short_logins": short_logins,
             "_login_count": login_count,
             "_skill_actions": skill_actions,
+            "_skill_commands": skill_commands,
             "_skill_note": skill_note,
             "_implicit_auto": implicit_auto,
             "_uncertain_mode": uncertain_mode,

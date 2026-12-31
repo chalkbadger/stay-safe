@@ -8,7 +8,7 @@ import stat
 import sys
 import unicodedata
 from . import provenance as inventory
-from . import codex_permissions, mcp_read_only, toml
+from . import codex_permissions, mcp_read_only, selected_file, toml
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
                     PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
 
@@ -1349,6 +1349,7 @@ def exclude_account_files(read_file):
 
 
 def open_input(path, *, dir_fd=None):
+    selected_file.GUARD.check(path, dir_fd)
     if os.name == "nt":
         from .windows_readers import open_input as open_windows_input
 

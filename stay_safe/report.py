@@ -3609,6 +3609,20 @@ def sarif_run(report):
                               sandboxDecisions=report["sandbox_decisions"][source], sessionCheck=SESSION_CHECK)
         results.append({"ruleId": rule, "level": "warning", "message": messages,
                         "locations": [location], "properties": properties})
+    for item in report.get("selected_file", ()):
+        rules.setdefault(SELECTED_FILE.id, {"id": SELECTED_FILE.id, **(
+            {"helpUri": url} if (url := source_link(report["provenance"]["source_revision"],
+                                                    f"docs/rules.md#{SELECTED_FILE.id}")) else {})})
+        results.append({"ruleId": SELECTED_FILE.id, "level": "note", "message": {"text": item["summary"]},
+                        "properties": {key: item[key] for key in ("agent", "source", "read", "send", "decision")
+                                       if key in item}})
+    for item in report.get("other_projects", ()):
+        rules.setdefault(OTHER_PROJECTS.id, {"id": OTHER_PROJECTS.id, **(
+            {"helpUri": url} if (url := source_link(report["provenance"]["source_revision"],
+                                                    f"docs/rules.md#{OTHER_PROJECTS.id}")) else {})})
+        results.append({"ruleId": OTHER_PROJECTS.id, "level": "note", "message": {"text": item["summary"]},
+                        "properties": {key: item[key] for key in ("agent", "source", "project", "commands", "file_tools")
+                                       if key in item}})
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
                      for gap in report["inspection_gaps"]]
