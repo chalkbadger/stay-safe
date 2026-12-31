@@ -25,7 +25,7 @@
 ### Check specific settings
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
-- [See whether a file you select could be read and sent out](#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command)
+- [See whether a file you select could be read and sent out](#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command-or-message)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
 - [See how messages from other Claude Code sessions reach me](#see_how_other_sessions_reach_claude-i-see-what-claude-code-does-with-messages-from-my-other-sessions)
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
@@ -1487,7 +1487,7 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 
 - Codex commands that supply AWS, gateway or telemetry credentials are listed under Not checked, with advice to check I trust them. <!-- test_status.py::test_aws_credentials_name_each_unchecked_command, test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands -->
 
-## [see_if_a_selected_file_could_leave] I can select one project file and see whether each agent could read it and send it out by command.
+## [see_if_a_selected_file_could_leave] I can select one project file and see whether each agent could read it and send it out by command or message.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1908
 Tests: [tests/see_if_a_selected_file_could_leave/](../tests/see_if_a_selected_file_could_leave/)
 
@@ -1502,6 +1502,17 @@ Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_
 - Each agent and each selected config file keeps its own result. <!-- test_selected_file.py::test_agents_and_selected_config_files_keep_their_own_results -->
 - Every format and the rescan command call it "the selected file", and the scan never opens it, starts a program or opens a socket. <!-- test_selected_file.py::test_every_format_calls_it_the_selected_file_and_never_opens_it -->
 - The combined short screen fits 24 by 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
+
+### Claude Code message text
+Tests: [test_message_text.py](../tests/see_if_a_selected_file_could_leave/test_message_text.py)
+
+- Blocking email or GitHub comments leaves the other permission visible. Applying the suggested blocks removes the corresponding text warnings. <!-- test_message_text.py::test_blocking_one_message_permission_leaves_the_other_available, test_message_text.py::test_applying_the_suggested_deny_leaves_only_the_other_text_finding -->
+- Gmail replies and forwards need an existing message. A pull request reply needs an existing comment. <!-- test_message_text.py::test_replies_and_forward_have_separate_text_routes_with_prerequisites -->
+- A blocked or undecided read leaves the send permission visible without a disclosure warning. <!-- test_message_text.py::test_read_block_and_unknown_read_keep_the_send_permission_without_a_finding -->
+- A prompt leaves sending possible. A narrower block or unchecked rule leaves unrelated routes intact. <!-- test_message_text.py::test_user_prompt_and_narrow_deny_override_only_the_matching_project_grant -->
+- The tool permission must match a supported server in this scan. <!-- test_message_text.py::test_only_supported_operations_on_the_matching_enabled_server_count, test_message_text.py::test_a_user_server_needs_its_own_grant_and_separate_files_cannot_supply_it -->
+- The combined screen keeps Claude's message choices beside the selected file, three actions and overflow. <!-- test_message_text.py::test_combined_screen_keeps_message_choices_three_actions_and_overflow -->
+- The reports distinguish Claude's decision from Gmail's default prompt and leave account access unchecked. <!-- test_message_text.py::test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network -->
 
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795

@@ -3888,7 +3888,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                **({"read_only": read_only} if read_only else {}),
                                "facts": {"configured_program": program and active, "mcp_label": label,
                                          "mcp_rejected": not active,
-                                         "message_provider": message_provider(server, transport) if not plugin else None,
+                                         "message_provider": message_provider(server, transport) if "from_plugin" not in plugin else None,
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          **({"settings_dependencies": dependencies} if dependencies else {}),

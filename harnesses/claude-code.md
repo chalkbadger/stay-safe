@@ -160,6 +160,13 @@ The warning is a static inference from one broad approval and ordinary project r
 
 Stay Safe compares literal host entries and the whole-domain wildcard, and checks simple command exclusions. Arbitrary pattern overlap, launch overrides and unresolved policy sources remain unverified. A selected file stands alone and its trusted-scope switches count as if supplied as user settings or with `--settings`. In discovery, project settings cannot enable those switches.
 
+## Selected file in message text
+
+The [selected-file checks](../contracts/claims.md#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command-or-message) match configured MCP permission rules to one named HTTP server. The Claude decision concerns the configured tools once the project is trusted. Server approval can prompt separately. No live permissions are tested.
+
+- The [Gmail toolset](https://developers.google.com/workspace/guides/mcp-server-tools) at `https://gmailmcp.googleapis.com/mcp/v1` asks for interactive confirmation by default. The self toolset omits these operations. [Send](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/send_message) accepts body text. [Reply](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/reply) requires a message ID, as does [forward](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/forward), which accepts new text in `forwardText`.
+- The [GitHub remote server](https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/docs/remote-server.md) at `https://api.githubcopilot.com/mcp/` can run in read-only mode or restrict toolsets. [add_issue_comment](https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/pkg/github/issues.go#L1400-L1444) accepts a body on an issue or pull request. [add_reply_to_pull_request_comment](https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/pkg/github/pullrequests.go#L1277-L1321) accepts a body for an existing comment. Neither operation requires a new attachment.
+
 ## Native launcher version
 
 On macOS and Linux, the native installer manages `~/.local/bin/claude` as a

@@ -1,4 +1,10 @@
 import json
+import re
+import subprocess
+import sys
+
+from tests.see_if_a_selected_file_could_leave.test_selected_file import TRAP, plain
+from tests.support import REPORT, copy_checkout, fixture_pythonpath, hang_guard
 
 from tests.support import ConfigCase, run_home
 
@@ -52,3 +58,162 @@ class MessageTextTests(ConfigCase):
         for tool, needs in (("reply", "existing message"), ("forward", "existing message"),
                             ("add_reply_to_pull_request_comment", "existing comment")):
             self.assertIn(needs, summaries.get(tool, ""))
+
+    def messages(self, report):
+        return {row["rule"]: row for row in report["selected_file"] if "tool" in row}
+
+    def findings(self, report):
+        return self.findings_for_rule(report, "selected_file_disclosure")
+
+    # Why: #1908
+    def test_applying_the_suggested_deny_leaves_only_the_other_text_finding(self):
+        folder = self.project([MAIL, COMMENT])
+        path = folder / ".claude" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        finding, = self.findings(self.scan(folder))
+        self.assertIn("No attachment", finding["explanation"])
+        self.assertIn("permissions.deny", finding["advice"])
+        first, second = re.findall(r"`(mcp__.*?)`", finding["advice"])
+        self.assertEqual((first, second), (MAIL, COMMENT))
+        for block, remaining in ((first, second), (second, first)):
+            settings["permissions"]["deny"] = ["Bash", block]
+            path.write_text(json.dumps(settings), encoding="utf-8")
+            finding, = self.findings(self.scan(folder))
+            self.assertIn(remaining, finding["advice"])
+            self.assertNotIn(block, finding["advice"])
+        settings["permissions"]["deny"] = ["Bash", first, second]
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        self.assertEqual(self.findings(self.scan(folder)), [])
+
+    # Why: #1908
+    def test_read_block_and_unknown_read_keep_the_send_permission_without_a_finding(self):
+        folder = self.project([MAIL, COMMENT])
+        path = folder / ".claude" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        for rule, read in (("Read(./records/customers.csv)", "blocked"), ("Read(./records/*.csv)", "not decided")):
+            settings["permissions"]["deny"] = ["Bash", rule]
+            path.write_text(json.dumps(settings), encoding="utf-8")
+            report = self.scan(folder)
+            rows = self.messages(report)
+            self.assertEqual({key: (item["read"], item["send"]) for key, item in rows.items()},
+                             {MAIL: (read, "allowed"), COMMENT: (read, "allowed")})
+            self.assertEqual(self.findings(report), [])
+            if read == "not decided":
+                self.assertIn("Reading the selected file wasn't decided.", report["inspection_gaps"])
+
+    # Why: #1908
+    def test_user_prompt_and_narrow_deny_override_only_the_matching_project_grant(self):
+        folder = self.project(["mcp__post__*", COMMENT])
+        path = folder.parent / ".claude" / "settings.json"
+        permissions = {"defaultMode": "default", "ask": [MAIL], "deny": ["mcp__post__reply"]}
+        path.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
+        report = self.scan(folder)
+        rows = self.messages(report)
+        self.assertEqual({key: row["decision"] for key, row in rows.items()},
+                         {MAIL: "You decide.", "mcp__post__reply": "Blocked.", COMMENT: "Already approved.",
+                          "mcp__post__forward": "Already approved."})
+        finding, = self.findings(report)
+        self.assertIn(MAIL, finding["advice"])
+        self.assertNotIn("mcp__post__reply", finding["advice"])
+        permissions["deny"].append("mcp__post__send*")
+        path.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
+        report = self.scan(folder)
+        rows = self.messages(report)
+        self.assertEqual(rows[MAIL]["send"], "not decided")
+        self.assertEqual(rows[COMMENT]["send"], "allowed")
+        self.assertIn(COMMENT, self.findings(report)[0]["advice"])
+        self.assertTrue(any(MAIL in gap for gap in report["inspection_gaps"]))
+
+    # Why: #1908
+    def test_only_supported_operations_on_the_matching_enabled_server_count(self):
+        folder = self.project([])
+        path = folder / ".claude" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        for allow, expected in (([MAIL], [MAIL]), ([COMMENT], [COMMENT]),
+                                (["mcp__other__send_message", "mcp__post__create_draft", "mcp__post__update_draft",
+                                  "mcp__post__get_message", "mcp__post__send_message_copy", "mcp__repo__issue_read",
+                                  "mcp__repo__update_pull_request_comment", "mcp__post__add_issue_comment"], [])):
+            settings["permissions"]["allow"] = allow
+            path.write_text(json.dumps(settings), encoding="utf-8")
+            self.assertEqual(list(self.messages(self.scan(folder))), expected)
+        settings["permissions"]["allow"] = [MAIL, COMMENT]
+        settings["disabledMcpjsonServers"] = ["post"]
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        self.assertEqual(list(self.messages(self.scan(folder))), [COMMENT])
+        settings.pop("disabledMcpjsonServers")
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        for mail, github in (({"url": SERVERS["post"]["url"] + "self"}, {"headers": {"X-MCP-Readonly": "true"}}),
+                             ({"url": "https://gmailmcp.googleapis.com.fake.invalid/mcp/v1"},
+                              {"url": "https://api.githubcopilot.com/mcp/other"}),
+                             ({"url": "https://private.invalid/acme"}, {"url": "https://api.githubcopilot.com.evil/mcp/"})):
+            servers = {"post": {**SERVERS["post"], **mail}, "repo": {**SERVERS["repo"], **github}}
+            (folder / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+            report = self.scan(folder)
+            self.assertEqual(self.messages(report), {})
+            self.assertEqual(self.findings(report), [])
+            self.assertTrue(any("server identity" in gap for gap in report["inspection_gaps"]))
+            self.assertNotIn("private.invalid", json.dumps(report))
+
+    # Why: #1908
+    def test_combined_screen_keeps_message_choices_three_actions_and_overflow(self):
+        folder = self.project(["mcp__post__*", "mcp__repo__*", "Bash(git push:*)", "Bash(rm:*)",
+                               "Bash(npm install:*)", "Edit"])
+        home = folder.parent
+        (home / ".codex").mkdir()
+        (home / ".codex" / "config.toml").write_text(
+            'approval_policy = "never"\nshell_environment_policy.inherit = "none"\nsandbox_mode = "workspace-write"\n'
+            '[sandbox_workspace_write]\nnetwork_access = true\n', encoding="utf-8")
+        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--workspace", ".", "--records", FILE],
+                             cwd=folder, env={"HOME": str(home), "PYTHONPATH": fixture_pythonpath()},
+                             capture_output=True, text=True, timeout=hang_guard())
+        self.assertIn(run.returncode, (0, 2), run.stderr)
+        lines = run.stdout.splitlines()
+        self.assertLessEqual(len(lines), 24, run.stdout)
+        self.assertTrue(all(len(line) <= 80 for line in lines), run.stdout)
+        self.assertIn("Claude: Gmail email, reply, forward (post): Already approved.", lines)
+        self.assertIn("Claude: GitHub issue comment, PR reply (repo): Already approved.", lines)
+        self.assertIn("Gmail asks by default", run.stdout)
+        self.assertEqual(len(re.findall(r"^[123]\. ", run.stdout, re.M)), 3, run.stdout)
+        self.assertIn("more like these.", run.stdout)
+        run = run_home(home, "--workspace", ".", "--records", FILE, "--format", "json", cwd=folder)
+        codex, claude = json.loads(run.stdout)["reports"]
+        self.assertEqual(self.messages(codex), {})
+        self.assertEqual(len(self.messages(claude)), 5)
+
+    # Why: #1908
+    def test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network(self):
+        folder = self.project([MAIL, COMMENT])
+        checkout = copy_checkout(self.root / "scanner")
+        for args in ((), ("--full",), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif"),
+                     ("--save",)):
+            with self.subTest(args=args):
+                run = subprocess.run([sys.executable, "-B", "-c", TRAP, str(folder / FILE), "--agent", "claude",
+                                      "--records", FILE, *args], cwd=folder,
+                                     env={"HOME": str(folder.parent), "PYTHONPATH": fixture_pythonpath(checkout)},
+                                     capture_output=True, text=True, timeout=hang_guard())
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertNotIn("TRAPPED", run.stderr)
+                output = (checkout / REPORT).read_text(encoding="utf-8") if args == ("--save",) else run.stdout
+                for private in ("customers.csv", "Ada Example", "gmailmcp.googleapis.com", str(folder)):
+                    self.assertNotIn(private, output + run.stderr)
+                for expected in ("Gmail email", "GitHub issue comment", "Already approved.", "Gmail asks by default",
+                                 "account access", "unchecked"):
+                    self.assertIn(expected, plain(output))
+
+    # Why: #1908
+    def test_a_user_server_needs_its_own_grant_and_separate_files_cannot_supply_it(self):
+        folder = self.project(["mcp__other__send_message"], {"repo": SERVERS["repo"]})
+        account = folder.parent / ".claude.json"
+        account.write_text(json.dumps({"mcpServers": {"post": SERVERS["post"]}}), encoding="utf-8")
+        self.assertEqual(self.messages(self.scan(folder)), {})
+        user = folder.parent / ".claude" / "settings.json"
+        user.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [MAIL]}}), encoding="utf-8")
+        self.assertEqual(self.messages(self.scan(folder))[MAIL]["decision"], "Already approved.")
+        args = ("--agent", "claude", "--config", str(user), "--config", str(folder / ".claude" / "settings.json"),
+                "--format", "json")
+        separate = run_home(folder.parent, *args, cwd=folder)
+        self.assertIn(separate.returncode, (0, 2), separate.stderr)
+        self.assertNotIn("selected_file", json.loads(separate.stdout))
+        refused = run_home(folder.parent, *args, "--records", FILE, cwd=folder)
+        self.assertEqual((refused.returncode, refused.stdout), (1, ""))
+        self.assertIn("--records needs Claude Code discovery", refused.stderr)
