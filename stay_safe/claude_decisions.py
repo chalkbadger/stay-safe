@@ -1,5 +1,5 @@
 from . import approval_decision as answers, claude
-from .claude_web import FETCH, approvals, excluded, permission_layers, prefix, sharing_gaps, strings, table
+from .claude_web import FETCH, PSQL_RULES, approvals, excluded, permission_layers, prefix, sharing_gaps, strings, table
 
 
 def limiting(rule, permissions):
@@ -216,9 +216,6 @@ def merge(decisions):
     return next(iter(found), None) if len(found) == 1 else (answers.UNKNOWN if found else None)
 
 
-PSQL_RULES = ("Bash(psql *)", "Bash(psql:*)", "Bash(psql*)")
-
-
 def database_client(report, risk, readers, scopes, resolution, files, unread, skipped):
     source = risk["entry"].partition(":")[0]
     snapshot = None if report["_discovered"] else source
@@ -235,12 +232,12 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
         return
     address = env["DATABASE_URL"]
     scrub = next((values[claude.ENV_SCRUB] for values in envs if claude.ENV_SCRUB in values), "0")
-    inherited = (env is readers[source].web_settings.get("env") and scrub == "0"
+    inherited = (env is readers[source].web_settings.get("env") and scrub != "1"
                  and isinstance(address, str) and bool(address.strip()))
     uncertain = report["_settings_that_may_not_load"]
     gap = (snapshot is None and (unread or skipped)) or sharing_gaps(
         readers, scopes, snapshot, layers, False, resolution, (), uncertain)
-    if (not inherited or gap) and readers[source].web_settings["env"].get(claude.ENV_SCRUB) != "1":
+    if not inherited and readers[source].web_settings["env"].get(claude.ENV_SCRUB) != "1":
         risk["_opening"] = "Check which value commands receive. Other settings can override this file."
         risk["explanation"] = f"{risk['_title']} {risk['_opening']}"
     if not inherited or source in uncertain:

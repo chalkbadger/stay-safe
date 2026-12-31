@@ -265,3 +265,4 @@ runpy.run_module("stay_safe", run_name="__main__")
         for text in (grant["advice"], render(report, "markdown")):
             self.assertIn("Ask your administrator to add `Bash(psql *)` to `permissions.ask`", text)
             self.assertIn("managed-settings.json", text)
+            self.assertNotIn("ask Claude Code", text)
