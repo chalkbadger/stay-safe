@@ -197,3 +197,26 @@ class ClaudeSavedCredentials(ConfigCase):
                 rows = inspect([self.config(settings([bash(command)]))])["risks"]
                 self.assertNotIn("contain a credential", json.dumps(rows))
                 self.assertNotIn("contains a credential", json.dumps(rows))
+
+    # Why: #1880
+    def test_tracking_hint_follows_the_selected_file_without_starting_git(self):
+        import subprocess
+        from stay_safe.report import render
+        from tests.support import hang_guard
+        data = settings([bash("client --password=OrchidSynthetic")])
+        paths = [self.config(data, name) for name in ("first.json", "second.json")]
+        for args in (("init", "-q"), ("add", "second.json")):
+            subprocess.run(["git", *args], cwd=self.root, check=True, timeout=hang_guard())
+        with patch("subprocess.Popen", side_effect=AssertionError("scan started a process")):
+            for selected in (paths, paths[::-1]):
+                report = inspect(selected)
+                rows = json.loads(render(report, "json"))["risks"]
+                self.assertEqual([(r["entry"], "may already be shared" in r["explanation"]) for r in rows],
+                                 [(f"settings-{i}:permissions.allow.1", path == paths[1])
+                                  for i, path in enumerate(selected, 1)])
+                for fmt in ("markdown", "plain", "html", "sarif"):
+                    with self.subTest(fmt=fmt):
+                        output = render(report, fmt)
+                        self.assertIn("Git tracks", output)
+                        self.assertIn("may already be shared", output)
+                        self.assertNotIn("Orchid", output)

@@ -1,5 +1,7 @@
 # Unreleased
 
+- Claude Code reports flag logins in saved Bash approvals, count affected rules by file and warn when Git tracks the file. Revoke the login and remove the rule by hand.
+
 - Use `--include-private` to check your private Claude Code settings and approvals together with user and project settings. The report leaves out private names, addresses and command arguments.
 - A linked shell startup file alone no longer makes a scan incomplete. Detailed Claude Code reports count `Read(~/**/.env)` toward home sandbox blocks and lead with sandbox host limits for broad curl approvals.
 - The short report now warns first when another server could control your agent's replies and commands. The full report explains how to remove an unfamiliar project proxy and check Claude Code's current address and proxy.

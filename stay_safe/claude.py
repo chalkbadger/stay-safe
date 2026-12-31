@@ -124,17 +124,29 @@ class HookField:
 APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
 ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)=(.*)", re.DOTALL)
 CREDENTIAL_NOTE = "may contain a credential"
+KNOWN_CREDENTIAL = "contains a credential"
 COLON_TEXT = "colon: read as text"
 
 
+def credential_note(notes):
+    return next((note for note in notes if note in (CREDENTIAL_NOTE, KNOWN_CREDENTIAL)), None)
+
+
 def stored_value(value):
-    return bool(value) and not any(char in value for char in "$`*?")
+    return (value.strip() and not any(char in value for char in "$`*?<>")
+            and not re.fullmatch(r"(%\w+%|\{.*\}|\[.*\]|your[-_ ].*|redacted|placeholder|x+|\.{3,})", value, re.I))
 
 
 def approval_credential(command):
+    result = None
+    options = ("--password", "--token")
     program = previous = None
     pos = 0
     while pos < len(command):
+        if command[pos] in ";&|\r\n":
+            program = previous = None
+            pos += 1
+            continue
         if command[pos] in " \t":
             pos += 1
             continue
@@ -147,28 +159,41 @@ def approval_credential(command):
         pos = word.end()
         if pos < len(command) and command[pos] not in " \t\r\n;&|":
             break
+        name, equals, value = arg.partition("=")
+        assignment = ASSIGNMENT.fullmatch(arg)
+        candidate = value if assignment or (equals and name.startswith("-")) else arg
+        literal = ""
         if program is None:
-            assignment = ASSIGNMENT.fullmatch(arg)
             if assignment:
-                name = assignment[1]
-                if (name.isupper() and (name in ("TOKEN", "SECRET") or name.endswith(("_TOKEN", "_SECRET")))
-                        and stored_value(assignment[2])):
-                    return True
+                if re.search(r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY)$|^PGPASSWORD$", name, re.I):
+                    literal = value
             elif arg != "env":
-                program = arg
+                program = arg.rsplit("/", 1)[-1]
         elif arg == "--":
             break
-        elif program == "mysql" and arg.startswith("-p") and stored_value(arg[2:]):
-            return True
-        elif program == "curl":
-            if previous == "-u" and stored_value(arg.partition(":")[2]):
-                return True
-            if previous in ("-H", "--header"):
-                header = re.fullmatch(r"Authorization:[ \t]*Bearer[ \t]+(\S+)", arg, re.I | re.ASCII)
-                if header and stored_value(header[1]):
-                    return True
+        elif previous in options and not arg.startswith("-"):
+            literal = arg
+        elif name in options and equals:
+            literal = value
+        elif program == "mysql" and arg.startswith("-p"):
+            literal = arg[2:]
+        elif program == "curl" and previous in ("-u", "--user"):
+            literal = arg.partition(":")[2]
+        elif previous in ("-H", "--header") or name == "--header" or arg.lower().startswith("authorization:"):
+            header = re.fullmatch(r"Authorization:[ \t]*(?:(?:Bearer|Basic|Token)[ \t]+)?(\S+)", candidate, re.I)
+            if header and header[1].lower() not in ("bearer", "basic", "token"):
+                literal = header[1]
+        url = re.match(r"[a-zA-Z][\w+.-]*://([^/?#\s@]+)@[^/?#\s]+", candidate)
+        if url:
+            user, _, literal = url[1].partition(":")
+            candidate = user
+        for token in (arg, candidate, literal):
+            if len(token) >= 16 and token_like(token) and stored_value(token) and re.fullmatch(r"[a-zA-Z0-9_.+=/-]+", token):
+                return KNOWN_CREDENTIAL
+        if stored_value(literal):
+            result = CREDENTIAL_NOTE
         previous = arg
-    return False
+    return result
 
 
 def seconds(value):
@@ -2192,16 +2217,17 @@ class SettingsReader(Reader):
             pattern = spec.removesuffix(":*")
             first = next(iter(pattern.split()), "")
             observations = ["tool: Bash"]
-            if first in PROGRAMS:
+            credential = approval_credential(pattern)
+            if credential:
+                observations.append(credential)
+            elif first in PROGRAMS:
                 observations.append(f"program: {first}")
             if found[2] in ("git push:*", "git push *"):
                 observations.append(PUSH_PREFIX)
-            elif first == "git" and spec not in ("git", "git:*", "git *"):
+            elif not credential and first == "git" and spec not in ("git", "git:*", "git *"):
                 observations.append(NARROW_GIT)
             if ":*" in pattern:
                 observations.append(COLON_TEXT)
-            if approval_credential(pattern):
-                observations.append(CREDENTIAL_NOTE)
             words = pattern.split()
             script_runner = (first in ("python", "python3", "node", "sh", "bash", "make")
                              or words[:2] in (["npm", "test"], ["npm", "run"], ["npm", "install"]))
@@ -2210,7 +2236,7 @@ class SettingsReader(Reader):
                 facts["auto_drops_code"] = True
             if spec in (first + ":*", first + " *") and first and not any(c in first for c in "*?\\"):
                 facts["whole_program"] = True
-            if not self.private and re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
+            if not credential and not self.private and re.fullmatch(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*", spec):
                 facts["runner_command"] = "npm run test" if spec == "npm test" else spec
             self.add(keys, "allow rule", [*observations, *self.overrides("Bash")], facts)
         elif found[1] == "WebFetch":

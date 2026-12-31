@@ -77,7 +77,10 @@ class ShortReport(ConfigCase):
         self.assertIn("credential", summary)
         index = self.project / ".git/index"
         for content in (b"DIRC\0\0\0\x05", None):
-            index.write_bytes(content) if content else index.unlink()
+            if content:
+                index.write_bytes(content)
+            else:
+                index.unlink()
             selected = self.scan("--agent", "claude", "--config", str(shared), "--config", "missing.json")
             self.assertEqual(selected.returncode, 2)
             self.assertIn("Couldn't read", selected.stdout)

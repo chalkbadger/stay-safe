@@ -514,7 +514,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         for number, rule in approvals(reader.web_settings):
             risk = by_entry.get(f"{source}:permissions.allow.{number}")
             if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
-                    claude.CREDENTIAL_NOTE not in risk["configured_evidence"]) or rule in EDIT_RULES:
+                    not claude.credential_note(risk["configured_evidence"])) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
     for source, candidates in groups.items():
         layers, _, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
