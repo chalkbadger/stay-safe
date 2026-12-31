@@ -19,7 +19,7 @@ from .save import NAME, quote_path, save
 from .provenance import INSTALLED
 from .rules import CREDENTIAL_SERVICES
 from .startup_summary import summary
-from .short_report import short_lines, short_report
+from .short_report import command_without_options, options, short_lines, short_report
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 SAVE_FOLDER = "the current directory" if INSTALLED else "the stay-safe folder"
@@ -314,7 +314,7 @@ def git_checkout(start):
     return worktree, gitdir, common, root, label
 
 
-def repository_local_gap(sources=None):
+def repository_local_gap(sources=None, *, include_private=False):
     sources = sources or Inventory()
     if sys.platform == "win32":
         return None, None, False
@@ -332,13 +332,20 @@ def repository_local_gap(sources=None):
             (root / ".claude" / "settings.local.json").lstat()
         except (FileNotFoundError, NotADirectoryError):
             return None, root, False
+        if include_private and label == "main checkout":
+            worktree, gitdir, common = checkout[:3]
+            if gitdir.parent != common / "worktrees":
+                raise ValueError
+            backlink = os.fsdecode(metadata(gitdir / "gitdir", 8192, single_link=True)).rstrip("\r\n")
+            if (gitdir / backlink).resolve(strict=True) != worktree / ".git":
+                raise ValueError
         return claude_report.ROOT_LOCAL_GAPS[label], root, True
     except (OSError, ValueError, RuntimeError):
         sources.skipped("Repository local settings", "Could not check the repository location.")
         return claude_report.LOCAL_LOCATION_GAP, root, False
 
 
-def claude_project(home, sources=None, *, fixing=False):
+def claude_project(home, sources=None, *, include_private=False):
     sources = sources or Inventory()
     folder = Path(".claude")
     unchecked = claude_report.PROJECT_FOLDER_GAP
@@ -351,7 +358,7 @@ def claude_project(home, sources=None, *, fixing=False):
         sources.skipped(".claude/settings.local.json", "Could not check the project settings folder.")
         return None, False, unchecked
     has_local = "settings.local.json" in names
-    if has_local and not fixing:
+    if has_local and not include_private:
         sources.skipped(".claude/settings.local.json", "Discovery excludes private project settings.")
     if "settings.json" not in names:
         return None, has_local, None
@@ -492,7 +499,7 @@ def claude_instructions(references, sources=None):
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_commands=(), skill_grants=(), skill_gaps=(), skill_launches=(), references=None,
-               check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False):
+               check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False, include_private=False, rerun=None):
     sources = sources or Inventory()
     if status not in ("missing", "directory"):
         sources.skipped(label, "Could not open the settings directory.")
@@ -507,10 +514,17 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
         paths.append(path)
         scopes.append("project")
         files[f"settings-{len(paths)}"] = ".claude/settings.json"
-    if fixing and has_local:
-        paths.append(Path(".claude/settings.local.json"))
-        scopes.append("project")
-        files[f"settings-{len(paths)}"] = ".claude/settings.local.json"
+    private = {}
+    if include_private:
+        for folder, gap in ((root, root_gap), (Path("."), claude_report.PROJECT_LOCAL_GAP if has_local else None)):
+            if gap not in claude_report.LOCAL_COPY_GAPS:
+                continue
+            paths.append(folder / ".claude/settings.local.json")
+            scopes.append("project")
+            source = f"settings-{len(paths)}"
+            private[source] = gap
+            place = claude_report.LOCAL_PLACES[gap]
+            files[source] = ("" if folder == Path(".") else place + ": ") + ".claude/settings.local.json"
         has_local = False
     gaps.extend(local_gaps)
     if project_gap:
@@ -525,7 +539,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     scheduled, unchecked = scheduled_launches.inspect(sources)
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
-    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files, fixing=fixing,
+    return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files, fixing=fixing, private=private, rerun=rerun,
                                  private_starts=private_starts, plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
@@ -609,17 +623,18 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     home, label, status = claude_home()
     skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(
         home if status == "directory" else None, sources, commands=skill_commands, grants=skill_grants)
-    path, has_local, project_gap = claude_project(home if status == "directory" else None, sources, fixing=fixing)
-    local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local and not fixing else []
-    root_gap, root, has_root_local = repository_local_gap(sources)
-    if root_gap:
+    include_private = fixing or (hasattr(args, "include_private") and args.include_private)
+    path, has_local, project_gap = claude_project(home if status == "directory" else None, sources, include_private=include_private)
+    local_gaps = [claude_report.PROJECT_LOCAL_GAP] if has_local and not include_private else []
+    root_gap, root, has_root_local = repository_local_gap(sources, include_private=include_private)
+    if root_gap and not (has_root_local and include_private):
         local_gaps.append(root_gap)
     has_mcp = has_mcp_json(sources)
     configured = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
     if agents:
         include_claude, include_codex = "claude" in agents, "codex" in agents
     else:
-        found_project = (path is not None or has_local or has_mcp or has_root_local
+        found_project = (path is not None or has_local or has_mcp or has_root_local or include_private and root_gap is not None
                          or bool(skill_entries or skill_grants or skill_gaps or skill_launches or references.locations or references.rejected))
         include_claude = (status != "missing" or configured or found_project or project_gap is not None
                           or os.environ.get(claude_startup.MARKER) == "1")
@@ -630,9 +645,20 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     runs = []
     managed_bypass_path = None
     if include_claude:
+        rerun = None
+        if local_gaps and not include_private and hasattr(args, "include_private"):
+            flags = options(args)
+            if args.format:
+                flags.extend(["--format", args.format])
+            if args.full:
+                flags.append("--full")
+            if args.save:
+                flags.append("--save")
+            rerun = (command_without_options(), " ".join([*flags, "--include-private"]))
         required = bool(agents) or configured or status != "missing"
         claude_scan = claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp,
                                  private_starts=private_starts, has_local=has_local, root_gap=root_gap, root=root, fixing=fixing,
+                                 include_private=include_private, rerun=rerun,
                                  skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
                                  check_launcher=check_launcher, advisories=advisories, sources=sources)
@@ -687,6 +713,8 @@ def main(argv=None):
     parser = Parser(prog=PROG, description="Read Codex and Claude Code settings and print a shareable report.")
     parser.add_argument("--check-env", action="store_true",
                         help="Privately check this command’s environment for common API key and token names.")
+    parser.add_argument("--include-private", action="store_true",
+                        help="Include this project's private Claude Code permission rules during discovery.")
     parser.add_argument("--config", action="append", metavar="FILE",
                         help="--config reads Codex settings by default. For Claude Code settings, add --agent claude. "
                              "Inspect this file independently; repeat for more files.")
@@ -732,6 +760,8 @@ def main(argv=None):
         return activity(argv[1:])
     args, extra = parser.parse_known_args(argv)
     startup_summary = extra == ["--startup-summary"]
+    if args.include_private and "--include-private" not in argv:
+        parser.exit(1, "Use the full --include-private option to check saved approvals.\n")
     if args.check_env:
         if argv != ["--check-env"]:
             parser.exit(1, "Use --check-env on its own for a private check.\n")
@@ -752,6 +782,9 @@ def main(argv=None):
     agents = list(dict.fromkeys(args.agent or []))
     if startup_summary and (len(agents) != 1 or args.save or args.format or args.full):
         parser.error("A startup summary requires one agent and no other output format.")
+    if args.include_private and (args.config or args.rules or startup_summary or agents == ["codex"]
+                                 or os.environ.get("CLAUDE_CODE_REMOTE") == "true"):
+        parser.exit(1, "Use --include-private for local Claude Code discovery without --config or --rules.\n")
     if args.config and len(agents) > 1:
         parser.exit(1, "--config needs one --agent: choose codex or claude.\n")
     if args.workspace is not None and agents == ["claude"]:

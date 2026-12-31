@@ -184,7 +184,9 @@ class ClaudeAutoMemorySettingsTests(StartupConfigCase):
         markdown = self.scan("markdown").stdout
         self.assertIn("docs/report.md#full-scope)", section(markdown, "What the Claude Code report can't see"))
         self.assertNotIn(hint, markdown)
-        self.assertIn(hint, " ".join(json.loads(self.scan("json").stdout)["scope"]))
+        scope = " ".join(json.loads(self.scan("json").stdout)["scope"])
+        self.assertIn("--include-private", scope)
+        self.assertNotIn(hint, scope)
         self.assertIn(hint, " ".join(full_scope().split()))
         for output in ("markdown", "json"):
             with self.subTest(output=output):

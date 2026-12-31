@@ -64,7 +64,7 @@ class LocalSettingsTests(ConfigCase):
         self.assertTrue(any("repository root was not inspected" in gap
                             for gap in automatic_report["inspection_gaps"]))
         link = "docs/usage.md#check-git-status-for-local-settings"
-        command = "--agent claude --config .claude/settings.local.json"
+        command = "--include-private"
         self.assertEqual(sum(link in line for line in automatic_report["scope"]), 1)
         self.assertEqual(" ".join(automatic_report["scope"]).count(command), 1)
         for kind in ("markdown", "sarif"):
@@ -124,13 +124,13 @@ with patch.object(sys.stdout, "isatty", return_value=True):
                 output = (checkout / REPORT).read_text() if args == ("--save",) else run.stdout
                 self.assertIn("main checkout", output)
                 if args not in (("--format", "json"), ("--format", "sarif")):
-                    opening = output.partition("--agent claude --config")[0]
+                    opening = output.partition("--include-private")[0]
                     self.assertIn("main checkout", opening)
                     self.assertNotIn("starting folder", opening)
                 for private in (str(self.home), self.repo.name, wt.name, "private-content"):
                     self.assertNotIn(private, output + run.stderr)
                 self.assertEqual(output.count("docs/usage.md#check-git-status-for-local-settings"), 1)
-                self.assertEqual(output.count("--agent claude --config .claude/settings.local.json"), 1)
+                self.assertEqual(output.count("--include-private"), 1)
         (wt / ".git").unlink()
         self.check(wt)
 
@@ -231,3 +231,20 @@ with patch.object(sys.stdout, "isatty", return_value=True):
             self.assertIn(role, str(json.loads(scan.stdout)["inspection_gaps"]))
             root.parent.unlink()
             (self.home / "linked-settings").rename(root.parent)
+
+    # Why: #1871
+    def test_private_scan_rejects_redirect_to_another_worktrees_main_checkout(self):
+        self.git(self.repo, "init", "-q")
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "fixture")
+        wt = self.home / "private-tree"
+        self.git(self.repo, "worktree", "add", "--detach", str(wt))
+        self.local(self.repo)
+        (self.repo / ".claude/settings.local.json").write_text('{"permissions":{"allow":["Bash(git push *)"]}}')
+        outside = self.home / "other-project"
+        outside.mkdir()
+        (outside / ".git").write_bytes((wt / ".git").read_bytes())
+        result = run_home(self.home, "--include-private", "--format", "json", cwd=outside)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("settings.local.json", str(json.loads(result.stdout)["inspection_gaps"]))
+        self.assertNotIn("git push", result.stdout)
+        self.assertNotIn("Included your private approvals", result.stdout)

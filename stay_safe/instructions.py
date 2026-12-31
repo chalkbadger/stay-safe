@@ -291,6 +291,8 @@ def recognize(text):
 
 def read_instruction(name, folder, *, read_bytes=None, single_link=False):
     *parents, leaf = name.split("/")
+    if leaf.casefold() == "settings.local.json":
+        return ValueError("Private project settings are not instruction files.")
     descriptors = []
     try:
         directory = None

@@ -1,10 +1,11 @@
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 from . import claude, claude_startup
-from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, series
+from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import SHARED
@@ -15,14 +16,22 @@ from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 def command_without_options():
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
+        if Path(sys.prefix).parent.name.startswith("archive-v"):
+            from .provenance import ROOT
+            try:
+                for item in os.listdir(ROOT):
+                    if match := re.fullmatch(r"stay_safe-([0-9]+\.[0-9]+\.[0-9]+)\.dist-info", item):
+                        return f"uvx --python {sys.version_info.major}.{sys.version_info.minor} stay-safe@{match[1]}"
+            except OSError:
+                pass
         return "stay-safe"
     if name == "stay_safe":
         return 'python3 -I -B "/actual/path/to/stay_safe"'
     return "python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"
 
 
-def command(args):
-    parts = [command_without_options()]
+def options(args):
+    parts = []
     for agent in args.agent or ():
         parts.extend(["--agent", agent])
     for number in range(len(args.config or ())):
@@ -37,7 +46,27 @@ def command(args):
         parts.append("--fetch-data")
     if args.fail_on_findings:
         parts.append("--fail-on-findings")
+    return parts
+
+
+def command(args, include_private=False):
+    parts = [command_without_options(), *options(args)]
+    if include_private:
+        parts.append("--include-private")
     return " ".join(parts)
+
+
+def private_notice(runs, args):
+    for report, _ in runs:
+        gaps = [place for gap, place in LOCAL_PLACES.items() if gap in report["inspection_gaps"]]
+        if gaps and not args.include_private:
+            return [PRIVATE_SKIPPED, f"Run: {command(args, True)}"]
+        lines = PRIVATE_INCLUDED.replace(". ", ".\n", 1).splitlines() if report.get("_private_included") else []
+        if gaps:
+            lines.extend(f"Not checked: .claude/settings.local.json in the {place}." for place in gaps)
+        if lines:
+            return lines
+    return []
 
 
 def codex_action(risk, modes):
@@ -190,8 +219,11 @@ def gateway_screen(routes, body, startup=""):
     if len(lines + rows + end + body) > limit:
         body = list(filter(bool, body))
     if len(lines + rows + end + body) > limit:
-        lines.pop()
-        end = [end[1]]
+        if len(lines + rows + end + body) == limit + 1:
+            end.pop()
+        else:
+            lines.pop()
+            end = [end[1]]
     if len(lines + end + body) >= limit:
         for i, row in enumerate(body):
             if row.startswith("Rescan:") and body[i + 1].endswith("backup:"):
@@ -449,8 +481,11 @@ def can_read_logins(runs):
 
 
 def short_report(runs, args):
-    rescan = command(args)
+    rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs)
+    notice = private_notice(runs, args)
+    if notice:
+        lines[:0] = notice
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
         lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
@@ -459,7 +494,7 @@ def short_report(runs, args):
         worm = any(risk["rule"] == "known_worm_hook" and
                    risk["entry"].partition(":")[0] not in report["_settings_that_may_not_load"]
                    for report, _ in runs for risk in report["risks"])
-        lines.extend(edit(target, targets[target], rescan, compact=bool(routes) or sandbox or worm))
+        lines.extend(edit(target, targets[target], rescan, compact=bool(routes or notice) or sandbox or worm))
     if lines and lines[-1]:
         lines.append("")
     if fix:
@@ -478,4 +513,6 @@ def short_report(runs, args):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
+    if notice and len(lines) > 24:
+        lines = list(filter(bool, lines))
     return "\n".join([*gateway_screen(routes, lines), ""])

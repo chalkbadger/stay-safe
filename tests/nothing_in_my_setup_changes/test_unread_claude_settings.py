@@ -36,6 +36,7 @@ class LocalSettingsReadOnlyTests(ConfigCase):
     def test_ordinary_reports_leave_settings_unopened_and_the_repository_unchanged(self):
         excludes = self.home / ".gitignore_global"
         excludes.write_text("fixture-only-pattern\n")
+        (self.repo / "CLAUDE.md").write_text("@.claude/settings.local.json\n")
         (self.repo / ".gitignore").write_text("fixture-only-pattern\n")
         (self.repo / ".git/info/exclude").write_text("fixture-only-pattern\n")
         script = """

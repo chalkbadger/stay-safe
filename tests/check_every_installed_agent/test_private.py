@@ -1,5 +1,5 @@
-import json
 import io
+import json
 import sys
 from unittest.mock import patch
 
@@ -80,3 +80,10 @@ class Private(FixCase):
         data = json.loads(output.getvalue())
         self.assertTrue(any("settings.local.json" in gap for gap in data["inspection_gaps"]))
         self.assertNotIn("violetbox", output.getvalue())
+
+    # Why: #1871
+    def test_abbreviated_private_flag_cannot_opt_in(self):
+        self.write(self.local, PUSH)
+        result = run_home(self.home, "--include-p", cwd=self.project)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("git push", result.stdout)
