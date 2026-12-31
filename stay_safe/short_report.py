@@ -40,7 +40,7 @@ def options(args):
     for number in range(len(args.config or ())):
         parts.extend(["--config", "FILE" if len(args.config) == 1 else f"FILE{number + 1}"])
     for value, option, label in ((args.rules, "--rules", "RULES"), (args.workspace, "--workspace", "DIR"),
-                                 (getattr(args, "records", None), selected_file.OPTION, selected_file.PLACEHOLDER),
+                                 (args.records, selected_file.OPTION, selected_file.PLACEHOLDER),
                                  (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA")):
         if value is not None:
             parts.extend([option, label])
@@ -593,7 +593,7 @@ def short_report(runs, args):
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
-    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or getattr(args, "records", None):
+    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or args.records:
         if notice and notice[0] == PRIVATE_SKIPPED:
             lines[0] += " Replace placeholders."
         else:

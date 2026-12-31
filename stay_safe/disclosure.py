@@ -242,7 +242,7 @@ def codex_state(data, target, workspace, home):
         read = profile_read(permissions.get("filesystem", {}), target, workspace, home)
         enabled = table(permissions.get("network")).get("enabled", False)
         if enabled is True:
-            network = "proxy" if table(data.get("features")).get("network_proxy") is True else "on"
+            network = "proxy" if codex_permissions.proxy_on(data) else "on"
         else:
             network = "off" if enabled is False else UNDECIDED
         return read, network

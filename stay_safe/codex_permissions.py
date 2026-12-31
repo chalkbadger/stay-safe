@@ -24,6 +24,11 @@ def merge_tables(parent, child):
     return merged
 
 
+def proxy_on(data):
+    value = data.get("features", {}).get("network_proxy") if isinstance(data.get("features"), dict) else None
+    return value is True or isinstance(value, dict) and value.get("enabled") is True
+
+
 def keeps_workspace_writes(root, table):
     if not isinstance(table, dict):
         return False

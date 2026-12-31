@@ -36,13 +36,12 @@ def locate(root, pieces):
     for index, piece in enumerate(pieces):
         path = path / piece
         try:
-            info = os.lstat(path)
+            info = path.lstat()
         except FileNotFoundError:
             return MISSING
         except OSError:
             return UNREADABLE
-        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & getattr(
-                stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+        if stat.S_ISLNK(info.st_mode) or (os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
             return LINK
         last = index == len(pieces) - 1
         if not (stat.S_ISREG(info.st_mode) if last else stat.S_ISDIR(info.st_mode)):
@@ -87,18 +86,23 @@ def _match(pattern, target, folder, directory):
         if lowered == [piece.casefold() for piece in (target if len(pieces) == len(target) else head)]:
             return None
         return False
+    if any(set("[]{}").intersection(piece) for piece in pieces):
+        return None
     return None if _wildcard_hit(pieces, target, folder) else False
 
 
+def glob_match(name, pattern):
+    expression = "".join("[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char) for char in pattern)
+    return re.fullmatch(expression, name, re.IGNORECASE) is not None
+
+
 def _wildcard_hit(pieces, target, folder):
-    from fnmatch import fnmatchcase
     if "**" in pieces:
-        return any(fnmatchcase(piece.casefold(), (pieces[-1].casefold() if pieces[-1] != "**" else "*"))
-                   for piece in target[-1:])
+        last = pieces[-1] if pieces[-1] != "**" else "*"
+        return any(glob_match(piece, last) for piece in target[-1:])
     candidates = [tuple(target)] + ([tuple(target[:size]) for size in range(1, len(target))] if folder else [])
-    return any(len(candidate) == len(pieces) and all(
-        fnmatchcase(name.casefold(), piece.casefold()) for name, piece in zip(candidate, pieces))
-        for candidate in candidates)
+    return any(len(candidate) == len(pieces) and all(glob_match(name, piece) for name, piece in zip(candidate, pieces))
+               for candidate in candidates)
 
 
 def covers(text, *, kind, base, target, home):
@@ -127,8 +131,7 @@ def covers(text, *, kind, base, target, home):
             if not inside or not name:
                 return False
             if WILDCARDS.intersection(name):
-                from fnmatch import fnmatchcase
-                hit = any(fnmatchcase(piece.casefold(), name.casefold()) for piece in target[len(base):])
+                hit = any(glob_match(piece, name) for piece in target[len(base):])
                 return None if hit else False
             if name == target[-1]:
                 return True

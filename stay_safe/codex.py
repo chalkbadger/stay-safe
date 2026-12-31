@@ -559,9 +559,7 @@ class Reader:
             if workspace_writes and ordinary_commands_without_prompts:
                 facts[WORKSPACE_WRITES.id] = True
             network = permissions.get("network")
-            features = data.get("features")
-            if (isinstance(network, dict) and network.get("enabled") is True
-                    and not (isinstance(features, dict) and features.get("network_proxy") is True)):
+            if isinstance(network, dict) and network.get("enabled") is True and not codex_permissions.proxy_on(data):
                 facts["network_access"] = True
             if facts:
                 name = data["default_permissions"]

@@ -608,8 +608,9 @@ def claude_skill_scan(home=None, sources=None, *, commands=None, grants=None):
     return entries, gaps, launches, references
 
 
-def discover_runs(args, agents, *, check_launcher=True, advisories=None, fixing=False):
-    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories, fixing=fixing)
+def discover_runs(args, agents, *, check_launcher=True, advisories=None, fixing=False, selected=None):
+    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories, fixing=fixing,
+                                    selected=selected)
     if check_launcher and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
         shared = Inventory()
         note, gap = launcher_guard.inspect(shared)
@@ -623,21 +624,22 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None, fixing=
     return runs
 
 
-def discovered_agent_reports(args, agents, *, check_launcher, advisories, private_starts=None, fixing=False):
+def discovered_agent_reports(args, agents, *, check_launcher, advisories, private_starts=None, fixing=False,
+                             selected=None):
     if agents == ["codex"]:
-        return [codex_run(args, advisories=advisories)]
+        return [codex_run(args, advisories=advisories, selected=selected)]
     sources = Inventory()
     skill_commands, skill_grants = [], []
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
-        runs = [codex_run(args, advisories=advisories)] if "codex" in agents or args.workspace is not None else []
+        runs = [codex_run(args, advisories=advisories, selected=selected)] if "codex" in agents or args.workspace is not None else []
         skill_entries, skill_gaps, launches, references = claude_skill_scan(sources=sources, commands=skill_commands, grants=skill_grants)
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
                                        skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants,
                                        project_entries=launches, gaps=skill_gaps,
                                        launch_references=references, advisories=advisories, sources=sources,
-                                       selected=getattr(args, "selected", None))
+                                       selected=selected)
         return [*runs, (report, files)]
     home, label, status = claude_home()
     skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(
@@ -681,11 +683,11 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
                                  skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
                                  check_launcher=check_launcher, advisories=advisories, sources=sources,
-                                 selected=getattr(args, "selected", None))
+                                 selected=selected)
         runs.append(claude_scan)
         managed_bypass_path = claude_scan[0].get("_managed_bypass_path")
     if include_codex:
-        runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path))
+        runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path, selected=selected))
     return runs
 
 
@@ -814,7 +816,7 @@ def main(argv=None):
         parser.exit(1, "--workspace checks Codex settings only.\n")
     if args.rules and "claude" in agents:
         parser.exit(1, "--rules reads Codex files only.\n")
-    args.selected = selected_target(parser, args, argv, agents)
+    selected = selected_target(parser, args, argv, agents)
     shared = Inventory()
     advisories = mcp_advisories.load(args.mcp_advisories, shared)
     if args.config or args.rules:
@@ -823,9 +825,9 @@ def main(argv=None):
             hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
             runs = [(claude_report.inspect(paths, hosted=hosted, advisories=advisories), {})]
         else:
-            runs = [codex_run(args, advisories=advisories)]
+            runs = [codex_run(args, advisories=advisories, selected=selected)]
     else:
-        runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories)
+        runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories, selected=selected)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     if args.data is not None or args.fetch_data:
         label = "Selected chalkbadger data" if args.data is not None else "Downloaded chalkbadger data"
@@ -924,7 +926,7 @@ def closing_line(runs, format_name):
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
-def codex_run(args, *, advisories=None, managed_bypass_path=None):
+def codex_run(args, *, advisories=None, managed_bypass_path=None, selected=None):
     paths = [Path(p) for p in args.config or []]
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
@@ -987,5 +989,5 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
                    system_policy_folder=system_policy_folder, advisories=advisories, discovered_files=files,
-                   managed_bypass_path=managed_bypass_path, selected=getattr(args, "selected", None),
+                   managed_bypass_path=managed_bypass_path, selected=selected,
                    sources=sources, launch_sources=scheduled_launches.inspect(sources) if defaults else ((), ())), files
