@@ -137,7 +137,9 @@ def claude_actions(risk, hooks, implicit):
             yield 4, "Install plugins", cause, asks
         else:
             yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
-    elif rule in ("read_tool_env", "computer_use", "known_worm_hook"):
+    elif rule == "known_worm_hook":
+        yield -1, fallback_title(risk), "", []
+    elif rule in ("read_tool_env", "computer_use"):
         yield 6, fallback_title(risk), "", []
 
 
@@ -264,7 +266,7 @@ def action_list(runs):
                 continue
             total += 1
             if claude:
-                if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
+                if source in report["_settings_that_may_not_load"] and risk["rule"] not in ("configured_program", "known_worm_hook"):
                     continue
                 if risk.get("_unrated"):
                     unrated += 1
@@ -379,32 +381,24 @@ def short_lines(runs, startup=""):
 
 
 BACKUP_STEPS = (f"[ -e {BACKUP} ] ||", f"(umask 077 && cp -n {USER_SETTINGS} {BACKUP})")
-BACKUP_COMMAND = " ".join(BACKUP_STEPS)
 
 
-def edit(target, asks, rescan, compact=False):
+def edit(target, asks, rescan):
     user = target == USER_SETTINGS and sys.platform != "win32"
     lines = ["", "Back up once and keep the first backup out of Git:"]
     if user:
-        lines.extend(BACKUP_STEPS if compact else [BACKUP_COMMAND])
+        lines.extend(BACKUP_STEPS)
     instruction = "Append missing rules and keep the rest." if user else "Append missing rules. Keep the rest."
     lines.extend([f"Edit {target} manually. {instruction}", "```json"])
     rules = list(dict.fromkeys(asks))
-    if compact:
-        line = '{"permissions":{"ask":['
-        for index, rule in enumerate(rules):
-            item = json.dumps(rule) + ("," if index + 1 < len(rules) else "]}}")
-            if len(line + item) > 80:
-                lines.append(line)
-                line = "  "
-            line += item
-        lines.append(line)
-    else:
-        lines.append('{"permissions":{"ask":[')
-        for start in range(0, len(rules), 3):
-            chunk = rules[start:start + 3]
-            lines.append("  " + ", ".join(map(json.dumps, chunk)) + ("," if start + 3 < len(rules) else ""))
-        lines.append("]}}")
+    line = '{"permissions":{"ask":['
+    for index, rule in enumerate(rules):
+        item = json.dumps(rule) + ("," if index + 1 < len(rules) else "]}}")
+        if len(line + item) > 80:
+            lines.append(line)
+            line = "  "
+        line += item
+    lines.append(line)
     lines.extend(["```", f"Rescan: {rescan}", "Undo: restore that file from its first backup" + (":" if user else ".")])
     if user:
         lines.append(f"cp -i {BACKUP} {USER_SETTINGS}")
@@ -454,9 +448,9 @@ def short_report(runs, args):
         lines.append("Use the same paths in the same order for the placeholders below.")
     fix = offer_fix(runs, args)
     if targets and not fix:
-        before_edit = lines.copy()
+        before_edit = lines[:]
         target = next(iter(targets))
-        lines.extend(edit(target, targets[target], rescan, compact=bool(routes)))
+        lines.extend(edit(target, targets[target], rescan))
     if lines and lines[-1]:
         lines.append("")
     if fix:
@@ -466,11 +460,6 @@ def short_report(runs, args):
         if sandbox and len(args.config or ()) > 1 and len(full) > 80:
             full = f"Full: {rescan} --full"
         lines.append(full)
-    if BACKUP_COMMAND in lines and (sandbox or len(list(filter(bool, lines))) >= 20):
-        start = lines.index(BACKUP_COMMAND)
-        lines[start:start + 1] = BACKUP_STEPS
-        if len(lines) > 24:
-            lines.remove("")
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)

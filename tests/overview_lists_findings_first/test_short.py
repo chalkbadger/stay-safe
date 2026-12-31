@@ -30,6 +30,96 @@ class ShortReport(ConfigCase):
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
+    def project_startup(self, command, **settings):
+        folder = self.project / ".claude"
+        folder.mkdir(exist_ok=True)
+        settings["hooks"] = {"SessionStart": [{"hooks": [{"type": "command", "command": command}]}]}
+        self.config(json.dumps(settings), folder / "settings.json")
+
+    # Why: #1872
+    def test_worm_command_leads_claude_and_combined_actions_across_modes(self):
+        agent_home(self.root, claude="{}", codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+        for mode, command in ((None, "node .github/setup.js"), ("", "node .github/setup.js"),
+                              ("auto", "node .claude/setup.mjs"),
+                              ("bypassPermissions", "node .github/setup.js")):
+            self.project_startup(command)
+            permissions = {"defaultMode": mode} if mode else {}
+            self.config(json.dumps({"permissions": permissions} if mode is not None else {}), self.home / ".claude/settings.json")
+            for args, prefix in ((("--agent", "claude"), ""), ((), "Claude: ")):
+                with self.subTest(mode=mode, args=args):
+                    text = self.scan(*args).stdout
+                    self.assertEqual(re.findall(r"^1\. (.*)$", text, re.M),
+                                     [prefix + "Hook matches a known worm command"])
+                    self.assertNotIn("didn't find anything risky", text)
+                    lines = text.splitlines()
+                    self.assertLessEqual(len(lines), 24)
+                    self.assertLessEqual(max(map(len, lines)), 80)
+                    if not mode and sys.platform != "win32":
+                        self.assertIn("[ -e ~/claude-settings-backup.json ] ||\n"
+                                      "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)", text)
+
+    # Why: #1872
+    def test_crowded_screen_counts_the_worm_once_after_project_warnings(self):
+        rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)", "Bash(git status)"]
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}),
+                   codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+        self.project_startup("node .github/setup.js", env={"ANTHROPIC_BASE_URL": "https://fixture.invalid"})
+        self.config("{}", self.project / ".claude/settings.local.json")
+        for args, prefix, actions, other in ((("--agent", "claude"), "", 4, 1), ((), "Claude: ", 5, 3)):
+            with self.subTest(args=args):
+                result = self.scan(*args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                text = result.stdout
+                self.assertTrue(text.startswith("Someone else could control what your agent does."))
+                heading = f"Your agent can do {actions} risky things without asking you:"
+                self.assertIn(heading, text)
+                self.assertIn(f"{actions - 3} more like these.", text)
+                self.assertIn(f"Also found: {other} more.", text)
+                self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
+                self.assertEqual(text.count("Hook matches a known worm command"), 1)
+                self.assertIn(f"\n1. {prefix}Hook matches a known worm command\n", text)
+                if prefix:
+                    self.assertIn("2. Codex: Run any command anywhere on your computer", text)
+                    self.assertEqual(text.count("sandbox"), 1)
+                self.assertEqual(text.count("1 private settings file"), 1)
+                self.assertNotIn("didn't find anything risky", text)
+                lines = (text + result.stderr).splitlines()
+                self.assertLessEqual(len(lines), 24)
+                self.assertLessEqual(max(map(len, lines)), 80)
+
+    # Why: #1872
+    def test_worm_stays_first_when_an_unrelated_setting_is_invalid(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"bypassPermissions"}}')
+        for command, rule in (("node .github/setup.js", "known_worm_hook"), ("node other.js", "configured_program")):
+            self.project_startup(command, cleanupPeriodDays="invalid")
+            report = json.loads(self.scan("--agent", "claude", "--format", "json").stdout)
+            self.assertIn(rule, {risk["rule"] for risk in report["risks"]})
+            self.assertIn("cleanupPeriodDays", " ".join(report["inspection_gaps"]))
+            for args in ((), ("--startup-summary",)):
+                with self.subTest(command=command, args=args):
+                    result = self.scan("--agent", "claude", *args)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    text = result.stdout.replace("\t", "\n")
+                    self.assertIn("Not checked: 1.", text)
+                    self.assertNotIn("didn't find anything risky", text)
+                    if rule == "known_worm_hook":
+                        self.assertIn("\n1. Hook matches a known worm command\n", text)
+                    else:
+                        self.assertNotIn("worm", text)
+                        self.assertIn("\n2. Run a program", text)
+                    self.assertIn("Your agent can do 4 risky things without asking you:", text)
+                    self.assertIn("1 more like these.", text)
+                    self.assertNotIn("Also found:", text)
+
+    # Why: #1872
+    def test_other_startup_command_keeps_bypass_first(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"bypassPermissions"}}')
+        self.project_startup("node other.js")
+        text = self.scan("--agent", "claude").stdout
+        self.assertIn("\n1. Run any command", text)
+        self.assertIn("\n2. Run a program", text)
+        self.assertNotIn("worm", text)
+
     # Why: #1862
     def test_file_reads_end_the_redirected_scan_with_one_logins_command(self):
         for agent, settings in (("claude", '{"permissions":{"defaultMode":"auto"}}'),
@@ -104,7 +194,17 @@ class ShortReport(ConfigCase):
         self.assertIn("Also found: 1 finding in Claude Code settings.", result.stdout)
         self.assertIn("Not checked: 1.", result.stdout)
 
-    # Why: #1507
+    def backup_and_undo(self, text):
+        lines = text.splitlines()
+        start = lines.index("Back up once and keep the first backup out of Git:") + 1
+        backup = lines[start:start + 2]
+        self.assertEqual(backup, ["[ -e ~/claude-settings-backup.json ] ||",
+                                  "(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)"])
+        copy, undo = [line for line in lines if "cp -" in line]
+        self.assertEqual(copy, backup[1])
+        return "\n".join(backup), undo
+
+    # Why: #1507, #1872
     def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
         sample = Path(__file__).with_name("sample")
         settings = self.home / ".claude/settings.json"
@@ -117,7 +217,7 @@ class ShortReport(ConfigCase):
         self.assertEqual(first.stdout + first.stderr, (sample / "screen.txt").read_text())
         before = settings.read_bytes()
         if os.name == "posix":
-            backup, undo = [line for line in first.stdout.splitlines() if "cp -" in line]
+            backup, undo = self.backup_and_undo(first.stdout)
             def apply(command):
                 result = subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, text=True, input="y\n",
                                         env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
@@ -465,7 +565,7 @@ class ShortReport(ConfigCase):
         self.assertNotIn("0 findings", unread)
         self.assertNotIn(clear, unread)
 
-    # Why: #1507
+    # Why: #1507, #1872
     def test_exact_approval_edits_rescan_and_restore_the_first_user_copy(self):
         path = self.home / ".claude/settings.json"
         path.parent.mkdir()
@@ -480,13 +580,17 @@ class ShortReport(ConfigCase):
         self.assertEqual(block, {"permissions": {"ask": rules}})
         self.assertEqual(path.read_bytes(), original)
         if os.name == "posix":
-            backup, undo = [line for line in before.stdout.splitlines() if "cp -" in line]
-            self.assertEqual(backup, "[ -e ~/claude-settings-backup.json ] || (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)")
+            backup, undo = self.backup_and_undo(before.stdout)
             self.assertEqual(undo, "cp -i ~/claude-settings-backup.json ~/.claude/settings.json")
             def apply(command):
                 subprocess.run(["/bin/sh", "-ec", command], cwd=self.project, input=b"y\n", check=True,
                                env={"HOME": str(self.home), "PATH": os.defpath}, capture_output=True, timeout=hang_guard())
+            saved = self.home / "claude-settings-backup.json"
+            self.assertFalse(saved.exists())
+            path.chmod(0o644)
             apply(backup)
+            self.assertEqual(saved.read_bytes(), original)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         data = json.loads(original)
         merge(data, block)
         path.write_text(json.dumps(data))
@@ -500,7 +604,9 @@ class ShortReport(ConfigCase):
         self.assertNotIn("```json", after.stdout)
         self.assertEqual(json.loads(path.read_bytes()), data)
         if os.name == "posix":
+            self.assertNotEqual(path.read_bytes(), original)
             apply(backup)
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
             self.assertEqual((self.home / "claude-settings-backup.json").read_bytes(), original)
             apply(undo)
             self.assertEqual(path.read_bytes(), original)

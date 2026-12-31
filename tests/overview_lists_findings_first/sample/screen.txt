@@ -8,13 +8,12 @@ Also found: 2 more.
 Not checked: 1 private settings file.
 
 Back up once and keep the first backup out of Git:
-[ -e ~/claude-settings-backup.json ] || (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)
+[ -e ~/claude-settings-backup.json ] ||
+(umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)
 Edit ~/.claude/settings.json manually. Append missing rules and keep the rest.
 ```json
-{"permissions":{"ask":[
-  "Bash(python3 *)", "Bash(npm *)", "Bash(git push *)",
-  "Bash(gh pr merge *)", "Bash(rm *)"
-]}}
+{"permissions":{"ask":["Bash(python3 *)","Bash(npm *)","Bash(git push *)",
+  "Bash(gh pr merge *)","Bash(rm *)"]}}
 ```
 Rescan: python3 -m stay_safe
 Undo: restore that file from its first backup:
