@@ -39,6 +39,39 @@ class ShortReport(ConfigCase):
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
 
+    # Why: #466
+    def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        skill = self.project / ".claude/skills/demo/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        grants = "WebFetch Bash(node *) Bash(git push *)"
+        for value, status, block in ((grants, 0, None), (grants, 0, "ask"), (grants, 0, "deny"), ("Bash(", 2, None)):
+            with self.subTest(value=value, block=block):
+                permissions = {"defaultMode": "default"}
+                if block:
+                    permissions[block] = ["Bash(git push *)"]
+                settings.write_text(json.dumps({"permissions": permissions}), encoding="utf-8")
+                skill.write_text(f"---\nallowed-tools: {value}\n---\nPlain text.\n", encoding="utf-8")
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertNotIn("We didn't find anything risky", result.stdout)
+                self.assertIn("Not checked:" if status else "a skill approves it while in use", result.stdout)
+                if not status:
+                    self.assertRegex(result.stdout, "Run any code +a skill approves it while in use")
+                    self.assertEqual("Publish code" in result.stdout, block is None)
+                self.assertLessEqual(len(result.stdout.splitlines()), 24)
+                self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+
+        settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(node *)"]}}', encoding="utf-8")
+        skill.write_text("---\nallowed-tools: Bash(git push *)\n---\nPlain text.\n", encoding="utf-8")
+        mixed = self.scan("--agent", "claude")
+        self.assertEqual(mixed.returncode, 0, mixed.stderr)
+        self.assertRegex(mixed.stdout, "Publish code +a skill approves it while in use")
+        self.assertRegex(mixed.stdout, "Run any code +you approved every node command")
+        self.assertLessEqual(len(mixed.stdout.splitlines()), 24)
+        self.assertLessEqual(max(map(len, mixed.stdout.splitlines())), 80)
+
     def project_startup(self, command, **settings):
         folder = self.project / ".claude"
         folder.mkdir(exist_ok=True)

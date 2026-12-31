@@ -39,11 +39,11 @@ class ClaudeSkillHooks(ConfigCase):
     def test_forked_user_and_project_skills_with_hooks_get_guard_advice(self):
         for root, scope, context in ((self.user_skills, "user", "fork"),
                                      (self.project_skills, "project", '"fork" # Run in a subagent')):
-            frontmatter = f"---\ncontext: {context}\nallowed-tools:\n- Read\n{HOOKS}---\nFixture.\n"
+            frontmatter = f"---\ncontext: {context}\nallowed-tools:\n- Bash(ls *)\n{HOOKS}---\nFixture.\n"
             self.skill(root, f"{scope}-guard", frontmatter.encode())
             self.skill(root, f"{scope}-inline", f"---\n{HOOKS}---\nFixture.\n".encode())
         self.skill(self.project_skills, "indentless-list",
-                   b"---\nallowed-tools:\n- Read\n---\nFixture.\n")
+                   b"---\nallowed-tools:\n- Bash(ls *)\n---\nFixture.\n")
         self.skill(self.project_skills, "fork-without-hooks", b"---\ncontext: fork\n---\nFixture.\n")
         self.skill(self.project_skills, "empty-hooks", b"---\ncontext: fork\nhooks: {}\n---\nFixture.\n")
         self.skill(self.project_skills, "empty-handlers",
