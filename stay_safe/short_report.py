@@ -13,6 +13,9 @@ from .report import OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
 
 
+CHROME_DEFAULT_ON = "Chrome default: on"
+
+
 def command_without_options(*, private=False):
     name = Path(sys.argv[0]).name
     if name in ("stay-safe", "stay-safe.exe"):
@@ -411,7 +414,7 @@ def short_content(runs):
             line = f"{unknown} approvals skip prompts. Risk unknown ({split})."
         lines.append(line)
     if chrome:
-        lines.append("Chrome default: on")
+        lines.append(CHROME_DEFAULT_ON)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
         lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
@@ -526,6 +529,9 @@ def short_report(runs, args):
         lines.append(f"Next: find and cancel old logins: {command_without_options()} logins")
     screen = gateway_screen(routes, lines)
     if targets and not fix and len(screen) > 24:
-        before_edit.append("To change these, see the steps in --full.")
+        if CHROME_DEFAULT_ON in before_edit:
+            before_edit[before_edit.index(CHROME_DEFAULT_ON)] += ". Fixes in --full."
+        else:
+            before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[lines.index(full):])
     return "\n".join([*screen, ""])
