@@ -1,5 +1,7 @@
 # Unreleased
 
+- The bundled chalkbadger data now includes the published test of Deadstop as a Claude Code hook.
+
 - On Linux and macOS, `stay-safe fix` lets you review Claude Code shell prompts by risk, backs up your user settings and rescans. Use `stay-safe fix --undo` to remove identifiable additions.
 - Stay Safe now warns when a root package script or Makefile recipe sets a model address directly on a Claude Code or Codex launch. The warning names the variable and location without showing the address or arguments.
 
