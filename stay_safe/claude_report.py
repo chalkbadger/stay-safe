@@ -317,9 +317,6 @@ def login_warnings(risks, paths, files):
     return total, lines, short
 
 
-SELECTED_ENTRY = "selected-file:selected_file"
-
-
 def selected_layers(readers, scopes, resolution):
     layers = claude_web.permission_layers(readers, scopes, resolution)[0]
     locked = bool(resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
@@ -1424,9 +1421,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                     entries, implicit_auto, uncertain_mode)
         gaps.extend(disclosure.gaps(item))
         if disclosure.discloses(item):
-            entries.append({"id": SELECTED_ENTRY, "source": SELECTED_ENTRY.partition(":")[0], "name": "selected file",
-                            "kind": "selected file", "observations": [], "facts": {}})
-            risks.append(disclosure.finding(item, SELECTED_ENTRY))
+            risks.append(disclosure.finding(item, disclosure.entry_id()))
         item.pop("_how", None)
         selected_results.append(item)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
