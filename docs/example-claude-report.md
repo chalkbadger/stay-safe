@@ -52,6 +52,8 @@ Claude Code combines settings from multiple files.
 
 *Check:* Look at `permissions.allow` in `<settings-1>`.
 
+*Who decides:* Already approved.
+
 *Rule [`network_access`](https://github.com/chalkbadger/stay-safe/blob/1c3d5a7bd5c2b849156db77663501881d1336c0b/docs/rules.md#network_access) · setting `settings-1:permissions.allow.1` = `tool: WebFetch; every address`*
 
 ## Claude Code not checked

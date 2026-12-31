@@ -17,6 +17,7 @@ CLASSIFY_SCOPE_DOCS = ("https://github.com/pleaseai/claude-code-docs/blob/313b26
 RULE = "auto_mode_peer_messages"
 PUSH = {"permissions": {"defaultMode": "auto", "allow": ["Bash(git push:*)"]}}
 CLASSIFY = {"autoMode": {"classifyAllShell": True}}
+CLASSIFIED_TITLE = "Messages from other Claude sessions can start Bash commands that the classifier checks."
 
 
 class PeerMessages(ConfigCase):
@@ -63,15 +64,20 @@ class PeerMessages(ConfigCase):
                             self.assertIn("v2.1.224 or later", text)
 
     # Why: #699
-    def test_refuse_hold_unrecognized_or_classify_all_shell_clears_it(self):
+    def test_refuse_hold_or_unrecognized_clears_it_and_classify_all_shell_hands_it_to_the_classifier(self):
         for extra in ({"crossSessionInbound": "refuse"}, {"crossSessionInbound": "hold"},
-                      {"crossSessionInbound": "Accept"}, {"crossSessionInbound": True}, CLASSIFY):
+                      {"crossSessionInbound": "Accept"}, {"crossSessionInbound": True}):
             with self.subTest(extra=extra):
                 report = self.selected({**PUSH, **extra})
                 self.assertEqual(self.peers(report), [])
                 self.assertIn("saved_approval", [risk["rule"] for risk in report["risks"]])
         risk, = self.peers(self.selected({**PUSH, "autoMode": {"classifyAllShell": False}}))
         self.assert_warning(risk)
+        classified, = self.peers(self.selected({**PUSH, **CLASSIFY}))
+        self.assertEqual(classified["title"], CLASSIFIED_TITLE)
+        self.assertEqual(classified["decision"], "Another AI decides.")
+        self.assertIn('set `crossSessionInbound` to `"refuse"`', classified["advice"])
+        self.assertNotIn("classifyAllShell", classified["advice"])
         unrecognized = render(self.selected({**PUSH, "crossSessionInbound": "Accept"}), "markdown")
         self.assertIn("v2.1.248 or later holds messages while it's present; earlier versions deliver them", unrecognized)
         cleared = render(self.selected({**PUSH, **CLASSIFY}), "markdown")
@@ -91,12 +97,15 @@ class PeerMessages(ConfigCase):
                 self.assertEqual(self.discovered(user, project=project), [])
 
     # Why: #699
-    def test_my_story_adding_classify_all_shell_to_user_settings_clears_it(self):
+    def test_my_story_adding_classify_all_shell_to_user_settings_hands_it_to_the_classifier(self):
         risk, = self.discovered(PUSH)
         self.assert_warning(risk)
+        self.assertEqual(risk["decision"], "Already approved.")
         self.root = self.root / "after"
         self.root.mkdir()
-        self.assertEqual(self.discovered({**PUSH, **CLASSIFY}), [])
+        classified, = self.discovered({**PUSH, **CLASSIFY})
+        self.assertEqual(classified["title"], CLASSIFIED_TITLE)
+        self.assertEqual(classified["decision"], "Another AI decides.")
 
     # Why: #699
     def test_project_allow_rules_count_and_are_named_by_file(self):
