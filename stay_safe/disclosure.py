@@ -5,6 +5,7 @@ from .rules import SELECTED_FILE
 from .selected_file import NAME, SKIPPED, WILDCARDS, covers
 
 ALLOWED, BLOCKED, UNDECIDED = "allowed", "blocked", "not decided"
+SOURCE = "selected-file"
 READ_GAP = "Reading the selected file wasn't decided."
 SEND_GAP = "Sending the selected file by command wasn't decided."
 NO_WORKSPACE = "Codex: the selected file needs --workspace DIR and wasn't checked."
@@ -29,11 +30,15 @@ def result(agent, read, send, decision, source=None, how=None):
             "decision": decision, "summary": line, **({"_how": how} if how else {})}
 
 
+def entry_id(snapshot=None):
+    return f"{SOURCE}:{snapshot}" if snapshot else SOURCE
+
+
 def finding(item, entry):
     agent = item["agent"]
     explanation = f"{READS[agent]} {SENDS[item['_how']]}. Command send: {item['decision']}"
     return {"rule": SELECTED_FILE.id, "entry": entry, "title": TITLE, "explanation": explanation,
-            "configured_evidence": [f"read {item['read']}", f"send {item['send']}"],
+            "configured_evidence": [f"read {item['read']}", f"send {item['send']}"], "_footer": NAME,
             "incidents": list(SELECTED_FILE.incidents),
             "advice": CLAUDE_ADVICE if agent == "Claude Code" else CODEX_ADVICE}
 

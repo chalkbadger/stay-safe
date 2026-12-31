@@ -297,7 +297,7 @@ def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, sele
                                        reviewer, full, label, read_unsure=unsure)
         gaps.extend(disclosure.gaps(item, f"{source}: "))
         if disclosure.discloses(item):
-            risk = disclosure.finding(item, entry["id"])
+            risk = disclosure.finding(item, disclosure.entry_id(source))
             if by_id.get(f"{source}:web_search", {}).get("observations") == ["live"]:
                 disclosure.live_search(item, risk)
             risks.append(risk)
@@ -3157,6 +3157,8 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
     else:
         configured = "; ".join(risk["configured_evidence"])
     footer = "" if compact or launch else f"*Rule {label} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"
+    if "_footer" in risk and footer:
+        footer = f"*Rule {label} · {risk['_footer']}*"
     return evidence, footer
 
 

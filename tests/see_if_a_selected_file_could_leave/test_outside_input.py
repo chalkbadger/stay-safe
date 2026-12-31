@@ -87,7 +87,7 @@ class OutsideInputTests(ConfigCase, ReportRuns):
         blocked = LIVE + "\n" + NEVER + PROFILE + EXACT_DENY
         for pair in ((blocked, OPEN), (OPEN, blocked)):
             _, _, items, (risk,) = self.scan(*pair)
-            self.assertEqual(risk["entry"], f"config-{pair.index(OPEN) + 1}:selected_file")
+            self.assertEqual(risk["entry"], f"selected-file:config-{pair.index(OPEN) + 1}")
             self.assertNotIn(INPUT, str((items, risk)))
             self.assertNotIn(LIVE, risk["configured_evidence"])
         (self.workspace / "other.csv").touch()
