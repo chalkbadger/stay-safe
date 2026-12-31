@@ -515,7 +515,7 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
         entry = {"id": "skill-grant:allowed-tools", "source": "skill-grant", "name": "allowed-tools",
                  "kind": "skill frontmatter", "observations": [location], "facts": {"saved_approval": True}}
         anchor, = evaluate([entry])
-        anchor.update(_skill_grant=True, configured_evidence=[location])
+        anchor.update(configured_evidence=[location])
         combined = settings + [(anchor, rule) for rule in dict.fromkeys(rules)]
         active = [(risk, rule) for risk, rule in combined if rule in allowed]
         path = sharing(combined, active, blocks, False, servers, layers)
@@ -542,7 +542,13 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
         if api:
             fix = fix.replace("Move the matching API rule from `permissions.allow` to `permissions.ask`.",
                               "Ask before allowing GitHub API writes.")
-        entries.append(entry)
+        existing = next((risk for risk, _ in members if risk is not anchor and "configured_evidence" in risk
+                         and not risk.get("_auto_code")), None)
+        if existing:
+            anchor = existing
+        else:
+            entries.append(entry)
+        anchor["_skill_grant"] = True
         return anchor, active, (members, direct, api, text, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter)
     return None
 
@@ -604,7 +610,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations)
             if skill:
                 anchor, active, path = skill
-                risks.append(anchor)
+                if anchor["entry"] not in by_entry:
+                    risks.append(anchor)
         if not active and not path:
             continue
         if not path and auto:

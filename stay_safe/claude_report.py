@@ -1729,7 +1729,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         kind = "instruction file" if source.startswith(INSTRUCTION_SOURCE.format('')) else "setting"
         if risk["entry"] == "project:env":
             kind = "file count"
-        elif risk["rule"] == FORKED_SKILL_HOOKS.id or risk.get("_skill_grant"):
+        elif risk["rule"] == FORKED_SKILL_HOOKS.id or source == "skill-grant":
             kind = "skill frontmatter"
         elif risk["rule"] == CLAUDE_STARTUP.id:
             kind = "permission mode" if risk["entry"] == claude_startup.LIVE_BYPASS else "start-up option"
