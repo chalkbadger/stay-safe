@@ -662,6 +662,8 @@ def short_report(runs, args):
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
     if len(full) > 80 and (notice or args.expect_repo or sandbox and len(args.config or ()) > 1):
         full = f"Full: {rescan} --full"
+    if len(full) > 80 and args.expect_repo:
+        full = "See it all: run the same command with --full."
     lines.append(full)
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":

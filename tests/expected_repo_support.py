@@ -24,7 +24,8 @@ except ImportError:
     pass
 else:
     expected_repo.SYSTEM_CONFIG = Path(system)
-sys.argv[0] = 'stay-safe'
+if os.environ.pop('EXPECT_REPO_TEST_MODULE', '') != '1':
+    sys.argv[0] = 'stay-safe'
 runpy.run_module('stay_safe', run_name='__main__')
 """
 

@@ -25,12 +25,16 @@ class RepositoryFormatTests(ExpectedRepoCase):
         for project, result, status in self.cases:
             with self.subTest(result=result):
                 agents = ("--agent", "claude", "--agent", "codex")
-                screen = self.scan(*agents, "--expect-repo", "north/demo", cwd=project,
-                                   status=self.status(status, agents)).stdout
-                self.assert_once(screen, result)
-                self.assertIn("1. Claude: Run a program  you set a hook at startup", screen.splitlines())
-                self.assertLessEqual(len(screen.splitlines()), 24, screen)
-                self.assertLessEqual(max(map(len, screen.splitlines())), 80, screen)
+                for module in ("", "1"):
+                    screen = self.scan(*agents, "--expect-repo", "north/demo", cwd=project,
+                                       env={"EXPECT_REPO_TEST_MODULE": module},
+                                       status=self.status(status, agents)).stdout
+                    self.assert_once(screen, result)
+                    self.assertIn("1. Claude: Run a program  you set a hook at startup", screen.splitlines())
+                    self.assertLessEqual(len(screen.splitlines()), 24, screen)
+                    self.assertLessEqual(max(map(len, screen.splitlines())), 80, screen)
+                    self.assertTrue(screen.splitlines()[-1].endswith("--full") or screen.splitlines()[-1].endswith(
+                        "--full."), screen)
                 self.assert_private(screen)
 
     # Why: #1913
