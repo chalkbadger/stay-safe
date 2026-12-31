@@ -762,7 +762,7 @@ class ShortReport(ConfigCase):
         self.assertIn(warning, text.partition("Your agent can do")[0])
 
     # Why: #1870
-    def test_crowded_gateway_keeps_actions_sandbox_and_complete_edit_on_screen(self):
+    def test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full(self):
         rules = ["Bash(*)", "Bash(rm:*)", "Bash(git push:*)", "Read(~/.ssh/**)", "Bash(frobnicate:*)", "WebFetch"]
         agent_home(self.root, claude=json.dumps({"permissions": {"allow": rules, "defaultMode": "acceptEdits"}}),
                    codex='sandbox_mode="danger-full-access"')
@@ -782,16 +782,27 @@ class ShortReport(ConfigCase):
             if "codex" not in args:
                 self.assertIn("Run any code", text)
                 self.assertIn("Publish", text)
+            pointer = "To change these, see the steps in --full."
+            self.assertIn("See it all: python3 -m stay_safe", text)
+            self.assertIn("which could change", text)
+            self.assertIn("Don't recognize these?", text)
+            if prompts:
+                self.assertNotIn(pointer, text)
+                self.assertIn("Back up once", text)
                 self.assertIn("Rescan:", text)
                 self.assertIn("Undo:", text)
                 block = json.loads(text.split("```json\n")[1].split("\n```")[0])
-                self.assertCountEqual(block["permissions"]["ask"], prompts or rules[:3])
+                self.assertCountEqual(block["permissions"]["ask"], prompts)
+            else:
+                self.assertEqual(text.splitlines().count(pointer), int("codex" not in args))
+                for part in ("Back up once", "backup.json", "Edit ~/", "```", "Rescan:", "Undo:"):
+                    self.assertNotIn(part, text)
             return text
 
         for policy in ("", 'approval_policy="untrusted"', 'approval_policy="on-request"'):
             with self.subTest(policy=policy):
                 self.config(settings + policy, codex)
-                text = screen(prompts=[rules[0], rules[2]] if "on-request" in policy else rules[:3])
+                text = screen(prompts=[rules[0], rules[2]] if "on-request" in policy else None)
                 if "on-request" in policy:
                     self.assertIn("1. Codex: Run commands with no sandbox", text)
                     self.assertNotIn("turn off the sandbox", text)
@@ -808,7 +819,7 @@ class ShortReport(ConfigCase):
         self.config(json.dumps({"scripts": scripts}), self.project / "package.json")
         for args in (("--agent", "claude"), ("--agent", "codex"), ()):
             with self.subTest(args=args):
-                text = screen(*args, prompts=prompts)
+                text = screen(*args, prompts=prompts if "claude" in args else None)
                 self.assertIn("more in --full", text)
                 if "claude" not in args:
                     self.assertIn("turn off the sandbox", text)
