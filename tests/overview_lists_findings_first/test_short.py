@@ -567,6 +567,7 @@ class ShortReport(ConfigCase):
         self.assertIn("Run any code", text)
         self.assertIn("Not checked: 1 private settings file.", text)
         self.assertNotIn("private-", text)
+        self.assertNotIn("/status", text)
         self.assertNotIn('"test"', text)
         self.assertLessEqual(len(text.splitlines()), 24)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)

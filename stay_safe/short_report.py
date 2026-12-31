@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import textwrap
 
 from . import claude, claude_startup
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, series
@@ -151,10 +152,40 @@ def target_file(report, source, files):
     return None
 
 
+def gateway_warning(routes, body, startup):
+    project = True
+    agents = set()
+    locations = {}
+    for location, agent, local, names in routes:
+        project = project and local
+        agents.add(agent)
+        locations.setdefault(location, {}).update(dict.fromkeys(names))
+    subject = "This project" if project else "These settings"
+    start = "Claude and Codex" if len(agents) > 1 else next(iter(agents))
+    owner = "your agents'" if len(agents) > 1 else start + "'s"
+    effect = "their replies and the commands they run" if len(agents) > 1 else "its replies and the commands it runs"
+    lines = ["Someone else could control what your agent does.",
+             f"{subject} can send {owner} requests through another server,",
+             f"which could change {effect}.", ""]
+    here = " here" if project else ""
+    end = ["", f"Don't recognize these? Remove them before you start {start}{here}.", ""]
+    remaining = 24 - len(lines + end + body) - 3
+    available = 1024 - len("\t".join([startup, *lines, *end, *body]))
+    for index, (location, names) in enumerate(locations.items()):
+        rows = textwrap.wrap(f"{location}: {', '.join(names)}", width=80, initial_indent="  ",
+                             subsequent_indent="    ", break_on_hyphens=False)
+        remaining -= len(rows)
+        available -= sum(len(row) + 1 for row in rows)
+        if remaining < 0 or (remaining == 0 and index + 1 < len(locations)) or (startup and available < 30):
+            lines.append(f"  {len(locations) - index} more in --full")
+            break
+        lines.extend(rows)
+    return lines + end
+
+
 def action_list(runs):
     actions = {}
     routes = []
-    launch_routes = set()
     flags = total = gaps = local = unrated = 0
     for report, files in runs:
         claude = report["harness"] == HARNESS
@@ -175,22 +206,21 @@ def action_list(runs):
             if risk["rule"] == "model_gateway":
                 if location := risk.get("_launch_location"):
                     setting = risk["_launch_flags"]
-                    purpose = "Codex OpenAI fallback" if setting == "OPENAI_BASE_URL" else "Claude Code"
-                    route = f"{location.replace('`', '')}: {setting} ({purpose})"
-                    if route not in launch_routes:
-                        launch_routes.add(route)
-                        routes.append(route)
-                    continue
-                if names := risk.get("_project_proxy"):
-                    routes.append(f"{source}: project proxy")
-                    for name in names:
-                        detail = {"NODE_EXTRA_CA_CERTS": " (extra CA configured)",
-                                  "NODE_TLS_REJECT_UNAUTHORIZED": " (certificate checks disabled)"}.get(name, "")
-                        routes.append(f"  env.{name}{detail}")
-                    continue
-                if field == "openai_base_url":
-                    routes.append(f"{source}: openai_base_url (OpenAI model address override)")
-                    continue
+                    tool = "Codex" if setting == "OPENAI_BASE_URL" else "Claude"
+                    routes.append((location.replace("`", ""), tool, True, [setting]))
+                else:
+                    location = files.get(source)
+                    if location not in (USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json", ".claude/settings.json",
+                                        ".claude/settings.local.json", "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
+                        location = source
+                    if claude:
+                        names = risk.get("_project_proxy") or [field.removeprefix("env.")]
+                    elif field == "openai_base_url":
+                        names = [field]
+                    else:
+                        names = ["base_url" if field == "model_provider" else field + ".base_url"]
+                    routes.append((location, agent, location in (".claude/settings.json", ".claude/settings.local.json"), names))
+                continue
             total += 1
             if claude:
                 if source in report["_settings_that_may_not_load"] and risk["rule"] != "configured_program":
@@ -230,7 +260,7 @@ def read_failure(report):
     return None
 
 
-def short_lines(runs):
+def short_lines(runs, startup=""):
     actions, total, flags, gaps, local, unrated, routes = action_list(runs)
     lines = []
     failure = next((name for report, _ in runs if (name := read_failure(report))), None)
@@ -288,9 +318,8 @@ def short_lines(runs):
             detail += f". Also unchecked: {gaps - local}"
         lines.append(f"Not checked: {detail}.")
     if routes:
-        if lines and lines[-1]:
-            lines.append("")
-        lines.extend(["Configured model routing", *routes, "A gateway or proxy could rewrite model replies."])
+        warning = gateway_warning(routes, lines, startup)
+        return warning + lines, {}
     return lines, targets
 
 

@@ -36,6 +36,8 @@ class ModelGatewayAdviceTests(ConfigCase):
         settings = self.config('{"env":{"HTTPS_PROXY":"https://private-token@private-host",'
                                '"NODE_EXTRA_CA_CERTS":"/private-cert"}}', "settings.json")
         report = inspect_claude([settings], scopes=["project"], discovered=True)
+        warning, = self.findings_for_rule(report, "model_gateway")
+        self.assertIn("Remove `HTTPS_PROXY` and `NODE_EXTRA_CA_CERTS` unless you trust this proxy.", warning["advice"])
         for output in ("markdown", "plain", "html", "json", "sarif"):
             with self.subTest(output=output):
                 text = render(report, output)
@@ -67,4 +69,3 @@ class ModelGatewayAdviceTests(ConfigCase):
                 full = run_home(home, "--agent", "claude", "--full", cwd=self.root).stdout
                 self.assertIn("Script 1", full)
                 self.assertEqual(full.count(check), int(case != "script"))
-                self.assertNotIn("/status", run_home(home, "--agent", "claude", cwd=self.root).stdout)

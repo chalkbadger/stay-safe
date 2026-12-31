@@ -1,5 +1,7 @@
 # Unreleased
 
+- The short report now warns first when another server could control your agent's replies and commands. The full report explains how to remove an unfamiliar project proxy and check Claude Code's current address and proxy.
+
 - The bundled chalkbadger data now includes the published test of Deadstop as a Claude Code hook.
 
 - On Linux and macOS, `stay-safe fix` lets you review Claude Code shell prompts by risk, backs up your user settings and rescans. Use `stay-safe fix --undo` to remove identifiable additions.
