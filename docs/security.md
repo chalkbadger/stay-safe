@@ -58,9 +58,11 @@ path. Save creates the folder as 0700 and the file as 0600. The folder and
 file must be yours with no group or other access; the file must be a regular
 file with one link, opened relative to the folder's handle without following
 symlinks. Otherwise saving and deleting refuse and comparison is unavailable.
-It reads `settings.json` relative to the project's own `.claude` folder, opened
-without following a link; a linked `.claude` leaves comparison unavailable. Replacing a review renames a new file
-into place. Messages use fixed text: no address, path, file name or hash.
+For comparison it reads `settings.json` relative to the project's own `.claude`
+folder. When `.claude` is a link, comparison is unavailable and save refuses.
+The gateway warning comes from the ordinary scan's reading, which follows the
+folder link as [Symlinks](usage.md#symlinks) describes. Replacing a review
+renames a new file into place. Messages use fixed text: no address, path, file name or hash.
 Treat project settings as untrusted; the review only records what you saved.
 Someone who can write to your home folder can replace or delete reviews.
 
