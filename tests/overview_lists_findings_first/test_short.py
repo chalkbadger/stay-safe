@@ -144,6 +144,7 @@ class ShortReport(ConfigCase):
                 self.assertNotIn(app, text)
                 self.assertIn(f"github.create_issue {state}, service identity not checked", " ".join(text.split()))
         for key in (tool.replace('issue"', 'issues"'), tool.replace('"', ''), tool.replace(app, app[:-1]),
+                    tool.replace(app, app + "a"), tool.replace(app, "connector_" + "z" * 32),
                     tool.replace(app, "private-app"), tool.replace("github.create_issue", "private-tool")):
             with self.subTest(key=key):
                 path.write_text(f'{key}.approval_mode="approve"')
