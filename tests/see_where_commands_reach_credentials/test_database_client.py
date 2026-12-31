@@ -8,9 +8,10 @@ from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, fixture_pythonpath, hang_guard, run_home
 
 
+SOURCE = "harnesses/claude-code.md, permissions.ask and permissions.deny coverage and saved shell prompts"
 PSQL = "Bash(psql *)"
 DATABASE = "postgresql://fixture-role:fixture-password@fixture-database.invalid/fixture"
-PRIVATE = (DATABASE, "fixture-role", "fixture-password", "fixture-database.invalid")
+PRIVATE = ("--secret-option", DATABASE, "fixture-role", "fixture-password", "fixture-database.invalid")
 PAIR = re.compile(r"(?im)^[^\n]*(?:psql[^\n]*DATABASE_URL|DATABASE_URL[^\n]*psql)")
 
 
@@ -35,9 +36,9 @@ class DatabaseClient(ConfigCase):
                          "Report exposed private database connection details")
         return result.stdout
 
-    def selected(self, *files, output="markdown"):
+    def selected(self, *files, output="markdown", expected_status=0):
         args = [arg for path in files for arg in ("--config", str(path))]
-        return self.scan("--agent", "claude", *args, "--format", output)
+        return self.scan("--agent", "claude", *args, "--format", output, expected_status=expected_status)
 
     # Why: #1915
     def test_the_full_report_joins_only_evidence_from_one_settings_context(self):
@@ -62,6 +63,10 @@ class DatabaseClient(ConfigCase):
     # Why: #1915
     def test_changing_the_rule_changes_who_decides_and_keeps_credential_evidence(self):
         path = self.settings("settings.json", allow=[PSQL], database=True)
+        suggestion = self.selected(path)
+        with self.subTest(field="suggestion"):
+            self.assertIn(PSQL, suggestion)
+            self.assertIn("permissions.ask", suggestion)
         for field, decision in (("ask", "You decide."), ("deny", "Blocked.")):
             with self.subTest(field=field):
                 settings = json.loads(path.read_text(encoding="utf-8"))
@@ -70,6 +75,7 @@ class DatabaseClient(ConfigCase):
                 report = self.selected(path)
                 self.assertRegex(report, PAIR)
                 self.assertIn(decision, report)
+                self.assertIn(decision, PAIR.search(report)[0], SOURCE)
                 self.assertNotIn("Already approved.", report)
                 self.assertIn("plain text", report)
                 settings["permissions"][field] = []
@@ -96,8 +102,20 @@ class DatabaseClient(ConfigCase):
             self.assertRegex(html, PAIR)
             self.assertIn("Already approved.", html)
 
+        first = self.screen("--agent", "claude")
+        self.assertNotIn("can't tell how risky", first)
+
+    def screen(self, *args):
+        trap = """
+import runpy, sys
+def guard(event, args):
+    if event.startswith("socket.") or event in ("subprocess.Popen", "os.exec", "os.system", "os.posix_spawn"):
+        raise AssertionError(event)
+sys.addaudithook(guard)
+runpy.run_module("stay_safe", run_name="__main__")
+"""
         first = subprocess.run(
-            [sys.executable, "-B", "-m", "stay_safe", "--agent", "claude", "--include-private"],
+            [sys.executable, "-B", "-c", trap, *args, "--include-private"],
             cwd=self.project, env={"HOME": str(self.home), "USERPROFILE": str(self.home),
                                    "PYTHONPATH": fixture_pythonpath(), "STAY_SAFE_TEST_NO_NETWORK": "1"},
             capture_output=True, text=True, timeout=hang_guard(),
@@ -108,3 +126,62 @@ class DatabaseClient(ConfigCase):
         self.assertRegex(first, PAIR)
         self.assertLessEqual(len(first.splitlines()), 24)
         self.assertTrue(all(len(line) <= 80 for line in first.splitlines()))
+        for word in ("psql", "DATABASE_URL"):
+            self.assertEqual(first.count(word), 1, first)
+        return first
+
+    # Why: #1915
+    def test_combined_screen_keeps_the_pair_in_three_actions_with_overflow(self):
+        path = self.settings("settings.json", allow=[PSQL, "Bash(npm install *)", "Bash(git push *)",
+                                                    "Bash(curl *)"], database=True)
+        agent_home(self.root, claude=path.read_text(encoding="utf-8"), codex=('approval_policy="on-request"\nsandbox_mode="read-only"\n'
+                   'shell_environment_policy={inherit="none"}'))
+        screen = self.screen()
+        self.assertIn("Claude:", screen)
+        self.assertEqual(len(re.findall(r"^\d+\. ", screen, re.M)), 3, screen)
+        self.assertIn("1 more like these", screen)
+
+    # Why: #1915
+    def test_discovered_user_and_project_sources_and_unread_local_settings(self):
+        agent_home(self.root, claude=json.dumps({"env": {"DATABASE_URL": DATABASE}}))
+        folder = self.project / ".claude"
+        folder.mkdir()
+        (folder / "settings.json").write_text(json.dumps({"permissions": {"allow": [PSQL]}}), encoding="utf-8")
+        for unread in (False, True):
+            with self.subTest(unread=unread):
+                if unread:
+                    (folder / "settings.local.json").write_text("{", encoding="utf-8")
+                report = self.scan("--agent", "claude", "--include-private", expected_status=2 if unread else 0)
+                self.assertIn("plain text", report)
+                self.assertIn("~/.claude/settings.json", report)
+                self.assertIn(".claude/settings.json", report.replace("~/.claude/settings.json", ""))
+                self.assertRegex(report, PAIR)
+                self.assertIn("We couldn't determine who decides." if unread else "Already approved.", report)
+                if unread:
+                    self.assertNotIn("Already approved.", report)
+                    self.assertIn("settings.local.json", report)
+
+    # Why: #1915
+    def test_wildcards_and_competing_rules_leave_an_independent_runner(self):
+        for rule, ask, deny, answer in (
+            ("Bash(psql:*)", [], [], "Already approved."),
+            ("Bash(psql*)", [], [], "Already approved."),
+            (PSQL, [PSQL], [PSQL], "Blocked."),
+            (PSQL, [], ["Bash(psql --secret-option *)"], "We couldn't determine who decides."),
+        ):
+            with self.subTest(rule=rule, answer=answer):
+                path = self.settings("settings.json", allow=[rule, "Bash(python *)"], ask=ask, deny=deny, database=True)
+                report = self.selected(path, expected_status=2 if "--secret-option" in str(deny) else 0)
+                self.assertIn("plain text", report)
+                self.assertRegex(report, PAIR)
+                self.assertIn(answer, PAIR.search(report)[0])
+                self.assertIn("python", report)
+
+    # Why: #1915
+    def test_scrub_leaves_storage_visible_without_claiming_inheritance(self):
+        path = self.config(json.dumps({"permissions": {"allow": [PSQL]},
+                                       "env": {"DATABASE_URL": DATABASE, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"}}))
+        report = self.selected(path)
+        self.assertIn("plain text", report)
+        self.assertIn("only when it recognizes", report)
+        self.assertNotRegex(report, PAIR)
