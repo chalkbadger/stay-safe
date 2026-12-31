@@ -949,8 +949,10 @@ class Reader:
                         config = app["tools"][tool] if isinstance(app.get("tools", {}).get(tool), dict) else {}
                         self.entries[-1]["facts"]["decision"] = app_decision(
                             data, default, app, config, override if override is not None else mode or "auto")
-                    if name == "github" and tool == "create_issue" and override in ("prompt", "approve"):
-                        state = "prompt" if override == "prompt" else ""
+                    named = name == "github" and tool == "create_issue"
+                    connector = tool == "github.create_issue" and re.fullmatch(r"connector_[0-9a-f]{32}", name)
+                    if (named or connector) and override in ("prompt", "approve"):
+                        state = override
                         if not available:
                             state = "disabled" if enabled is False or tool_enabled is False else "policy uncertain"
                             state += f" ({override} configured)"
@@ -958,7 +960,10 @@ class Reader:
                             tool_reviewer = app["tools"][tool].get("approvals_reviewer", settings.get("approvals_reviewer"))
                             if tool_reviewer in AUTO_REVIEW_VALUES or self.ai_review_possible(data):
                                 state += " (AI review possible)"
-                        self.entries[-1]["facts"]["github_issue"] = state
+                        if named:
+                            self.entries[-1]["facts"]["github_issue"] = "" if state == "approve" else state
+                        else:
+                            self.entries[-1]["facts"]["connector_issue"] = state
             source = ("destructive_enabled" if "destructive_enabled" in app
                       else "apps._default.destructive_enabled" if "destructive_enabled" in settings else "Codex default")
             destructive = settings.get("destructive_enabled", True)
