@@ -8,7 +8,7 @@ from tests.overview_lists_findings_first import test_web_approvals as web
 from tests.overview_lists_findings_first.test_overview import QUIET
 from tests.overview_lists_findings_first.test_web_approvals import settings
 from tests.paste_support import paste_settings
-from tests.sharing_support import GIT_OPTIONS, NEAR, PUSH, PREFIX, SCRIPT, SHARE, SHORT, SharingCase
+from tests.sharing_support import ASK_PUSH, DENY_PUSH, INSTALL, PUBLISH_NEAR, GIT_OPTIONS, NEAR, PUSH, PREFIX, SCRIPT, SHARE, SHORT, SharingCase
 
 
 class SharingPath(SharingCase):
@@ -69,7 +69,59 @@ class SharingPath(SharingCase):
                 self.assertIn(NEAR, text)
                 self.assertIn(web.TITLE, text)
 
-    # Why: #1726
+    # Why: #1897
+    def test_push_limits_follow_the_snapshot_and_leave_other_routes_open(self):
+        for kind, state in (("ask", ASK_PUSH), ("deny", DENY_PUSH)):
+            for block in (PUSH, "Bash(git push:*)", "Bash(git *)", "Bash(git pu*)"):
+                for extra in ([], [SCRIPT], ["Bash(npm publish *)"]):
+                    with self.subTest(kind=kind, block=block, extra=extra):
+                        data = settings(INSTALL, PUSH, *extra, **{kind: [block]})
+                        first = self.scan(data)["risks"][0]
+                        self.assertEqual(first["title"], SHARE if extra else "A hijacked agent could hurt you.")
+                        detail = first["explanation"]
+                        self.assertEqual(detail.count(state), 1)
+                        self.assertNotIn(NEAR, detail)
+                        self.assertNotIn("No push, merge or publish", detail)
+                        self.assertEqual(PUBLISH_NEAR in detail, not extra)
+            exact = "Bash(git push)"
+            for approvals in ([], [exact]):
+                with self.subTest(kind=kind, approvals=approvals):
+                    text = render(self.scan(settings(INSTALL, *approvals, **{kind: [exact]})))
+                    self.assertIn(f"Rule 1 in permissions.{kind} was not checked.", text)
+                    self.assertIn(NEAR, text)
+                    self.assertNotIn(state, text)
+            for narrow in ("Bash(git push origin main)", "Bash(git push)", "Bash( * )"):
+                first = self.scan(settings(INSTALL, PUSH, **{kind: [narrow]}))["risks"][0]
+                self.assertEqual(first["title"], SHARE)
+                self.assertNotIn(state, first["explanation"])
+        user = settings(INSTALL, PUSH, ask=[PUSH])
+        project = settings(deny=["Bash(git *)"])
+        self.assertIn(DENY_PUSH, render(self.discovery(user, project, {})))
+        managed = dict(user, allowManagedPermissionRulesOnly=True)
+        self.assertIn(ASK_PUSH, render(self.discovery({}, project, managed)))
+        separate = self.scan(user, settings(INSTALL, deny=[PUSH]))
+        details = [risk["explanation"] for risk in separate["risks"] if risk["title"].endswith("hurt you.")]
+        self.assertEqual([(ASK_PUSH in d, DENY_PUSH in d) for d in details], [(True, False), (False, True)])
+
+    # Why: #1897
+    def test_push_ask_qualifies_only_a_hook_that_can_approve_bash(self):
+        for matcher in ("Bash", "Read"):
+            data = settings(INSTALL, ask=[PUSH])
+            data["hooks"] = {"PermissionRequest": [{"matcher": matcher, "hooks": [{"type": "command", "command": "true"}]}]}
+            text = render(self.scan(data))
+            if matcher == "Bash":
+                self.assertIn("As written, git push asks first, but a hook may approve it.", text)
+                self.assertNotIn(ASK_PUSH, text)
+                hook = dict(settings(INSTALL), hooks=data["hooks"])
+                separate = render(self.scan(settings(INSTALL, ask=[PUSH]), hook))
+                self.assertIn(ASK_PUSH, separate)
+                self.assertNotIn("a hook may approve it", separate)
+                self.assertIn(NEAR, separate)
+            else:
+                self.assertIn(ASK_PUSH, text)
+            self.assertIn(PUBLISH_NEAR, text)
+
+    # Why: #1726, #1897
     def test_wildcard_reader_keeps_the_push_prompt_scoped(self):
         data = settings("Bash(curl*)", PREFIX, PUSH)
         text = render(self.scan(data))
@@ -79,7 +131,8 @@ class SharingPath(SharingCase):
         data["permissions"]["ask"] = ask
         after = render(self.scan(data))
         self.assertNotIn(SHARE, after)
-        self.assertIn(NEAR, after)
+        self.assertIn(f"{ASK_PUSH} {PUBLISH_NEAR}", after)
+        self.assertNotIn(NEAR, after)
 
     # Why: #1726
     def test_mixed_web_rules_pair_each_safe_label_with_its_slot_and_share_removal_advice(self):
@@ -105,15 +158,17 @@ class SharingPath(SharingCase):
         data["permissions"].update(paste_settings(render(report))["permissions"])
         first = self.scan(data)["risks"][0]
         self.assertIn("GitHub write", first["explanation"])
-        self.assertNotIn("git push", first["explanation"])
+        self.assertEqual(first["explanation"].count("git push"), 1)
+        self.assertIn(ASK_PUSH, first["explanation"])
         data["permissions"]["ask"].append(data["permissions"]["allow"].pop())
         remaining = self.scan(data)["risks"][0]
         self.assertEqual(remaining["title"], SHARE)
         self.assertIn(SCRIPT, remaining["explanation"])
         self.assertNotIn("GitHub write", remaining["explanation"])
-        self.assertNotIn("git push", remaining["explanation"])
+        self.assertEqual(remaining["explanation"].count("git push"), 1)
+        self.assertIn(ASK_PUSH, remaining["explanation"])
         data["permissions"]["allow"][1] = PREFIX
-        self.assertIn(NEAR, render(self.scan(data)))
+        self.assertIn(f"{ASK_PUSH} {PUBLISH_NEAR}", render(self.scan(data)))
 
     # Why: #1726
     def test_managed_api_wildcard_and_script_respect_policy(self):
