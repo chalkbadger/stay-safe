@@ -270,6 +270,31 @@ class SkillCommands(SkillCase):
                 self.assertNotIn("private_module", text)
 
     # Why: #1798
+    def test_project_skill_scope_appears_only_when_discovery_meets_a_project_skill(self):
+        self.configure(allow=["Bash(python3 *)"])
+        folder = self.skill.parent
+        personal = self.home / ".claude/skills/demo"
+        personal.mkdir(parents=True)
+        (personal / "SKILL.md").write_text("Ordinary text.", encoding="utf-8")
+
+        def check(expected):
+            for cloud in ("false", "true"):
+                with self.subTest(cloud=cloud):
+                    output = run_home(self.home, cwd=self.project, CLAUDE_CODE_REMOTE=cloud).stdout
+                    self.assertIn("What the Claude Code report can't see", output)
+                    self.assertEqual(output.count("Project skills get checks"), expected)
+
+        check(0)
+        self.skill.write_text("Ordinary text.", encoding="utf-8")
+        check(1)
+        self.skill.write_bytes(b"\xff")
+        check(1)
+        self.skill.unlink()
+        folder.rmdir()
+        folder.symlink_to(personal, target_is_directory=True)
+        check(1)
+
+    # Why: #1798
     def test_plain_project_skill_scope_in_discovery_and_selected_file(self):
         self.skill.write_text("Ordinary text.", encoding="utf-8")
         self.configure(allow=["Bash(python3 *)"])

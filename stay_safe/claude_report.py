@@ -2155,10 +2155,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines.append(f"- {CLOUD_SCOPE[1]}")
     elif report.get("_discovered"):
         lines.append("- Discovery checks user and project settings together.")
-        lines.append("- Project skills get checks for hooks, launches and approved inline commands, not a safety review.")
     else:
         lines.append("- Files selected with `--config` are independent snapshots. This scan excludes project skills.")
     if report.get("_discovered"):
+        if any(item["source"].startswith("Claude Code project skill") for item in report["sources"]):
+            lines.append("- Project skills get checks for hooks, launches and approved inline commands, not a safety review.")
         lines.extend(f"- {line}" for line in startup_scope if line not in claude_startup.LIMIT)
     if launcher_note := report.get("launcher_version_note"):
         lines.append(f"- {launcher_note}")

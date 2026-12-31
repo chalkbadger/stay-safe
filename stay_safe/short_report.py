@@ -356,8 +356,6 @@ def action_list(runs):
                 key = (rank, label)
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
-                if "_github_limits" in risk or risk["entry"] in issues:
-                    item["github"] = True
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
                 if claude and asks:
@@ -431,9 +429,7 @@ def short_content(runs, startup=""):
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
-        configured = any(item.get("github") for _, item in actions[:3])
-        heading = "Settings allow" if configured else "Your agent can do"
-        lines.extend([f"{heading} {amount} without asking you:", ""])
+        lines.extend([f"Your agent can do {amount} without asking you:", ""])
         width = max(len(key[1]) for key, _ in actions[:3])
         for number, ((_, title), item) in enumerate(actions, 1):
             covered.update(item["ids"])
