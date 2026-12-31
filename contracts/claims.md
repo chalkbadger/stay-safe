@@ -636,7 +636,7 @@ Tests: [test_defaults.py](../tests/see_every_connection_and_setting/test_default
 ### Who answers Codex approval requests
 Tests: [test_approvals_reviewer.py](../tests/see_every_connection_and_setting/test_approvals_reviewer.py)
 
-- When I inspect several files, I see each file’s sandbox answer separately from what I need to check in this session. <!-- test_approvals_reviewer.py::test_sandbox_answers_stay_with_their_files_and_leave_session_overrides_open -->
+- When I inspect several files, I see each file's sandbox answer separately from what I need to check in this session. <!-- test_approvals_reviewer.py::test_sandbox_answers_stay_with_their_files_and_leave_session_overrides_open -->
 - With `on-request`, I see whether Codex asks me or an AI reviewer answers requests. <!-- test_approvals_reviewer.py::test_an_ai_reviewer_answers_requests_instead_of_me, test_approvals_reviewer.py::test_a_recognized_reviewer_is_not_listed_as_an_unread_setting, test_approvals_reviewer.py::test_the_user_reviewer_says_codex_asks_me -->
 - With `on-request` and no reviewer set, I see that the CLI defaults to AI review in eligible workspace-write sessions from Codex 0.180.0. <!-- test_approvals_reviewer.py::test_without_the_setting_the_report_explains_the_cli_default -->
 - With approval set to `never`, I see that Codex sends no approval requests, even with a reviewer set. <!-- test_approvals_reviewer.py::test_with_approval_never_the_report_does_not_say_the_reviewer_answers -->
