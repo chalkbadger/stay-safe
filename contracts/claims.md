@@ -1504,6 +1504,13 @@ Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_
 - Every format and the rescan command call it "the selected file", and the scan never opens it, starts a program or opens a socket. A discovered scan input that is the selected file is skipped and leaves the read step not decided. SARIF keeps each row when a step is closed. <!-- test_selected_file.py::test_every_format_calls_it_the_selected_file_and_never_opens_it, test_selected_file.py::test_a_selected_scan_input_stays_unopened, test_selected_file.py::test_sarif_keeps_each_row_when_a_step_is_closed_or_undecided -->
 - The combined short screen fits 24 by 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
 
+### Live search and command sending
+Tests: [test_outside_input.py](../tests/see_if_a_selected_file_could_leave/test_outside_input.py)
+
+- When live search results could influence a command send, I see how to remove that input while keeping the read and send answer. <!-- test_outside_input.py::test_live_results_could_steer_an_approved_or_requested_send_until_search_is_disabled, test_outside_input.py::test_only_explicit_live_search_changes_the_read_send_finding -->
+- The warning needs live search, a readable file and a possible command send in the same Codex snapshot. <!-- test_outside_input.py::test_blocked_or_uncertain_steps_keep_their_own_gaps_without_influence, test_outside_input.py::test_live_search_stays_with_its_own_snapshot_and_selected_file -->
+- I see the conditional warning without the file name even on the combined short screen. <!-- test_outside_input.py::test_formats_keep_conditional_influence_private_and_the_combined_screen_fits -->
+
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)

@@ -466,6 +466,8 @@ def short_content(runs, startup=""):
     for report, _ in runs:
         for item in report.get("selected_file", ()):
             lines.extend(screen_rows(item["summary"]))
+            if "outside_input" in item:
+                lines.append(item["outside_input"])
     targets = {}
     covered = set()
     counts = lines

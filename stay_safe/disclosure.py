@@ -38,6 +38,13 @@ def finding(item, entry):
             "advice": CLAUDE_ADVICE if agent == "Claude Code" else CODEX_ADVICE}
 
 
+def live_search(item, risk):
+    item["outside_input"] = "Live search results, if available, could influence sending this file."
+    risk["explanation"] += " " + item["outside_input"]
+    risk["configured_evidence"].append('web_search = "live"')
+    risk["advice"] += ' To remove this input, set `web_search = "disabled"`.'
+
+
 def combine(*steps):
     if BLOCKED in steps and all(step == BLOCKED for step in steps):
         return BLOCKED

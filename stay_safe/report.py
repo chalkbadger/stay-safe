@@ -297,7 +297,10 @@ def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, sele
                                        reviewer, full, label, read_unsure=unsure)
         gaps.extend(disclosure.gaps(item, f"{source}: "))
         if disclosure.discloses(item):
-            risks.append(disclosure.finding(item, entry["id"]))
+            risk = disclosure.finding(item, entry["id"])
+            if by_id.get(f"{source}:web_search", {}).get("observations") == ["live"]:
+                disclosure.live_search(item, risk)
+            risks.append(risk)
         item.pop("_how", None)
         results.append(item)
     return results

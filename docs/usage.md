@@ -590,6 +590,8 @@ python3 -m stay_safe --workspace /path/to/project --config /path/to/config.toml 
 
 The path must be relative, with no `..`, `~`, wildcard or trailing `/`, and name an existing regular file with no link on the way. stay-safe checks the path with `lstat` and never opens the file. Claude Code paths start at the folder you run in. Codex needs `--workspace DIR`, and its result speaks for commands only. With `--config` or `--rules`, add `--workspace`. With Claude Code, `--workspace` must name the folder you run in. A file you also pass as a scan input is refused, and a discovered input that is the selected file is skipped and listed under Not checked. Reports call it "the selected file" and leave out its path, and the rescan command shows `--records FILE`. For each agent, a line gives the read step, the send step through command network access and who decides. When both steps are open, a [`selected_file_disclosure`](rules.md#selected_file_disclosure) finding says how to close either. The Claude Code answer for who decides covers the network command only. A step stay-safe can't place is listed under Not checked.
 
+With [`web_search = "live"`](../harnesses/codex.md) in the same Codex settings, live results could influence that command send if available. Stay-safe checks neither availability nor content. [exfiltration-7aead0](../incidents/exfiltration-7aead0.md) is direct evidence of the three-step pattern. In GitHub Agentic Workflows, a public issue led an agent to read a remote private file and post its contents in a public comment. That incident does not establish the Codex route.
+
 ## How files are found
 
 For a Codex report with no file arguments, the reader looks for `config.toml`, `hooks.json` and `rules/default.rules`
