@@ -55,6 +55,15 @@ class ShortReport(ConfigCase):
                 self.assertLessEqual(len(result.stdout.splitlines()), 24)
                 self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
 
+        settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(node *)"]}}', encoding="utf-8")
+        skill.write_text("---\nallowed-tools: Bash(git push *)\n---\nPlain text.\n", encoding="utf-8")
+        mixed = self.scan("--agent", "claude")
+        self.assertEqual(mixed.returncode, 0, mixed.stderr)
+        self.assertRegex(mixed.stdout, "Publish code +a skill approves it while in use")
+        self.assertRegex(mixed.stdout, "Run any code +you approved every node command")
+        self.assertLessEqual(len(mixed.stdout.splitlines()), 24)
+        self.assertLessEqual(max(map(len, mixed.stdout.splitlines())), 80)
+
     def project_startup(self, command, **settings):
         folder = self.project / ".claude"
         folder.mkdir(exist_ok=True)

@@ -1282,8 +1282,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
-    prompted, edit_tools = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
+    prompted, edit_tools, skill_actions = promote(risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
                        unread, settings_that_may_not_load, bypass_requests, skill_grants, entries)
+    skill_note = ""
+    if skill_actions and not any(risk.get("_skill_grant") for risk in risks):
+        skill_note = "Skills can approve these actions during use: " + ", ".join(title for _, title in skill_actions) + "."
+        report_scope.append(skill_note)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
     if settings_read:
@@ -1366,6 +1370,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_discovered": discovered,
             "_selection_count": 0 if discovered else len(paths),
             "_edit_tools": edit_tools,
+            "_skill_actions": skill_actions,
+            "_skill_note": skill_note,
             "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
             "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
                                     or (not discovered and mode_omissions)
@@ -1556,12 +1562,17 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     uncertain_sources = set(report.get("_settings_that_may_not_load", ()))
     uncertain_sandbox_findings = {number for number, risk in enumerate(risks, 1)
                                   if uncertain_sources.intersection(risk.get("_sandbox_dependencies", ()))}
-    assessed = bool(sources or risks or flags)
+    skill_note = report.get("_skill_note")
+    assessed = bool(sources or risks or flags or skill_note)
     if assessed:
         lines = [f"# {HARNESS} configuration diagnostic", "",
                  f"{count(finding_count, 'finding', 'findings')}, {count(not_checked, 'thing', 'things')} not checked.", ""]
     else:
         lines = [f"# {HARNESS}: not assessed.", ""]
+    if skill_note:
+        if not finding_count:
+            lines[2] = f"{count(len(report['_skill_actions']), 'skill action', 'skill actions')}, {count(not_checked, 'thing', 'things')} not checked."
+        lines.extend([skill_note, ""])
     if summary is None and (advice := report.get("_local_copy_advice")):
         lines[2:2] = advice["opening"].splitlines()
     after_counts = len(lines)
@@ -1893,7 +1904,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         note = ("Review the named setting in the cloud checkout. If you change it, rerun stay-safe from the "
                 "repository root." if cloud else NOTE)
         lines += [note, "", "\n\n---\n\n".join(blocks), ""]
-    elif assessed:
+    elif assessed and not skill_note:
         lines += [f"## {HARNESS} findings", "",
                   "None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]

@@ -498,6 +498,39 @@ def approval_effects(risk, rule, blocks):
         risk["_unrated"] = True
 
 
+def skill_actions(grants, layers, blocks):
+    from .short_report import claude_actions
+    actions = set()
+    auto = auto_mode(layers)
+    for location, rules in grants:
+        for rule in dict.fromkeys(rules):
+            tool, spec = claude.RULE.fullmatch(rule).groups()
+            if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
+                continue
+            notes = [f"tool: {tool}"]
+            risk = {"rule": "saved_approval", "configured_evidence": notes}
+            if tool == "WebFetch":
+                if not claude.webfetch_scope(spec) or any(block in FETCH for block in blocks):
+                    continue
+                risk["rule"] = "network_access"
+            elif tool in ("Read", "Edit", "Write"):
+                scope = "user" if location.startswith(("~/", "$")) else "project"
+                paths = claude.credential_paths(tool, spec, scope, allow=True)
+                if not paths and rule not in EDIT_RULES:
+                    continue
+                risk["rule"] = "file_grant"
+                notes.extend(claude.CREDENTIAL_PATHS[path] for path in paths)
+            else:
+                if tool == "Bash" and (spec or "").removesuffix(":*").split()[:1] == ["rm"]:
+                    notes.append("program: rm")
+                approval_effects(risk, rule, blocks)
+            for rank, title, _, _ in claude_actions(risk, {}, False):
+                actions.add((rank, title))
+            if risk.get("_unrated"):
+                actions.add((6, "Run an approved command"))
+    return sorted(actions)
+
+
 def reaches_account(path):
     if not path:
         return False
@@ -522,6 +555,8 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
         if not reaches_account(path):
             continue
         members, direct, api, _, fix, consumed, blanket, prompts, uncertain, open_steps, interpreter = path
+        if not any(risk is anchor for risk, _ in members):
+            continue
         labels = []
         for risk, rule in members:
             if risk.get("_auto_code"):
@@ -561,6 +596,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     edit_tools = []
+    actions = []
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
     edit_locations = {}
@@ -606,7 +642,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
         path = sharing(candidates, active, blocks, wildcard, servers, layers)
         skill = None
-        if discovered and grants and not locked and not reaches_account(path):
+        if discovered and grants and not locked:
+            actions = skill_actions(grants, layers, blocks)
             skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations)
             if skill:
                 anchor, active, path = skill
@@ -746,7 +783,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted, list(dict.fromkeys(edit_tools))
+    return prompted, list(dict.fromkeys(edit_tools)), actions
 
 
 LOCAL_CURL = re.compile(
