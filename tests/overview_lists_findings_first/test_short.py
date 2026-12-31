@@ -48,10 +48,19 @@ class ShortReport(ConfigCase):
         account = self.home / ".claude.json"
         servers = json.loads(account.read_text())["mcpServers"]
         servers["forge"] = servers["gh"]
+        account.write_text(json.dumps({"mcpServers": servers}))
+        user.write_text(json.dumps({"permissions": {"defaultMode": "default"}}))
+        private = project.with_name("settings.local.json")
+        private.write_text(json.dumps({"permissions": {"ask": ["mcp__gh__delete_file"]}}))
+        text = self.scan("--include-private").stdout
+        self.assertIn("1. " + title, text)
+        self.assertIn("permissions.ask.1: asks first", text)
+        self.assertNotIn("via gh", text)
+        private.write_text("{}")
         account.write_text(json.dumps({"mcpServers": servers, "projects": {
             str(self.project.resolve()): {"disabledMcpServers": "invalid"}}}))
         user.write_text(json.dumps({"permissions": {"defaultMode": "default", "ask": ["mcp__gh__delete_file"]}}))
-        text = self.scan().stdout
+        text = self.scan("--include-private").stdout
         self.assertIn("via gh: asks first, server state unknown", text)
         self.assertIn("via forge: server state unknown", text)
         self.assertIn("Not checked:", text)

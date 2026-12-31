@@ -314,6 +314,8 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - With broad Git approval and automatic startup, I see one publishing action. <!-- test_short.py::test_broad_git_and_implicit_auto_count_publishing_once -->
 - I can restrict local and GitHub file deletion independently and still see which is approved. <!-- test_github_delete.py::test_local_and_repository_deletion_close_independently -->
 - When I move GitHub deletion to ask or deny, my local approvals and a separately supported push warning remain visible. <!-- test_github_delete.py::test_moving_one_rule_keeps_other_approvals_and_independent_sharing -->
+- I see which GitHub deletion route asks or blocks while a separate approval still counts once. <!-- test_github_delete.py::test_deletion_controls_identify_the_restricted_route -->
+- I see uncertainty when a deletion control depends on settings that may fail to load. <!-- test_short.py::test_github_deletion_does_not_rely_on_unchecked_settings -->
 - I see the configured GitHub deletion control in the details without private command arguments. <!-- test_github_delete.py::test_configured_control_reaches_details_without_private_arguments -->
 - I can distinguish approved GitHub deletion from read and merge approvals and see when a rule requires a prompt. <!-- test_github_delete.py::test_only_recognized_exact_writable_deletion_is_ranked -->
 - I can locate a moved GitHub deletion rule in shared or included private project settings. <!-- test_short.py::test_moved_project_deletion_keeps_its_identity_and_rule_position -->

@@ -39,7 +39,7 @@ class GithubDelete(SharingCase):
                 self.assertIn("can do 1 risky thing", text)
                 self.assertEqual(text.count(TITLE), 1)
             else:
-                self.assertNotIn("can do", text)
+                self.assertNotRegex(text, r"(?m)^\d+\. " + TITLE)
                 self.assertIn("via team_git: asks first", text)
                 self.assertIn("via gh: blocked by deny", text)
         data = settings(DELETE, other, deny=["mcp__gh__*"])
