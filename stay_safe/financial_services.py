@@ -1,32 +1,28 @@
 from . import mcp_read_only
 
 CHECKED = "2026-12-31"
+
+
+def entry(name, matches, *sources):
+    return {"name": name, "matches": matches, "sources": sources, "checked": CHECKED}
+
+
 SERVICES = (
-    {"name": "Alpaca", "matches": ("pypi:alpaca-mcp-server",),
-     "sources": ("https://docs.alpaca.markets/us/docs/trading-api-mcp",), "checked": CHECKED},
-    {"name": "Brex", "matches": ("remote:api.brex.com",),
-     "sources": ("https://developer.brex.com/docs/mcp",), "checked": CHECKED},
-    {"name": "Coinbase", "matches": ("remote:agents.coinbase.com", "remote:wallet-mcp.coinbase.com",
-                                     "npm:@coinbase/coinbase-cli", "npm:@coinbase/cdp-cli"),
-     "sources": ("https://docs.cdp.coinbase.com/ai-agents/overview",), "checked": CHECKED},
-    {"name": "Mercury", "matches": ("remote:mcp.mercury.com",),
-     "sources": ("https://docs.mercury.com/docs/connecting-mercury-mcp",), "checked": CHECKED},
-    {"name": "PayPal", "matches": ("remote:mcp.paypal.com", "npm:@paypal/mcp"),
-     "sources": ("https://developer.paypal.com/ai-tools/mcp-server",), "checked": CHECKED},
-    {"name": "Plaid", "matches": ("remote:api.dashboard.plaid.com",),
-     "sources": ("https://plaid.com/docs/resources/mcp/",), "checked": CHECKED},
-    {"name": "QuickBooks", "matches": ("remote:mcp.quickbooks.intuit.com",),
-     "sources": ("https://developer.intuit.com/app/developer/qbo/docs/get-started/develop-your-mcp-app/mcp-tools",),
-     "checked": CHECKED},
-    {"name": "Ramp", "matches": ("remote:mcp.ramp.com",),
-     "sources": ("https://docs.ramp.com/llms-guides/ramp-mcp.txt",), "checked": CHECKED},
-    {"name": "Robinhood", "matches": ("remote:agent.robinhood.com", "remote:banking-agent.robinhood.com"),
-     "sources": ("https://robinhood.com/us/en/support/articles/onboarding-an-external-agent/",
-                 "https://robinhood.com/us/en/support/articles/agentic-credit-card/"), "checked": CHECKED},
-    {"name": "Stripe", "matches": ("remote:mcp.stripe.com", "npm:@stripe/mcp"),
-     "sources": ("https://docs.stripe.com/mcp",
-                 "https://github.com/stripe/ai/blob/18b34650dd46dfe366d6c07e8f6eaad4f41ed8f8/README.md#L7-L10"),
-     "checked": CHECKED},
+    entry("Alpaca", ("pypi:alpaca-mcp-server",), "https://docs.alpaca.markets/us/docs/trading-api-mcp"),
+    entry("Brex", ("remote:api.brex.com",), "https://developer.brex.com/docs/mcp"),
+    entry("Coinbase", ("remote:agents.coinbase.com", "remote:wallet-mcp.coinbase.com", "npm:@coinbase/coinbase-cli",
+                       "npm:@coinbase/cdp-cli"), "https://docs.cdp.coinbase.com/ai-agents/overview"),
+    entry("Mercury", ("remote:mcp.mercury.com",), "https://docs.mercury.com/docs/connecting-mercury-mcp"),
+    entry("PayPal", ("remote:mcp.paypal.com", "npm:@paypal/mcp"), "https://developer.paypal.com/ai-tools/mcp-server"),
+    entry("Plaid", ("remote:api.dashboard.plaid.com",), "https://plaid.com/docs/resources/mcp/"),
+    entry("QuickBooks", ("remote:mcp.quickbooks.intuit.com",),
+          "https://developer.intuit.com/app/developer/qbo/docs/get-started/develop-your-mcp-app/mcp-tools"),
+    entry("Ramp", ("remote:mcp.ramp.com",), "https://docs.ramp.com/llms-guides/ramp-mcp.txt"),
+    entry("Robinhood", ("remote:agent.robinhood.com", "remote:banking-agent.robinhood.com"),
+          "https://robinhood.com/us/en/support/articles/onboarding-an-external-agent/",
+          "https://robinhood.com/us/en/support/articles/agentic-credit-card/"),
+    entry("Stripe", ("remote:mcp.stripe.com", "npm:@stripe/mcp"), "https://docs.stripe.com/mcp",
+          "https://github.com/stripe/ai/blob/18b34650dd46dfe366d6c07e8f6eaad4f41ed8f8/README.md#L7-L10"),
 )
 KEY = "financial_services"
 
@@ -52,10 +48,9 @@ def report_field(entries):
 
 
 def line(names):
-    if len(names) == 1:
-        return f"Your agent is set up to use a financial service: {names[0]}. Stay Safe hasn't checked what it can do with your money."
-    return (f"Your agent is set up to use financial services: {', '.join(names)}. "
-            "Stay Safe hasn't checked what they can do with your money.")
+    one = len(names) == 1
+    return (f"Your agent is set up to use {'a financial service' if one else 'financial services'}: {', '.join(names)}. "
+            f"Stay Safe hasn't checked what {'it' if one else 'they'} can do with your money.")
 
 
 def combined(reports):
