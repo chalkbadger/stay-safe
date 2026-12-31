@@ -212,15 +212,24 @@ def managed_hook_launches(documents, resolution, references, gaps, project, deci
     return entries
 
 
+MANAGED_LABELS = {"file": "managed-settings.json", "plist": "Claude Code managed preferences",
+                  "HKLM": "HKLM managed settings", "HKCU": "HKCU managed settings",
+                  claude.MANAGED_MCP_SOURCE: "managed-mcp.json"}
+MANAGED_DROP_IN = "Managed drop-in {} (name withheld)"
+
+
+def managed_settings_label(label):
+    return (label in MANAGED_LABELS.values() and label != MANAGED_LABELS[claude.MANAGED_MCP_SOURCE]
+            or re.fullmatch(re.escape(MANAGED_DROP_IN).replace(r"\{\}", r"\d+"), label) is not None)
+
+
 def managed_sources(inputs, documents, windows, opened):
-    labels = {"file": "managed-settings.json", "plist": "Claude Code managed preferences",
-              "HKLM": "HKLM managed settings", "HKCU": "HKCU managed settings",
-              claude.MANAGED_MCP_SOURCE: "managed-mcp.json"}
+    labels = MANAGED_LABELS
     number = 0
     for document in documents:
         if document.source == "drop-ins":
             number += 1
-            label = f"Managed drop-in {number} (name withheld)"
+            label = MANAGED_DROP_IN.format(number)
         else:
             label = labels[document.source]
         if document.gap:
