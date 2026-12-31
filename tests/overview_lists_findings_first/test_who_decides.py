@@ -331,7 +331,7 @@ class WhoDecides(ConfigCase):
                 self.assertIn(answer, [result["properties"].get("decision") for result in results])
                 if report["harness"] == "Claude Code":
                     for name in ("plain", "markdown", "html"):
-                        self.assertIn(f"Who decides: {answer}", unescape(render(report, name)).replace("*", ""), name)
+                        self.assertIn(f"Who decides: {answer}", re.sub(r"<[^>]+>|\*", "", unescape(render(report, name))), name)
 
 
 class WhoDecidesScreen(ConfigCase):
