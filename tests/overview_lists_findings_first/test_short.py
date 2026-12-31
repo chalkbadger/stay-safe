@@ -11,6 +11,7 @@ from stay_safe import claude_report
 from stay_safe.short_report import short_lines
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
+from tests.fix_support import FixCase
 from tests.group_claude_report_changes.test_paste import merge
 from tests.support import ConfigCase, ROOT, agent_home, fixture_pythonpath, hang_guard
 
@@ -28,6 +29,63 @@ class ShortReport(ConfigCase):
                                    "PATH": str(self.home / ".local/bin") + os.pathsep + os.defpath,
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
+
+    # Why: #1862
+    def test_file_reads_end_the_redirected_scan_with_one_logins_command(self):
+        for agent, settings in (("claude", '{"permissions":{"defaultMode":"auto"}}'),
+                                ("codex", 'sandbox_mode="danger-full-access"'),
+                                ("codex", 'sandbox_mode="read-only"'),
+                                ("codex", 'sandbox_mode="workspace-write"'),
+                                ("codex", 'default_permissions=":workspace"')):
+            with self.subTest(settings=settings):
+                path = self.config(settings, "settings.json" if agent == "claude" else "config.toml")
+                result = self.scan("--agent", agent, "--config", str(path), "--fail-on-findings")
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertEqual(result.stdout.splitlines()[-2:], [
+                    f"See it all: python3 -m stay_safe --agent {agent} --config FILE --fail-on-findings --full",
+                    "Next: find and cancel old logins: python3 -m stay_safe logins"])
+                self.assertEqual(result.stdout.count("stay_safe logins"), 1)
+
+    # Why: #1862
+    def test_no_logins_command_for_inactive_settings_keychain_environment_or_gaps(self):
+        for agent, settings in (("claude", '{"permissions":{"defaultMode":"auto"},"sandbox":{"network":{"httpProxyPort":null}}}'),
+                                ("claude", '{"permissions":{"defaultMode":"default","allow":["Bash(security find-generic-password:*)"]}}'),
+                                ("codex", '[shell_environment_policy]\ninherit="all"'),
+                                ("codex", 'default_permissions="limited"\n[permissions.limited.filesystem]\n'
+                                          '":root"="read"\n"~/.ssh"="deny"\n"~/.aws"="deny"'),
+                                ("codex", 'sandbox_mode=')):
+            with self.subTest(settings=settings):
+                path = self.config(settings, "settings.json" if agent == "claude" else "config.toml")
+                result = self.scan("--agent", agent, "--config", str(path))
+                self.assertIn("See it all:", result.stdout)
+                self.assertNotIn("logins", result.stdout)
+
+        user = self.home / ".claude/settings.json"
+        project = self.project / ".claude/settings.json"
+        user.parent.mkdir()
+        project.parent.mkdir()
+        for source in ("user", "project"):
+            with self.subTest(source=source):
+                if source == "user":
+                    user.write_text('{"permissions":{"allow":["Bash"]},"sandbox":{"network":{"httpProxyPort":null}}}')
+                else:
+                    user.write_text('{"permissions":{"defaultMode":"auto"}}')
+                    project.write_text('{"sandbox":{"enabled":true,"network":{"httpProxyPort":null}}}')
+                result = self.scan()
+                self.assertIn("See it all:", result.stdout)
+                self.assertNotIn("logins", result.stdout)
+
+    # Why: #1862
+    def test_combined_scan_offers_logins_once_and_startup_leaves_it_out(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"auto"}}',
+                   codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
+        text = self.scan().stdout
+        self.assertEqual(text.count("stay_safe logins"), 1)
+        self.assertEqual(text.splitlines()[-1], "Next: find and cancel old logins: python3 -m stay_safe logins")
+        for agent in ("claude", "codex"):
+            notice = self.scan("--agent", agent, "--startup-summary")
+            self.assertIn("without asking", notice.stdout)
+            self.assertNotIn("logins", notice.stdout + notice.stderr)
 
     # Why: #1507
     def test_agreed_screen_expands_combined_approvals_and_keeps_one_backup(self):
@@ -643,3 +701,17 @@ class ShortReport(ConfigCase):
         self.assertNotIn("private-", text)
         self.assertLessEqual(len(text.splitlines()), 24)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+
+class LoginHandoff(FixCase):
+    # Why: #1862
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_logins_follows_fix_and_full_with_the_same_launcher(self):
+        agent_home(self.root, codex='sandbox_mode="read-only"')
+        for name, command in (("stay-safe", "stay-safe"), ("__main__.py", "python3 -m stay_safe")):
+            text = self.command(name=name, args=[])[1]
+            self.assertEqual(text.splitlines()[-3:], [
+                f"Fix these:    {command} fix",
+                f"See it all:   {command} --full",
+                f"Next: find and cancel old logins: {command} logins"])
+            self.assertEqual(text.count(f"{command} logins"), 1)
