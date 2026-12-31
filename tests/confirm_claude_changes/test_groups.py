@@ -18,6 +18,28 @@ class RiskGroups(FixCase):
                            ("local", self.local), ("mcp", self.project / ".mcp.json")):
             path.write_bytes((source / (name + ".json")).read_bytes())
 
+    # Why: #1878
+    def test_rescan_keeps_unrated_approvals_and_project_scripts(self):
+        script = "Claude can run project scripts it may be able to change."
+        for rules, warning in (
+            (["cargo *", "docker *"], "We can't rate 2 other broad approvals."),
+            (["cargo build", "go vet"], "We can't rate 2 other approvals, each for one exact command."),
+            (["npm test", "cargo *", "go vet"], "We can't rate 2 other approvals: 1 for one exact command, 1 broader."),
+            (["npm run violet"], ""),
+            (["cargo *"], "1 other approval runs without asking. We can't tell how risky it is."),
+        ):
+            with self.subTest(rules=rules):
+                self.write(self.settings, "Bash(python3 *)", *(f"Bash({rule})" for rule in rules))
+                code, text = self.command("\n")
+                self.assertEqual(code, 0, text)
+                self.assertIn("Now:    1 of those 1", text)
+                after = text.split("Now:")[-1]
+                self.assertIn("Run any code", after)
+                if warning:
+                    self.assertEqual(after.splitlines().count(warning), 1, after)
+                self.assertEqual(after.splitlines().count(script), int(rules[0].startswith("npm ")), after)
+                self.assertNotRegex(text, "other finding|violet|didn't find anything risky")
+
     # Why: #1839
     def test_sample_names_three_groups_and_the_newly_visible_web_approval(self):
         self.sample()
