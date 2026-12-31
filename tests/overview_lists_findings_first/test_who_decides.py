@@ -259,6 +259,23 @@ class WhoDecides(ConfigCase):
                     self.assertIn("managed", risk["_who_check"][0])
 
     # Why: #1905
+    def test_an_unreadable_managed_settings_file_leaves_the_answer_open_unless_a_deny_covers_it(self):
+        system = self.root / "system"
+        system.mkdir()
+        for readable, deny, answer in ((False, [], UNKNOWN), (True, [], APPROVED), (False, ["Bash(npm *)"], BLOCKED)):
+            with self.subTest(readable=readable, deny=deny):
+                user = self.config(settings(["Bash(npm test *)"], deny=deny), "user.json")
+                document = (claude.ManagedDocument("file", system / "managed-settings.json", {}) if readable else
+                            claude.ManagedDocument("file", system / "managed-settings.json", None, "Could not read the file."))
+                with patch.object(claude, "windows_managed_paths", return_value=None), \
+                        patch.object(claude, "MANAGED_SETTINGS_DIRS", {sys.platform: system}), \
+                        patch.object(claude, "read_managed_documents", return_value=[document]):
+                    report = claude_report.inspect([user], discovered=True, scopes=["user"])
+                self.assertEqual(allow_decision(report), {answer}, CLAUDE_SOURCES)
+                risk, = [risk for risk in report["risks"] if risk["entry"].endswith(":permissions.allow.1")]
+                self.assertEqual("managed settings" in risk.get("_who_check", ("",))[0], answer == UNKNOWN)
+
+    # Why: #1905
     def test_closing_one_route_at_a_time_leaves_the_other_answer_visible(self):
         push, merge = "Bash(git push *)", "Bash(gh pr merge *)"
         for allow, ask, hooks, expected in (

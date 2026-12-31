@@ -167,6 +167,7 @@ def base_answer(risk, report):
 
 UNREAD = {"event": "PreToolUse", "invalid": ["matcher"], "mcp_match": True, "receives": []}
 UNREAD_GAPS = ((claude.UNREAD_PLUGINS, "enabled plugin hooks"), ("hooks stay unchecked", "enabled plugin hooks"),
+               ("managed-settings", "managed settings"),
                *((gap, ".claude/settings.local.json") for gap in LOCAL_GAPS))
 
 
