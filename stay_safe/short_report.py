@@ -106,6 +106,8 @@ def codex_action(risk, modes):
         return None
     if rule in ("saved_approval", "automatic_tools", "commands_without_prompts"):
         return 5, fallback_title(risk), ""
+    if rule == "environment_inheritance":
+        return 8, "Read tokens your terminal passes to commands", 'set inherit = "core"'
     return None
 
 

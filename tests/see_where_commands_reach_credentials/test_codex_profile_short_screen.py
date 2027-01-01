@@ -17,6 +17,10 @@ CLAUDE = {"permissions": {"defaultMode": "default",
                           "allow": ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)"]}}
 
 
+TOKEN_ROWS = ['Your agent can do 1 risky thing without asking you:', '',
+              '1. Read tokens your terminal passes to commands  set inherit = "core"', '']
+
+
 class CodexProfileShortScreen(ConfigCase):
     def setUp(self):
         super().setUp()
@@ -48,14 +52,14 @@ class CodexProfileShortScreen(ConfigCase):
         self.assertEqual((ssh_denied.returncode, aws_denied.returncode), (2, 2))
         self.assertEqual(ssh_denied.stdout.splitlines(), [
             AWS_LEFT,
-            "Also found: 1 finding in Codex settings.",
+            *TOKEN_ROWS,
             "Not checked: 2.",
             "",
             "See it all: python3 -m stay_safe --agent codex --full",
             LOGINS])
         self.assertEqual(aws_denied.stdout.splitlines(), [
             SSH_LEFT,
-            "Also found: 1 finding in Codex settings.",
+            *TOKEN_ROWS,
             "Not checked: 2.",
             "",
             "See it all: python3 -m stay_safe --agent codex --full",
@@ -63,12 +67,12 @@ class CodexProfileShortScreen(ConfigCase):
         self.assertNotEqual(ssh_denied.stdout, aws_denied.stdout)
         no_deny, both = self.codex_screen(""), self.codex_screen(SSH + AWS)
         self.assertEqual((no_deny.returncode, both.returncode), (2, 2))
-        self.assertTrue(no_deny.stdout.startswith(BOTH_LEFT + "\nAlso found: 1 finding in Codex settings.\n"),
+        self.assertTrue(no_deny.stdout.startswith("\n".join([BOTH_LEFT, *TOKEN_ROWS])),
                         no_deny.stdout)
         self.assertIn(LOGINS, no_deny.stdout)
         self.assertNotIn("Commands could still read", both.stdout)
         self.assertNotIn(LOGINS, both.stdout)
-        self.assertIn("Also found: 1 finding in Codex settings.\nNot checked: 2.\n", both.stdout)
+        self.assertIn("\n".join([*TOKEN_ROWS, "Not checked: 2.", ""]), both.stdout)
         for entries, folders in ((SSH, "~/.aws"), (AWS, "~/.ssh"), ("", "~/.ssh and ~/.aws")):
             full = self.scan(PROFILE + entries, None, "--agent", "codex", "--full").stdout
             self.assertIn(f"including files in {folders}.", full)
@@ -111,15 +115,15 @@ class CodexProfileShortScreen(ConfigCase):
             self.assertLessEqual(len(lines), 24, result.stdout)
             self.assertLessEqual(max(map(len, lines)), 80, result.stdout)
             self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
-            self.assertIn("1 more like these.", result.stdout)
+            self.assertIn("2 more like these.", result.stdout)
             screens[name] = result.stdout
         self.assertIn("Codex: " + AWS_LEFT + "\n", screens["ssh"].splitlines(True))
         self.assertIn("Codex: " + SSH_LEFT + "\n", screens["aws"].splitlines(True))
         self.assertTrue(re.sub(r"\n    ", " ", screens["none"]).startswith("Codex: " + BOTH_LEFT + "\n"),
                         screens["none"])
         self.assertNotIn("credential files", screens["both"])
-        also = {name: re.search(r"Also found: (\d+) more\.", text)[1] for name, text in screens.items()}
-        self.assertEqual(set(also.values()), {also["both"]}, also)
+        for text in screens.values():
+            self.assertNotIn("Also found:", text)
         self.assertIn("Not checked: 1.", screens["both"])
         for name in ("ssh", "aws", "none"):
             self.assertIn("Not checked: 1.", screens[name])

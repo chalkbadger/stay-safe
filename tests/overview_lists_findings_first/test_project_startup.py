@@ -40,14 +40,14 @@ class ProjectStartup(ScopeCase):
     def test_project_hook_beside_three_auto_actions_and_overflow(self):
         agent_home(self.root, claude="{}", codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
         self.config(json.dumps(settings()), self.path)
-        for agent, prefix in (((), "Claude: "), (("--agent", "claude"), "")):
+        for agent, prefix, total in (((), "Claude: ", 8), (("--agent", "claude"), "", 7)):
             for private in ((), ("--include-private",)):
                 with self.subTest(agent=agent, private=private):
                     text = self.scan(*agent, *private)
-                    self.assertIn("Your agent can do 7 risky things without asking you:", text)
+                    self.assertIn(f"Your agent can do {total} risky things without asking you:", text)
                     rows = re.findall(r"^\d+\. (.+?) +Claude Code starts in auto mode by default$", text, re.M)
                     self.assertEqual(rows, [prefix + name for name in ("Share code", "Delete files", "Install plugins")])
-                    self.assertIn("4 more like these.", text)
+                    self.assertIn(f"{total - 3} more like these.", text)
                     for value in (COMMAND["command"], *COMMAND["args"]):
                         self.assertNotIn(value, text)
                     lines = text.splitlines()
