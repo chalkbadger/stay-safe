@@ -73,7 +73,7 @@ from .claude_report_sandbox import (
 from .claude_report_configuration import (
     auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, INSTRUCTION_GAP, managed_access_risk,
-    MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
+    managed_path_label, MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_AUTO_EDIT, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
@@ -212,7 +212,8 @@ def managed_hook_launches(documents, resolution, references, gaps, project, deci
     return entries
 
 
-MANAGED_LABELS = {"file": "managed-settings.json", "plist": "Claude Code managed preferences",
+MANAGED_LABELS = {"drop-ins": "Managed drop-in folder",
+                  "file": "managed-settings.json", "plist": "Claude Code managed preferences",
                   "HKLM": "HKLM managed settings", "HKCU": "HKCU managed settings",
                   claude.MANAGED_MCP_SOURCE: "managed-mcp.json"}
 MANAGED_DROP_IN = "Managed drop-in {} (name withheld)"
@@ -224,22 +225,24 @@ def managed_settings_label(label):
 
 
 def managed_sources(inputs, documents, windows, opened):
-    labels = MANAGED_LABELS
+    labels = {}
     number = 0
     for document in documents:
-        if document.source == "drop-ins":
+        if document.source == "drop-ins" and document.path.name != claude.MANAGED_DROP_INS:
             number += 1
             label = MANAGED_DROP_IN.format(number)
         else:
-            label = labels[document.source]
+            label = MANAGED_LABELS[document.source]
+        labels[document.path] = label
         if document.gap:
             inputs.skipped(label, document.gap)
             if not windows and document.source == "file" and document.path.parent not in opened:
-                inputs.skipped(labels[claude.MANAGED_MCP_SOURCE], document.gap)
+                inputs.skipped(MANAGED_LABELS[claude.MANAGED_MCP_SOURCE], document.gap)
         elif document.source == claude.MANAGED_MCP_SOURCE:
             inputs.skipped(label, "Only file metadata was checked.")
         else:
             inputs.add(label)
+    return labels
 
 
 def powershell_path(path):
@@ -473,6 +476,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     documents, resolution = [], None
     managed_bypass_path = None
     managed_readers, managed_approval_path = {}, None
+    managed_gap_labels = {}
     managed_process_commands = set()
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
@@ -484,14 +488,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_windows_managed_documents(folder)
         else:
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
-        managed_sources(inputs, documents, windows_policy, opened)
+        managed_labels = managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
     env_matches = None
     if discovered and not cloud:
         env_matches = claude_env.check(permission_readers, source_scopes, resolution)
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
-            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
+            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked, managed_labels)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
@@ -590,7 +594,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
 
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     if resolution is not None:
-        for path, reader in reversed(managed_readers.items()):
+        for source_path, reader in reversed(managed_readers.items()):
+            path = managed_path_label(source_path)
+            managed_gap_labels[reader.source] = managed_labels[source_path]
             permission_readers[reader.source] = reader
             managed_process_commands.update(reader.covered_commands)
             entries.extend(reader.entries)
@@ -717,7 +723,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if approval_unset else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
         if unresolved and source_scopes.get(source) == "managed":
-            gaps.append(f"{discovered_files[source]}: {AUTO_APPROVAL_UNSET}")
+            gaps.append(f"{managed_gap_labels[source]}: {AUTO_APPROVAL_UNSET}")
     usage_asks = {}
     for entry in entries:
         if tool := entry["facts"].get("usage_ask"):
@@ -1329,9 +1335,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risks.extend(windows_managed_policy_risks(documents, resolution, legacy_path, gaps))
         else:
             for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents, gaps):
-                risks.append(managed_access_risk(folder, path, causes, is_folder))
+                risks.append(managed_access_risk(folder, path, causes, is_folder, managed_labels))
         if documents:
-            managed_policy = managed_policy_report(documents, resolution, gaps)
+            managed_policy = managed_policy_report(documents, resolution, gaps, managed_labels)
         report_scope.append(WINDOWS_MANAGED_POLICY_SCOPE if windows_policy else MANAGED_POLICY_SCOPE)
         if any("policyHelper" in source.data for source in resolution.chosen):
             report_scope.append(MANAGED_HELPER_LIMIT)
@@ -1516,6 +1522,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                              and all(isinstance(rule, str) for rule in settings.get("permissions", {}).get("ask", []))],
             "_custom_home": bool(os.environ.get("CLAUDE_CONFIG_DIR")),
             "_managed_bypass_path": managed_bypass_path,
+            "_managed_gap_labels": managed_gap_labels,
             "_scoped_bypass": scoped_bypass,
             **launcher_scope,
             "_launcher_notes": launcher_notes,
@@ -2052,7 +2059,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits,
+        gap_files = {**files, **report.get("_managed_gap_labels", {})}
+        gap_details = gap_blocks(gaps, gap_files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits,
                                  first_unread=report.get("_first_unread_instruction"), load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, ""]

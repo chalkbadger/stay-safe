@@ -3040,6 +3040,7 @@ Tests: [test_private.py](../tests/share_without_exposing_secrets/test_private.py
 Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py), [test_claude_windows_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_windows_managed_settings.py), [test_claude_managed_policy_access.py](../tests/share_without_exposing_secrets/test_claude_managed_policy_access.py)
 
 - Private values in managed policy stay out of the report, including on Windows. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone, test_claude_managed_settings.py::test_profile_and_drop_in_values_stay_private_in_all_reports, test_claude_windows_managed_settings.py::test_private_windows_policy_values_stay_out_of_each_format -->
+- When a drop-in can't be read or parsed, Not checked identifies it by its number in the source list without showing its filename or location. <!-- test_claude_managed_settings.py::test_unreadable_drop_ins_use_numbered_labels_without_paths_in_all_reports -->
 - Warnings about who can change the policy withhold account and group names and link targets. <!-- test_claude_managed_policy_access.py::test_managed_access_findings_withhold_account_group_link_and_policy_details_in_each_format -->
 - Scanning my system policy file leaves it unchanged. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
 

@@ -114,11 +114,14 @@ class ManagedInspectionTests(ManagedSettingsCase):
         self.assert_ranked_gap("managed-settings.d", "symbolic link", uncertain=True)
 
     def assert_ranked_gap(self, name, reason, access="read", uncertain=True, withheld=None):
+        label = {self.profile.name: "Claude Code managed preferences", "managed-settings.d": "Managed drop-in folder"}.get(
+            name, "Managed drop-in 1 (name withheld)")
         for fmt in ("json", "markdown"):
             with self.subTest(format=fmt):
                 run = self.scan(fmt, access=access)
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertIn("1 thing not checked", run.stderr)
+                self.assertNotIn(name, run.stdout)
                 if withheld:
                     self.assertNotIn(withheld, run.stdout + run.stderr)
                 self.assertEqual("can't tell which source Claude Code uses" in run.stdout, uncertain)
@@ -126,15 +129,16 @@ class ManagedInspectionTests(ManagedSettingsCase):
                     report = json.loads(run.stdout)
                     self.assertEqual(report["file_inspection"], "incomplete")
                     self.assertEqual(report["managed_policy"]["uncertain"], uncertain)
+                    self.assertIn(label, [row["source"] for row in report["sources"] if row["status"] == "skipped"])
                     document, = [record for record in report["managed_policy"]["documents"]
-                                 if record["path"].endswith("/" + name)]
+                                 if record["path"] == label]
                     self.assertEqual(document["status"], "unreadable")
                     self.assertNotIn(KEY, document)
                     gap, = report["inspection_gaps"]
                 else:
                     gap = run.stdout.partition("## Claude Code not checked")[2].partition("## Claude Code setup")[0]
                     self.assertIn("could not be read", run.stdout.partition("### Local managed policy")[2])
-                self.assertIn(name, gap)
+                self.assertIn(label, gap)
                 self.assertIn(reason, gap)
 
     # Why: #961, #1344
