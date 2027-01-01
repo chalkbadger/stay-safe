@@ -300,8 +300,13 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
 ### The default screen and the full report
-Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py)
+Tests: [test_project_startup.py](../tests/overview_lists_findings_first/test_project_startup.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py)
 
+- I see a project `SessionStart` hook beside three actions and their overflow, with its command and arguments withheld. <!-- test_project_startup.py::test_project_hook_beside_three_auto_actions_and_overflow -->
+- My Claude Code startup summary names the configured program finding without the checkout review pointer. <!-- test_project_startup.py::test_startup_summary_keeps_the_finding_without_the_checkout_pointer -->
+- I see the hooks-off pointer for project commands that match startup, while a known worm keeps its numbered warning. <!-- test_project_startup.py::test_only_project_commands_matching_startup_get_the_line, test_project_startup.py::test_known_worm_keeps_its_numbered_action -->
+- When I include my local settings with hooks off, the warning clears unless those settings may not load. <!-- test_project_startup.py::test_including_the_local_switch_clears_the_warning_unless_it_may_not_load -->
+- I can follow the pointer to the hooks-off instructions and identify the checked-out branch's hook in exported findings. <!-- test_project_startup.py::test_full_reports_keep_the_project_hook_and_branch_guidance -->
 - I can see who answers Codex sandbox requests alongside three actions and the overflow count on the combined screen. <!-- test_short.py::test_codex_reviewer_stays_visible_beside_three_actions_and_overflow -->
 - With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
 - My private rerun with a file placeholder fits the screen alongside a model address warning. <!-- test_short.py::test_private_placeholder_screen_fits_and_retains_the_edit -->
@@ -350,7 +355,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
 - A gateway warning leaves the manual approval edit available for my user settings and files I select. <!-- test_short.py::test_gateway_keeps_manual_approval_edit_for_user_and_selected_file -->
 - On a crowded screen I see a gateway setting before the continuation and keep the full set of approval prompts. <!-- test_short.py::test_busy_gateway_screen_names_a_setting_before_overflow_and_keeps_the_whole_edit -->
-- When the manual edit would push the short report past 24 rows, I see where to find the steps in the full report. <!-- test_short.py::test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full -->
+- When the manual edit would push the short report past 24 rows, I see where to find the steps in the full report. <!-- test_short.py::test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full, test_project_startup.py::test_combined_screen_points_to_the_edit_shown_inline_for_claude -->
 - I see one warning first about who could control my agent, with the project settings to remove if I don't recognize them. <!-- test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
 - I see each reported Codex sandbox-off finding once, in a visible action or a separate warning. <!-- test_short.py::test_each_reported_sandbox_off_is_visible_once_across_approval_policies, test_short.py::test_visible_sandbox_rows_cover_only_their_own_snapshots, test_short.py::test_sandbox_hidden_beyond_three_actions_stays_on_screen -->
 - When my Codex settings turn off the sandbox and omit the approval policy, I see that the scan cannot tell whether Codex asks first. <!-- test_short.py::test_sandbox_off_without_policy_is_named_once_outside_unprompted_actions, test_short.py::test_combined_actions_and_startup_keep_the_configured_sandbox_warning -->

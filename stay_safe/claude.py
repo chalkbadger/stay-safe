@@ -3027,6 +3027,8 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
+            **({"matches_startup": bool(matcher_coverage(matcher, "startup"))}
+               if event == "SessionStart" and kind == "command" else {}),
             "mcp_match": mcp_matchable(matcher),
             "mcp_names": sorted(name_digest(name) for name in parsed if name.startswith("mcp__"))
             if isinstance(parsed := parse_matcher(matcher), set) else None,
