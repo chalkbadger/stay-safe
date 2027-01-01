@@ -1067,6 +1067,7 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 ### Claude Code settings that may be skipped
 Tests: [test_claude_load_restrictions.py](../tests/understand_inspection_limits/test_claude_load_restrictions.py)
 
+- When several files need attention, I see which correction goes with which file. <!-- test_claude_load_restrictions.py::test_multiple_corrections_identify_their_files_in_the_combined_screen_and_exports -->
 - The opening tells me which file and setting to fix before rescanning. <!-- test_claude_load_restrictions.py::test_the_opening_names_the_file_and_setting_until_repaired -->
 - I see the project warning once in each export and before the three actions on the combined screen. <!-- test_claude_load_restrictions.py::test_project_warning_once_in_each_export_and_before_three_combined_actions -->
 - When project settings may be skipped or cannot be read, I see why to check who wrote them. <!-- test_claude_load_restrictions.py::test_unreadable_malformed_and_private_project_files_prompt_an_author_check -->

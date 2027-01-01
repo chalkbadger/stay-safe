@@ -46,12 +46,31 @@ class LoadRestrictionTests(ConfigCase):
                     path.write_text(json.dumps(gap), encoding="utf-8")
                     text = " ".join(self.scan().split())
                     self.assertTrue(text.startswith(f"Claude Code may skip {label}, {LIMIT}"), text)
-                    self.assertIn(field, text)
-                    self.assertIn("rescan", text)
+                    self.assertIn(f"Fix or remove `{field}`, then rescan.", text)
                     for sentence in (CAUTION, AUTHOR):
                         self.assertEqual(text.count(sentence), int(path == self.shared))
             path.write_text('{"permissions":{"defaultMode":"default"}}' if path == self.user else '{}', encoding="utf-8")
             self.assertNotIn(LIMIT, self.scan(status=0))
+
+    # Why: #1947
+    def test_multiple_corrections_identify_their_files_in_the_combined_screen_and_exports(self):
+        self.user.write_text(json.dumps({**INVALID[0], "permissions": {"defaultMode": "auto", **ALLOW}}), encoding="utf-8")
+        self.shared.write_text("{", encoding="utf-8")
+        for fmt in ("combined", "markdown", "html", "json", "sarif"):
+            with self.subTest(fmt=fmt):
+                raw = (self.scan(combined=True) if fmt == "combined" else self.scan("--save") if fmt == "html"
+                       else self.scan("--format", fmt))
+                text = " ".join(raw.split())
+                self.assertIn("Claude Code may skip ~/.claude/settings.json and couldn't read .claude/settings.json", text)
+                field = "cleanupPeriodDays" if fmt == "html" else "`cleanupPeriodDays`"
+                self.assertIn(f"Fix or remove {field} in ~/.claude/settings.json, then rescan.", text)
+                self.assertIn("Check .claude/settings.json, then rescan.", text)
+                if fmt == "combined":
+                    self.assertLessEqual(len(raw.splitlines()), 24)
+                    self.assertLessEqual(max(map(len, raw.splitlines())), 80)
+        self.user.write_text("{}", encoding="utf-8")
+        self.shared.write_text('{"sandbox":{"network":{"httpProxyPort":null,"socksProxyPort":null}}}', encoding="utf-8")
+        self.assertIn("Fix or remove `httpProxyPort` and `socksProxyPort`, then rescan.", " ".join(self.scan().split()))
 
     # Why: #1947
     def test_project_warning_once_in_each_export_and_before_three_combined_actions(self):
