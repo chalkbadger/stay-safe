@@ -258,20 +258,29 @@ class SkillSharing(SkillCase):
     # Why: #1874
     def test_unreliable_rules_cannot_close_skill_approvals(self):
         push = "Bash(git push *)"
-        self.grant(self.skill, "WebFetch Bash(node *) " + push)
-        for kind, state in (("ask", ASK_PUSH), ("deny", DENY_PUSH)):
-            for invalid in (False, True):
-                with self.subTest(kind=kind, invalid=invalid):
-                    data = {"permissions": {"defaultMode": "default", kind: [push]}}
-                    if invalid:
-                        data["cleanupPeriodDays"] = None
-                    self.settings.write_text(json.dumps(data), encoding="utf-8")
-                    short, full = self.screens()
-                    self.assertIn(SHARE, full)
-                    self.assertEqual("Publish code" in short, invalid)
-                    self.assertEqual(state in full, not invalid)
-                    self.assertEqual("cleanupPeriodDays" in full, invalid)
-                    self.assertIn("Narrow or remove `allowed-tools`", full)
+        for grant in ("WebFetch Bash(node *)", "WebFetch Bash(node *) " + push):
+            self.grant(self.skill, grant)
+            for kind, state in (("ask", ASK_PUSH), ("deny", DENY_PUSH)):
+                for invalid in (False, True):
+                    with self.subTest(grant=grant, kind=kind, invalid=invalid):
+                        data = {"permissions": {"defaultMode": "default", kind: [push]}}
+                        if invalid:
+                            data["cleanupPeriodDays"] = None
+                        self.settings.write_text(json.dumps(data), encoding="utf-8")
+                        short, full = self.screens()
+                        self.assertIn(SHARE, full)
+                        self.assertEqual("Publish code" in short, invalid and push in grant)
+                        self.assertEqual(full.count(state), int(not invalid))
+                        self.assertEqual("cleanupPeriodDays" in full, invalid)
+                        self.assertIn("Narrow or remove `allowed-tools`", full)
+
+        self.grant(self.skill, "Bash(node *) Bash(git push *)")
+        self.settings.write_text(json.dumps({"cleanupPeriodDays": None, "permissions": {
+            "defaultMode": "default", "allow": ["Bash(curl *)"]}}), encoding="utf-8")
+        risks = json.loads(self.reports()[1, "json"])["risks"]
+        finding, = [risk for risk in risks if risk.get("title") == SHARE]
+        self.assertIn("`Bash(curl *)` at `settings-1:permissions.allow.1`", finding["explanation"])
+        self.assertIn("couldn't fully check settings-1 for sharing", finding["explanation"])
 
     # Why: #1874
     def test_skill_edit_tracks_remaining_actions(self):

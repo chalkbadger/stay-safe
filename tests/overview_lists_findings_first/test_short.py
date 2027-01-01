@@ -238,6 +238,23 @@ class ShortReport(ConfigCase):
         self.assertLessEqual(len(lines), 24)
         self.assertLessEqual(max(map(len, lines)), 80)
 
+        (self.home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        other = self.home / ".claude/skills/other/SKILL.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("---\nallowed-tools: Bash(node *)\n---\n", encoding="utf-8")
+        for case in ("two files", "one long path"):
+            with self.subTest(case=case):
+                if case == "one long path":
+                    other.unlink()
+                    skill.parent.rename(skill.parent.with_name("release-packages-for-distribution"))
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("Publish code", result.stdout)
+                self.assertEqual("Run any code" in result.stdout, case == "two files")
+                self.assertIn("Narrow or remove allowed-tools in the skill files listed in --full.", result.stdout)
+                self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+                self.assertLessEqual(len(result.stdout.splitlines()), 24)
+
     # Why: #466
     def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
         settings = self.home / ".claude/settings.json"
