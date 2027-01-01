@@ -158,6 +158,15 @@
     ]
   },
   {
+    "setting": "permissions",
+    "value": "selected profile enables network",
+    "config": "approval_policy=\"on-request\"\ndefault_permissions=\"net\"\n[permissions.net]\nextends=\":read-only\"\n[permissions.net.filesystem]\n\"~/.ssh\"=\"deny\"\n\"~/.aws\"=\"deny\"\n[permissions.net.network]\nenabled=true",
+    "entry": "default_permissions",
+    "gaps": [
+      "Filesystem rules beyond ~/.ssh and ~/.aws, network domains, Unix socket entries other than Docker socket paths, workspace roots, and profile entries in other configuration files are not checked. This scan covers Codex settings only. An unverified report says ChatGPT Work mode on macOS ignored read denies."
+    ]
+  },
+  {
     "setting": "tui.default_permissions",
     "value": "directly in the TUI table",
     "config": "approval_policy=\"on-request\"\nsandbox_mode=\"read-only\"\n[tui]\ndefault_permissions=\":danger-full-access\"",

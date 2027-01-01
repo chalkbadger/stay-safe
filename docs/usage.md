@@ -31,6 +31,24 @@ and the running Python version. This relies on uv’s `archive-v*` cache layout,
 with uvx 0.8.22. A different layout may show `stay-safe` instead. If you used a local
 wheel or Git URL, add `--include-private` to your original command to keep that source.
 
+## Check the repository you meant to open
+
+Before you trust a project's startup hook, name the GitHub repository you meant to open:
+
+```sh
+python3 -m stay_safe --expect-repo OWNER/REPO
+```
+
+stay-safe reads the checkout's Git configuration files, without running Git or a hook and without a network request, and compares your name with the checkout's one `origin` URL of the form `https://github.com/OWNER/REPO`. Case doesn't matter, and a trailing `.git` or `/` on the origin is accepted. Other remotes, such as `upstream`, don't count. From a submodule, or a linked worktree whose main checkout keeps its Git folder in `.git`, stay-safe reads the configuration its `.git` file points to. The report shows one line, apart from what the project can start or resume, and repeats neither name:
+
+- `Expected repository: the configured origin matches.` The exit status is unchanged. A match doesn't make a startup or resume hook safe, and its warning stays as it was.
+- `Expected repository: the configured origin differs.` The exit status is `3`.
+- `Expected repository: not compared.` The reason is under Not checked, and the exit status is `2`.
+
+stay-safe reads the checkout's `config`, `~/.gitconfig`, `$XDG_CONFIG_HOME/git/config` (by default `~/.config/git/config`) and `/etc/gitconfig`. The [Not compared evidence](../contracts/claims.md#not-compared) lists the origins, files, settings and environment variables that give that result.
+
+The line describes the configured origin. It doesn't prove who owns the repository or where Git fetches from. JSON gives `expected_repository` (`match`, `mismatch` or `unknown`) in its first report, and SARIF gives the first run an `expectedRepository` property. `--config`, `--rules`, `--workspace` and `--startup-summary` refuse `--expect-repo`, since they don't scan this checkout alone. See the [expected repository claim](../contracts/claims.md#check_the_repository_i_expected-when-i-name-the-github-repository-i-meant-to-open-i-see-whether-this-checkouts-configured-origin-matches-it) for the checked cases.
+
 ## Review Claude Code shell prompts
 
 Run `stay-safe fix` (in a checkout, `python3 -m stay_safe fix`) yourself in
@@ -82,6 +100,43 @@ The checklist checks file metadata in conventional home locations. It skips
 custom locations and key names, project and managed files, other profiles,
 system credential stores, and cloud or company accounts. You decide what
 to revoke in your accounts.
+
+## Compare a project's model destination with your review
+
+The report warns when `.claude/settings.json` sets `ANTHROPIC_BASE_URL`, but it
+keeps the address private, so two reports can't tell you whether it changed.
+On Linux or macOS, after you review a project, run from its folder:
+
+```sh
+stay-safe destination save      # save or replace your review
+stay-safe destination           # compare with it; writes no review
+stay-safe destination delete    # delete your review
+```
+
+From this checkout, use `python3 -m stay_safe destination`. Each form takes no
+other options or paths. Comparing writes no review and no other file of
+stay-safe's; without `-B`, Python itself may write bytecode to its cache.
+
+The comparison says whether the project now sets a model address, whether its
+destination changed, whether it is the same or whether it no longer sets one.
+Only the scheme, host and port count: host case and an explicit default port
+don't, and a path or query difference still counts as the same destination.
+It exits `0` for the same, `3` for a difference and `2` when comparison is
+unavailable, for example without a saved review for this folder, with an
+unreadable file, a value that isn't one `http` or `https` address whose host is
+a DNS name, IPv4 address or bracketed IPv6 address, or another
+gateway name such as `ANTHROPIC_BEDROCK_BASE_URL` in the same file, or when
+`.claude` is a link to another folder. A difference
+stays reported until you save again. When the project sets an address, the
+gateway warning and the setting to check follow.
+
+This compares the project's shared file only. Local, user and managed settings,
+`--settings` files and your shell can also set the address. The ordinary report
+never reads or mentions your review, and a scan never writes one.
+
+The review is kept outside the project in `~/.stay-safe-destinations`, see
+[the threat model](security.md#saved-destination-reviews). A review belongs to the folder's path, so a
+fresh clone in the same place compares with the old review; delete it first.
 
 ## Read local Claude Code activity
 
@@ -579,6 +634,33 @@ Other relative roots, unresolved aliases and the wider effects of the
 folders remain under “Not checked.”
 See the [Codex meanings](../harnesses/codex.md) for the configured boundary.
 
+### Check one file you select
+
+Claude Code scans also check whether the same file could leave as Gmail email, reply or forward text, a GitHub issue comment or a pull request reply. An enabled [supported server](../harnesses/claude-code.md#selected-file-in-message-text) can prompt even without an allow rule. Claude's decision is separate from Gmail's default confirmation. Actual service policy and account access are unchecked. Use `--full` for the tool rules to block, then rescan to see which routes remain.
+
+To check a file and see the separate command-network decision, name it from the project root:
+
+```sh
+python3 -m stay_safe --records records/customers.csv
+python3 -m stay_safe --workspace /path/to/project --config /path/to/config.toml --records records/customers.csv
+```
+
+The path must be relative, with no `..`, `~`, wildcard or trailing `/`, and name an existing regular file with no link on the way. stay-safe checks the path with `lstat` and never opens the file. Claude Code paths start at the folder you run in. Codex needs `--workspace DIR`, and its result speaks for commands only. With `--config` or `--rules`, add `--workspace`. With Claude Code, `--workspace` must name the folder you run in. A file you also pass as a scan input is refused, and a discovered input that is the selected file is skipped and listed under Not checked. Reports call it "the selected file" and leave out its path, and the rescan command shows `--records FILE`. For each agent, a line gives the read step, the send step through command network access and who decides. When both steps are open, a [`selected_file_disclosure`](rules.md#selected_file_disclosure) finding says how to close either. A step stay-safe can't place is listed under Not checked.
+
+### Check folders beside your project
+
+To ask whether code you run in this project could read other projects next to it, name each folder:
+
+```sh
+python3 -m stay_safe --other-project ../trading --other-project ../clients
+```
+
+Each value is `../` and one folder name, with no wildcard, `~`, `/` or `\` in the name. The folder must exist and not be a link; stay-safe checks it with `lstat` and never opens, lists or searches it. When `--config`, `--rules`, `--workspace`, `--mcp-advisories` or `--data` is at or under a selected folder, or, during discovery, your home folder, `CLAUDE_CONFIG_DIR` or `CODEX_HOME` is, the scan stops before reading anything. `..` is the folder above the one you run in for Claude Code and above `--workspace DIR` for Codex; with `--config` or `--rules`, add `--workspace`. Reports call the folders "other project 1", "other project 2" and so on, in the order you gave them, and leave out their names and paths; the rescan command shows `../NAME`, or `../N1`, `../N2` for several, and continues on a second line when it would pass 80 columns. A file the scan would otherwise read at or under a selected folder, such as a `CLAUDE.md` import, is skipped and listed under Not checked.
+
+For Claude Code, each folder gets two answers: whether commands could read it and whether Claude's file tools could. A `Read(…)` deny rule that covers the whole folder, such as `Read(//path/to/trading/**)` or a parent folder with `/**`, blocks the file tools. It blocks commands too when `sandbox.enabled` and `sandbox.failIfUnavailable` are `true` and `sandbox.allowUnsandboxedCommands` is `false`, because [Claude Code merges `Read` denies into the sandbox](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L700). A `sandbox.filesystem.denyRead` entry blocks commands only, since [it doesn't stop the Read tool](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L42). An `allowRead` entry narrower than the deny that covers the folder reopens it; a wider one doesn't ([overlap rules](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L291-L297)), and one on the same path leaves commands not decided. `sandbox.filesystem.disabled` counts only from user or managed settings ([scope](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L1638)). An `ask` rule, `additionalDirectories` or a prompt isn't a block. A rule for a path inside the folder, an unread settings file and a mode other than `default`, `manual`, `acceptEdits`, `bypassPermissions` or `auto` leave that route not decided; a file-name pattern such as `~/**/.env` leaves the rest of the folder readable. `permissions.blockReadsOutsideWorkingDirectories` isn't counted, since folders added with `--add-dir` in a session aren't visible to the scan: with it on, the file-tool route, and the command route under the sandbox, stay not decided. For Codex, the answer covers commands: every `sandbox_mode` reads outside the project, and a permission profile with root reads does too unless a `deny` entry could touch the folder, which stays not decided. stay-safe never reports a Codex folder as blocked. An [`other_project_reads`](rules.md#other_project_reads) finding names the routes still open, the setting responsible and the smallest change for each. A route stay-safe can't place is listed under Not checked.
+
+With [`web_search = "live"`](../harnesses/codex.md) in the same Codex settings, live results could influence that command send if available. Stay-safe checks neither availability nor content. [exfiltration-7aead0](../incidents/exfiltration-7aead0.md) is direct evidence of the three-step pattern. In GitHub Agentic Workflows, a public issue led an agent to read a remote private file and post its contents in a public comment. That incident does not establish the Codex route.
+
 ## How files are found
 
 For a Codex report with no file arguments, the reader looks for `config.toml`, `hooks.json` and `rules/default.rules`
@@ -666,7 +748,7 @@ and sandbox guidance.
 
 ## Exit status
 
-Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The short report counts gaps under **Not checked**. Detailed formats also summarize incomplete checks on stderr.
+Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. With [`--expect-repo`](#check-the-repository-you-meant-to-open), a configured origin that differs also exits `3`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The short report counts gaps under **Not checked**. Detailed formats also summarize incomplete checks on stderr.
 
 Without the option or when there are no findings, the usual statuses apply.
 

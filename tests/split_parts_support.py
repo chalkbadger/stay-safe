@@ -330,6 +330,8 @@ def hooks(event, file=FILE, where=WHERE, failure=""):
 RULES = 'prefix_rule(pattern=["git", "seed-rule-word"], decision="allow")\n'
 SECOND_FILE = passed("config-2")
 
+WHO_APPROVED = "\n\n*Who decides:* Already approved."
+WHO_UNKNOWN = "\n\n*Who decides:* We couldn't determine who decides."
 EXPECTED = {
     ("codex_ai_approval_reviewer", "config-2:approvals_reviewer"):
         '*What to do:* For repositories you don\'t control, set `approvals_reviewer = "user"` so you can decide on requests yourself. '
@@ -347,14 +349,14 @@ EXPECTED = {
         tool_prompt("publish", "MCP server", "docs", "mcp_servers.docs.tools.publish"),
     ("self_described_tools", "config-1:mcp_servers.docs.tools.lookup"):
         tool_prompt("lookup", "MCP server", "docs", "mcp_servers.docs.tools.lookup"),
-    ("automatic_tools", "config-1:apps.calendar"): group_prompt("apps.calendar"),
+    ("automatic_tools", "config-1:apps.calendar"): group_prompt("apps.calendar") + WHO_APPROVED,
     ("destructive_tools", "config-1:apps.calendar"): destructive_app("calendar"),
     ("destructive_tools", "config-1:apps.drive"): destructive_app("drive"),
     ("self_described_tools", "config-1:apps.drive"): group_prompt("apps.drive"),
     ("automatic_tools", "config-1:apps.files.tools.delete"):
-        tool_prompt("delete", "app", "files", "apps.files.tools.delete"),
-    ("destructive_tools", "config-1:apps.files.tools.delete"): destructive_tool("delete", "files"),
-    ("destructive_tools", "config-1:apps.files.tools.read"): destructive_tool("read", "files"),
+        tool_prompt("delete", "app", "files", "apps.files.tools.delete") + WHO_APPROVED,
+    ("destructive_tools", "config-1:apps.files.tools.delete"): destructive_tool("delete", "files") + WHO_APPROVED,
+    ("destructive_tools", "config-1:apps.files.tools.read"): destructive_tool("read", "files") + WHO_UNKNOWN,
     ("self_described_tools", "config-1:apps.files.tools.read"): tool_prompt("read", "app", "files", "apps.files.tools.read"),
     ("configured_program", "config-1:hooks.PreToolUse"):
         hooks("PreToolUse", failure=TERMINAL_SCOPE + " " + HOOK_FAILS_OPEN),

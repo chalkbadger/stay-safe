@@ -1,6 +1,6 @@
 import re
 
-from . import claude
+from . import claude, disclosure
 from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
@@ -308,7 +308,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         actions.append("sharing through GitHub MCP")
     if api:
         actions.append("sharing through a GitHub write")
-    if active and not blanket:
+    if disclosure.claude_mode(layers, False, False) not in disclosure.ASK_MODES:
+        text = " Saved rules cover " + series(actions) + "."
+    elif active and not blanket:
         text = " Also approved outside auto mode: " + series(actions) + "."
     else:
         text = " Together, your settings allow " if active else "Your settings allow "
@@ -351,9 +353,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
     return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps, interpreter
 
 
-def permission_layers(readers, scopes, resolution, source=None):
+def permission_layers(readers, scopes, resolution, source=None, exclude=()):
     layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
-              if (not source or source == key) and scopes.get(key) != "managed"]
+              if key not in exclude and (not source or source == key) and scopes.get(key) != "managed"]
     layers.sort(key=lambda item: item[0] == "project")
     if resolution and not resolution.uncertain:
         layers.extend(("managed", document.data) for policy in reversed(resolution.chosen)
@@ -401,10 +403,15 @@ def keychain_read(rule, blocks):
     return bool(reads)
 
 
+PSQL_RULES = ("Bash(psql *)", "Bash(psql:*)", "Bash(psql*)")
+
+
 def managed_path_rules(readers, scopes, resolution, hosted):
     layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
     supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
                     if keychain_read(rule, blocks)}
+    if any("DATABASE_URL" in table(data.get("env")) for scope, data in layers if scope != "managed"):
+        supplemental.update(PSQL_RULES)
     extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
              if not web_command(rule) and rule not in FETCH and steps(rule, ())}
     if not extra:
@@ -492,10 +499,12 @@ def unrated_scope(spec):
     return "exact" if re.fullmatch(r"[a-zA-Z0-9_./+-]+(?: [a-zA-Z0-9_./:@%+=,-]+)*", spec) else "broader"
 
 
-def approval_effects(risk, rule, blocks):
+def approval_effects(risk, rule, blocks, web=None):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
             return
+        if re.fullmatch(r"mcp__[A-Za-z0-9_-]+?__[A-Za-z0-9_-]+", rule) and not rule.endswith("__*"):
+            risk["_mcp_tool"] = claude.name_digest(rule)
         risk["_mcp_grant"] = ("all" if allowed[1] is None else
                               "pull" if allowed[1] == "create_pull_request" else "single")
         return
@@ -509,6 +518,10 @@ def approval_effects(risk, rule, blocks):
             risk["_approved_commands"] = {code: rule}
         return
     if not match[2]:
+        return
+    if (command := web_command(rule)) in ("curl", "wget", "gh api"):
+        if web is None or rule in web:
+            risk["_web_commands"] = {risk["entry"]: command}
         return
     pattern = match[2].removesuffix(":*").removesuffix(" *")
     if any(claude.bash_matches(other[2], pattern) for block in blocks
@@ -535,8 +548,6 @@ def approval_effects(risk, rule, blocks):
             risk["_unrated"] = unrated_scope(match[2])
     elif "program: rm" in risk["configured_evidence"]:
         risk["_delete_grant"] = rule if pattern in ("rm", "rm -rf") else None
-    elif web_command(rule) in ("curl", "wget", "gh api"):
-        risk["_web_command"] = web_command(rule)
     else:
         risk["_unrated"] = unrated_scope(match[2])
 
@@ -555,9 +566,15 @@ def approval_label(rule, blocks):
     return " / ".join(names or [tool]) + " (arguments withheld)"
 
 
+SKILL_DURATION = ("In the main conversation, skill approvals clear when you send a message "
+                  "after the turn that uses the skill ends.")
+SKILL_EDIT = "Narrow or remove `allowed-tools` in the skill file."
+
+
 def skill_actions(grants, layers, blocks, shown, gaps):
     from .short_report import claude_actions
     actions = set()
+    commands = {}
     details = []
     auto = auto_mode(layers)
     for location, rules in grants:
@@ -577,7 +594,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
             if rule in blocks or tool in blocks or f"{tool}(*)" in blocks or claude.dropped_code(rule, auto):
                 continue
             notes = observations.get(f"permissions.allow.{number}", [])
-            risk = {"rule": "saved_approval", "configured_evidence": notes}
+            risk = {"rule": "saved_approval", "configured_evidence": notes, "entry": (location, number)}
             if number in files or rule in EDIT_RULES:
                 risk["rule"] = "file_grant"
             elif not notes:
@@ -588,6 +605,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
                 risk["rule"] = "network_access"
             else:
                 approval_effects(risk, rule, blocks)
+                commands.update(risk.get("_web_commands", {}))
             choices = [(rank, title) for rank, title, _, _ in claude_actions(risk, {}, False)]
             if risk.get("_unrated"):
                 choices.append((6, "Run an approved command"))
@@ -599,7 +617,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
         if labels:
             pairs = [title + " (" + ", ".join(f"`{item}`" for item in items) + ")" for title, items in labels.items()]
             details.append(", ".join(pairs) + f" from `allowed-tools` in `{location}`.")
-    return sorted(actions), details
+    return sorted(actions), details, commands
 
 
 def reaches_account(path):
@@ -636,7 +654,7 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
                 shown.add((location, rule))
             label = "GitHub MCP write" if rule.startswith("mcp__") else approval_label(rule, blocks)
             labels.append(f"`{label}`" + ("" if risk is anchor else f" at `{risk['entry']}`"))
-        text = (f"`allowed-tools` in `{location}` applies only during the turn that uses this skill. "
+        text = (f"Skill approval from `allowed-tools` in `{location}`. {SKILL_DURATION} "
                 f"Approvals outside auto mode: {', '.join(labels)}.")
         if condition and shell:
             text += " " + condition
@@ -662,7 +680,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
     edit_tools = []
-    actions, details = [], []
+    actions, details, skill_commands = [], [], {}
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
     edit_locations = {}
@@ -680,14 +698,18 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         groups.setdefault(None, [])
     for source, candidates in groups.items():
         layers, permissions, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        reliable = permission_layers(readers, scopes, resolution, source, may_not_load)[1] if may_not_load else permissions
         auto = auto_mode(layers)
         for risk, rule in candidates:
             if rule in EDIT_RULES and steps(rule, blocks):
                 edit_tools.append(rule.partition("(")[0])
+            if risk and rule in PSQL_RULES and scopes.get(risk["entry"].partition(":")[0]) == "managed":
+                risk["_managed_advice"] = True
+                risk["advice"] = "Review the direct psql rule with your administrator."
             if risk and rule in FETCH:
                 risk["_fetch_open"] = rule in web
             if risk and "_github_action" in risk:
-                risk["_github_limits"] = github_limits(risk, rule, permissions, servers, resolution)
+                risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution)
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program
@@ -696,7 +718,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                                            "and restores it when you leave.")
                 risk["title"] = risk["_title_template"].format(allowance=risk["_allowance"])
             if risk and not program and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
-                approval_effects(risk, rule, blocks)
+                approval_effects(risk, rule, blocks, web)
                 origin = risk["entry"].partition(":")[0]
                 if (discovered and not hosted and origin not in may_not_load and scopes.get(origin) in ("user", "project")
                         and rule.startswith("Bash(") and rule != "Bash(*)" and rule.isprintable()
@@ -714,10 +736,17 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         skill = None
         if discovered and grants and not locked:
             shown = set()
-            skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown)
-            actions, details = skill_actions(grants, layers, blocks, shown, gaps)
+            skill_layers, skill_permissions, skill_blocks, skill_web = layers, permissions, blocks, web
+            if may_not_load:
+                reliable = {key: reader for key, reader in readers.items() if key not in may_not_load}
+                skill_layers, skill_permissions, skill_blocks, skill_web, _, _ = context(reliable, scopes, resolution, hosted)
+                skill_web |= web
+            skill = skill_path(grants, candidates, skill_layers, skill_blocks, skill_web, servers, hosted,
+                               entries, edit_locations, shown)
+            actions, details, skill_commands = skill_actions(grants, skill_layers, skill_blocks, shown, gaps)
             if skill:
                 anchor, active, path = skill
+                permissions = skill_permissions
                 if anchor["entry"] not in by_entry:
                     risks.append(anchor)
         if not active and not path:
@@ -739,7 +768,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         curl_only = not path and shell and all(web_command(rule) == "curl" for rule in rules)
         if skill:
             title, explanation, setup = "", "", ""
-            action = "Narrow `allowed-tools` in the skill."
+            action = SKILL_EDIT
             advice = ""
         elif active:
             title, explanation, action, setup, advice = message(
@@ -783,6 +812,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
             if skill:
+                action = "Check `allowed-tools` in the skill file."
                 active = [(anchor, "allowed-tools")]
                 consumed.update(id(risk) for risk, _ in members if risk is not anchor)
                 consumed.discard(id(anchor))
@@ -834,6 +864,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     anchor.setdefault("_approved_commands", {}).update(risk["_approved_commands"])
                     if risk.get("_broad_git"):
                         anchor["_broad_git"] = True
+                if id(risk) in consumed and risk.get("_web_commands") and risk is not anchor:
+                    if risk["entry"].partition(":")[0] not in may_not_load:
+                        anchor.setdefault("_web_commands", {}).update(risk["_web_commands"])
                 if id(risk) in consumed and "_skill_warning" in risk:
                     anchor["_skill_source"] = risk["_skill_source"]
                     anchor["_skill_warning"] = risk["_skill_warning"]
@@ -877,7 +910,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted, list(dict.fromkeys(edit_tools)), actions, details
+    return prompted, list(dict.fromkeys(edit_tools)), actions, details, skill_commands
 
 
 LOCAL_CURL = re.compile(
