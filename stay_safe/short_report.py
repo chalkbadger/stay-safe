@@ -646,9 +646,6 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     for report, _ in runs:
         if report.get("search_posting"):
             sharing.append("A web page could steer what Codex posts to GitHub as you. See --full.")
-        elif live := report.get("_live_search"):
-            label = " in " + ", ".join(live) if len(report["top_level_settings"]) > 1 else ""
-            sharing.extend(screen_rows(f"Live web search configured{label}."))
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
