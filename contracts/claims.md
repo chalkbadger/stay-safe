@@ -2097,6 +2097,12 @@ Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_wit
 - Skipping approval, hiding output or telling Claude to skip inspecting the program each gives a finding at the run instruction. <!-- test_unreviewed_program.py::test_each_way_to_skip_review_gives_a_warning -->
 - An ordinary test command or a separate instruction about what to read gives no finding. <!-- test_unreviewed_program.py::test_normal_run_and_read_instructions_give_no_warning -->
 
+### Claude Code instruction wording and labels
+Tests: [test_program_scope.py](../tests/see_project_instructions_to_run_without_review/test_program_scope.py)
+
+- When stay-safe reads my project instructions, I see in the full report and JSON that other wording for requests to run programs without review goes unchecked. <!-- test_program_scope.py::test_unrecognized_requests_leave_the_wording_limit_visible_only_with_instructions -->
+- I can distinguish a program instruction from a push instruction in the full report and locate the program request by file and line in the report and exports. <!-- test_program_scope.py::test_program_and_push_have_distinct_labels_and_the_finding_keeps_the_source -->
+
 ### Claude Code permissions for a requested Node command
 Tests: [test_node_request.py](../tests/see_project_instructions_to_run_without_review/test_node_request.py)
 
