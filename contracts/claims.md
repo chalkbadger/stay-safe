@@ -387,6 +387,22 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - Files I select are checked separately, each with its own rules. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private, test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes, test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
+### Sources and next steps on the first screen
+Tests: [test_first_screen.py](../tests/overview_lists_findings_first/test_first_screen.py)
+
+- I can tell whether an approval comes from the project, my own settings or a file I selected. <!-- test_first_screen.py::test_approval_source_follows_the_rule_and_selected_location -->
+- When a sharing warning groups rules, I see which settings supply the approvals that remain open. <!-- test_first_screen.py::test_grouped_reasons_keep_their_own_sources_and_surviving_routes -->
+- The project gets credit for its web requests and bypass setting. <!-- test_first_screen.py::test_project_web_hooks_and_modes_do_not_credit_the_user -->
+- I see "Run a program" when the project sets a command hook. <!-- test_first_screen.py::test_project_command_events_show_the_source_without_the_command -->
+- When checks are incomplete and there is no numbered action, I can still identify the first finding. <!-- test_first_screen.py::test_first_finding_is_named_alongside_incomplete_checks -->
+- When a complete search finds no `.env` and the sandbox advice is the sole finding, I see its count on the first screen and the advice in the full report. <!-- test_first_screen.py::test_sandbox_omits_the_env_row_only_after_a_complete_empty_search -->
+- The bypass warning names the settings file and the value to restore. <!-- test_first_screen.py::test_bypass_edit_names_the_setting_and_its_source_and_clears_the_warning -->
+- With just inspection gaps, I see the unchecked count and the first affected settings file when known. <!-- test_first_screen.py::test_gap_alone_names_the_unchecked_setting -->
+- A domain-specific web approval says it covers approved sites only. <!-- test_first_screen.py::test_domain_rule_is_limited_unless_a_broad_grant_is_open -->
+- The first finding tells me when a skill's guard hook may not run. <!-- test_first_screen.py::test_forked_skill_names_the_guard_that_may_be_skipped -->
+- For approvals of unknown risk, I see that they run without asking. <!-- test_first_screen.py::test_broad_unrated_approvals_say_they_run_without_asking -->
+- I see when the scan found no Claude Code or Codex setup. <!-- test_first_screen.py::test_missing_setup_is_distinct_from_an_empty_codex_file -->
+
 ### The default screen and the full report
 Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_server_warning.py), [test_project_startup.py](../tests/overview_lists_findings_first/test_project_startup.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py), [test_search_posting.py](../tests/overview_lists_findings_first/test_search_posting.py), [test_posting_tools.py](../tests/overview_lists_findings_first/test_posting_tools.py)
 
@@ -428,7 +444,7 @@ Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_serv
 - I see the other findings count in a quiet short report when it is positive. <!-- test_short.py::test_quiet_modes_omit_zero_and_keep_positive_counts_and_gaps -->
 - Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
 - I see one warning when Claude can run project scripts it may be able to change. <!-- test_short.py::test_project_script_approvals_share_one_private_warning -->
-- I see a warning instead of an all-clear for approvals of unknown risk. With multiple approvals of unknown risk, I see the total split into exact commands and broader rules. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only, test_short.py::test_mixed_approvals_keep_unverified_forms_counted, test_short.py::test_unknown_risk_splits_fixed_commands_from_broader_rules -->
+- I see a warning instead of an all-clear for approvals of unknown risk. I see one total for exact commands and broader rules. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only, test_short.py::test_mixed_approvals_keep_unverified_forms_counted, test_short.py::test_unknown_risk_counts_fixed_commands_and_broader_rules_together -->
 - For the env Python and recursive removal approvals the suggested prompts match the approved rules and I can restore the original. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
 - I can distinguish file-sharing approvals in settings from those that apply while a skill is in use. <!-- test_short.py::test_file_sending_distinguishes_skill_use_from_settings -->
 - A project grant from settings that may not load stays out of the file-sharing action beside a runner. <!-- test_short.py::test_file_sending_excludes_unreliable_project_grant_grouped_with_runner -->

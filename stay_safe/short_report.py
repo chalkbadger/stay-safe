@@ -140,20 +140,47 @@ def fallback_title(risk):
     return title
 
 
-def approval_actions(risk):
+ACTORS = {"project": "the project", "user": "you", "managed": "managed policy"}
+
+
+def setting_actors(report):
+    scopes = report.get("_screen_scopes", report.get("_source_scopes", {}))
+    return {source: "you" if source in report.get("_private_sources", ()) else ACTORS[scope]
+            for source, scope in scopes.items() if scope in ACTORS}
+
+
+def approval_prefix(who):
+    return "you approved " if who == "you" else who + " approves "
+
+
+def approval_reason(causes, pattern="{}"):
+    groups = {}
+    for who, name in causes:
+        groups.setdefault(who, []).append(name)
+    return ", ".join(approval_prefix(who) + pattern.format(series(names)) for who, names in groups.items())
+
+
+def approval_actions(risk, actors):
+    origin = risk["entry"].partition(":")[0] if actors else None
+
+    def source(name):
+        return actors.get(risk.get("_command_sources", {}).get(name, origin), "the file")
+
     commands = risk.get("_approved_commands", {})
     if "Bash" in commands:
-        yield 0, "Run any code", "you approved all shell commands", [commands["Bash"]]
+        yield 0, "Run any code", approval_prefix(source("Bash")) + "all shell commands", [commands["Bash"]]
         return
     code = sorted((name for name in commands if name not in SHARED), key=lambda name: name == "npm")
     if code:
-        yield 0, "Run any code", "you approved every " + series(code, " and ") + " command", [commands[name] for name in code]
+        reason = approval_reason(((source(name), name) for name in code), "every {} command")
+        yield 0, "Run any code", reason, [commands[name] for name in code]
     share = [name for name in SHARED if name in commands]
     if share:
         title = "Publish and merge code" if len(share) == 2 and claude.MERGE_COMMAND in share else (
             "Merge code" if share == [claude.MERGE_COMMAND] else "Publish code")
         causes = ["every git command" if name == claude.PUSH_COMMAND and risk.get("_broad_git") else name for name in share]
-        yield 1, title, "you approved " + series(causes, " and "), [commands[name] for name in share]
+        reason = approval_reason((source(name), cause) for name, cause in zip(share, causes))
+        yield 1, title, reason, [commands[name] for name in share]
 
 
 SEND_FILES = "Send your files out"
@@ -163,17 +190,20 @@ def sending_reason(commands, width):
     groups = {}
     for (snapshot, _), command in commands.items():
         groups.setdefault(snapshot, set()).add(command)
+    if not any(key == "skill" or key.startswith("file ") for key in groups):
+        return approval_reason((who, "GitHub CLI" if name == "gh api" else name)
+                               for who, names in groups.items() for name in sorted(names))
     labels = []
-    for snapshot, names in sorted(groups.items()):
+    for snapshot, names in sorted(groups.items(), key=lambda pair: (pair[0] == "skill", pair[0])):
         if snapshot == "skill":
             prefix = "skill in use: "
-        elif snapshot == "settings":
-            prefix = "settings: " if "skill" in groups else ""
+        elif snapshot == "you":
+            prefix = "settings: "
         else:
             prefix = snapshot + ": "
         labels.extend(prefix + name for key, name in (("curl", "curl"), ("gh api", "GitHub CLI"), ("wget", "wget"))
                       if key in names)
-    reason = "you approved " + series(labels) if groups.keys() == {"settings"} else ", ".join(labels)
+    reason = ", ".join(labels)
     if len(reason) > width:
         if "skill" in groups:
             first = next(label for label in labels if label.startswith("skill in use: "))
@@ -182,12 +212,16 @@ def sending_reason(commands, width):
     return reason
 
 
-def claude_actions(risk, hooks, implicit):
-    yield from approval_actions(risk)
+def claude_actions(risk, hooks, implicit, actors=None):
+    actors = actors or {}
+    source = risk["entry"].partition(":")[0] if actors else None
+    who = actors.get(source, "the file")
+    mode = "you chose " if who == "you" else who + " sets "
+    yield from approval_actions(risk, actors)
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
     if risk.get("_install_grant") or risk.get("_sharing_install"):
-        yield 4, "Install packages", "you approved package installs", []
+        yield 4, "Install packages", approval_prefix(actors.get(risk.get("_sharing_install"), who)) + "package installs", []
     if risk.get("_web_commands"):
         yield 4, SEND_FILES, "", []
     if "_delete_grant" in risk:
@@ -195,36 +229,42 @@ def claude_actions(risk, hooks, implicit):
         reason = "matching rm commands"
         if approved:
             reason = "rm -rf" if "-rf" in approved else "every rm command" if "*" in approved else "rm"
-        yield 2, "Delete files", "you approved " + reason, [approved] if approved else []
+        yield 2, "Delete files", approval_prefix(who) + reason, [approved] if approved else []
     grant = risk.get("_mcp_grant")
     if grant:
         title = {"all": "Use every tool on a server", "pull": "Open pull requests", "single": "Use a server tool"}[grant]
-        yield 3, title, "you approved it through MCP", []
+        yield 3, title, approval_prefix(who) + "it through MCP", []
     if risk.get("_bypass_enabled"):
-        yield 0, "Run any command", "you chose bypass mode", []
+        yield 0, "Run any command", mode + "bypass mode", []
     if rule == "accept_edits":
-        yield 3, "Edit files", "you chose Accept Edits", []
-    actor = "the project sets" if hooks.get("project") and "from_plugin" not in hooks else "you set"
-    if rule == "configured_program" and any(
-        handler["event"] == "PreToolUse" and handler["kind"] == "command" and not handler.get("monitor_permission")
-        for handler in hooks.get("handlers", ())
-    ):
-        yield 5, "Run a program", f"{actor} a hook before a tool call", []
-    if rule == "configured_program" and any(note.startswith("SessionStart:") for note in notes):
-        yield 5, "Run a program", f"{actor} a hook at startup", []
+        yield 3, "Edit files", mode + "Accept Edits", []
+    if "from_plugin" in hooks:
+        who = "a plugin"
+    setter = "you set" if who == "you" else who + " sets"
+    if rule == "configured_program":
+        events = [handler["event"] for handler in hooks.get("handlers", ())
+                  if handler["kind"] == "command" and not handler.get("monitor_permission") and claude.runs(handler)]
+        if "PreToolUse" in events:
+            yield 5, "Run a program", f"{setter} a hook before a tool call", []
+        elif "SessionStart" in events:
+            yield 5, "Run a program", f"{setter} a hook at startup", []
+        elif events and (who == "the project" or hooks.get("private")):
+            yield 5, "Run a program", f"{setter} a hook on {events[0]}", []
     if rule == "network_access" and "HTTP hook" in notes:
-        yield 5, "Send hook data", "you configured a web request", []
+        prefix = "you configured" if who == "you" else who + " configures"
+        yield 5, "Send hook data", prefix + " a web request", []
     if risk.get("_fetch_open", rule == "network_access" and "tool: WebFetch" in notes and not blocked_allowance(risk)):
-        yield 5, "Fetch web pages", "you approved web requests", []
+        subject = "requests (approved sites only)" if "addresses withheld" in notes else "web requests"
+        yield 5, "Fetch web pages", approval_prefix(actors.get(risk.get("_fetch_source"), who)) + subject, []
     if rule == "file_grant":
         if "tool: Read" in notes:
             title = "Read your SSH keys" if "SSH" in notes else "Read credential files"
-            yield 3, title, "you approved it", []
+            yield 3, title, approval_prefix(who) + "it", []
         else:
-            yield 3, "Edit files", "you approved " + ("Write" if "tool: Write" in notes else "Edit"), []
+            yield 3, "Edit files", approval_prefix(who) + ("Write" if "tool: Write" in notes else "Edit"), []
     if (notes in (["auto"], ["bypassPermissions"]) or implicit and (risk.get("_mode") == "auto" or rule == "unsandboxed_reads")) and rule != "commands_without_prompts":
         cause = ("Claude Code starts in auto mode by default" if implicit else
-                 "you chose bypass mode" if notes == ["bypassPermissions"] else "auto mode can approve it")
+                 mode + "bypass mode" if notes == ["bypassPermissions"] else "auto mode can approve it")
         asks = risk.get("_short_asks", [])
         if rule == "auto_mode_pushes":
             direct = [ask for ask in asks if ask in (f"Bash({name} *)" for name in claude.AUTO_MODE_COMMANDS[claude.PUSHES])]
@@ -235,7 +275,7 @@ def claude_actions(risk, hooks, implicit):
             yield 4, "Install plugins", cause, asks
         else:
             yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
-    elif rule in ("read_tool_env", "computer_use"):
+    elif rule in ("read_tool_env", "computer_use") and not risk.get("_env_absent"):
         yield 6, fallback_title(risk), "", []
 
 
@@ -343,9 +383,10 @@ def action_list(runs):
     qualified = {}
     checks = {}
     flags = total = gaps = local = scripts = 0
-    unrated = {"exact": 0, "broader": 0}
+    unrated = 0
     for run, (report, files) in enumerate(runs):
         claude = report["harness"] == HARNESS
+        actors = setting_actors(report)
         agent = "Claude" if claude else "Codex"
         prefix = f"{agent}: " if len(runs) > 1 else ""
         for title, state in report.get("_github_controls", ()):
@@ -373,8 +414,9 @@ def action_list(runs):
         if claude and report.get("_edit_tools"):
             title = "Claude: Edit files" if len(runs) > 1 else "Edit files"
             decision, check = report.get("_edit_decision", (None, None))
-            actions[3, title] = {"reason": "you approved " + series(report["_edit_tools"]), "ids": set(), "targets": {},
-                                 "decisions": [decision]}
+            tools = report["_edit_tools"]
+            reason = approval_reason((actors.get(source, "the file"), tool) for tool, source in tools.items())
+            actions[3, title] = {"reason": reason, "ids": set(), "targets": {}, "decisions": [decision]}
             if check:
                 checks[check[1]] = None
         for rank, title in report.get("_skill_actions", ()):
@@ -390,7 +432,7 @@ def action_list(runs):
                  and risk["configured_evidence"]}
         broad_git = next((action for risk in report["risks"] if risk.get("_broad_git") and report["_discovered"]
                           and risk["entry"].partition(":")[0] not in report["_settings_that_may_not_load"]
-                          for action in approval_actions(risk) if action[0] == 1), None)
+                          for action in approval_actions(risk, actors) if action[0] == 1), None)
         for risk in ordered(report["risks"]):
             if claude_startup.is_startup_flag(risk):
                 flags += 1
@@ -433,8 +475,8 @@ def action_list(runs):
                     continue
                 if risk.get("_project_script"):
                     scripts += 1
-                if scope := risk.get("_unrated"):
-                    unrated[scope] += 1
+                if risk.get("_unrated"):
+                    unrated += 1
                 if answer := risk.get("_database_client"):
                     title = "Run psql"
                     if answer != approval_decision.ALREADY_APPROVED:
@@ -446,14 +488,14 @@ def action_list(runs):
                     if state := risk["_github_limits"]:
                         qualified[prefix + title, state] = None
                         continue
-                    choices = [(rank, title, "approved through MCP", [])]
+                    choices = [(rank, title, approval_prefix(actors.get(source, "the file")) + "it through MCP", [])]
                 else:
-                    choices = list(claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"]))
-                    for (rank, title), state in risk.get("_sharing_tools", ()):
+                    choices = list(claude_actions(risk, report["_hooks"].get(risk["entry"], {}), report["_implicit_auto"], actors))
+                    for (rank, title), state, origin in risk.get("_sharing_tools", ()):
                         if state:
                             qualified[prefix + title, state] = None
                         else:
-                            choices.append((rank, title, "approved through MCP", []))
+                            choices.append((rank, title, approval_prefix(actors.get(origin, "the file")) + "it through MCP", []))
             elif risk["entry"] in issues:
                 if issues[risk["entry"]]:
                     continue
@@ -471,10 +513,19 @@ def action_list(runs):
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
                 if claude:
-                    if report["_selection_count"] > 1 and (reason.startswith("you approved ") or risk.get("_mcp_grant")):
+                    if risk.get("_bypass_enabled"):
+                        location = files.get(source, source.replace("settings-", "--config file "))
+                        item.setdefault("bypass", {})[location] = None
+                    if title == "Fetch web pages" and risk.get("_fetch_open"):
+                        item["broad_fetch"] = True
+                        item["reason"] = reason
+                    elif not item.get("broad_fetch") and actors.get(source) == "the project" and (title == "Run a program" or (
+                            field.startswith("permissions.allow.") and title != "Edit files")):
+                        item["reason"] = reason
+                    if report["_selection_count"] > 1 and field.startswith("permissions.allow."):
                         item.setdefault("snapshots", set()).add(source)
                     decision, check = action_decision(risk, title, report)
-                    if (title == "Delete files" and reason == "you approved every rm command"
+                    if (title == "Delete files" and risk.get("_delete_grant") in ("Bash(rm *)", "Bash(rm:*)")
                             and report["_implicit_auto"] and decision == approval_decision.ALREADY_APPROVED):
                         item["reason"] = reason
                         item["direct_rm"] = True
@@ -488,8 +539,9 @@ def action_list(runs):
                 if not claude and risk["rule"] == "commands_without_prompts" and modes.get(source) == "danger-full-access":
                     item.setdefault("sandboxes", []).append((run, source))
                 if title == SEND_FILES:
-                    snapshot = source.replace("settings-", "file ") if report["_selection_count"] > 1 else "settings"
                     for entry, command in risk["_web_commands"].items():
+                        origin = entry.partition(":")[0]
+                        snapshot = origin.replace("settings-", "file ") if report["_selection_count"] > 1 else actors.get(origin, "the file")
                         item.setdefault("commands", {})[snapshot, entry] = command
                 if claude and report.get("_unsupported_shell_mode") and "tool: Bash" in risk["configured_evidence"]:
                     asks = []
@@ -607,11 +659,26 @@ def project_startup_hook(report):
     return False
 
 
+def gap_summary(runs, gaps):
+    for report, files in runs:
+        if report["inspection_gaps"]:
+            source = report["inspection_gaps"][0].partition(":")[0]
+            location = files.get(source)
+            if report["harness"] == HARNESS and location in (*PROJECT_SETTINGS, USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json"):
+                detail = count(gaps, "item", "items") + (" in " if gaps == 1 else ". First gap in ")
+                return f"Not checked: {detail}{location}. See --full."
+            break
+    return f"Not checked: {gaps}."
+
+
 def short_content(runs, startup="", crowded=False, helpers=True):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
+    if runs[0][0].get("_no_setup") and [risk["rule"] for risk in runs[0][0]["risks"]] == ["environment_inheritance"]:
+        lines.append("No Claude Code or Codex setup found.")
+        actions, total = [], 0
     notifications = [risk for report, _ in runs if report["harness"] == "Codex"
                      for risk in report["risks"]
                      if risk["rule"] == "configured_program" and risk["entry"].endswith(":notify")]
@@ -662,9 +729,9 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                     warnings.update((item["id"], item) for item in matches)
         for key, item in {**warnings, **possible}.items():
             title = item["title"].removeprefix("Your installed ")
-            uncertain = "" if key in warnings else " The server may still be enabled."
+            server_uncertainty = "" if key in warnings else " The server may still be enabled."
             stop = " Stop it." if item["action"].startswith("Stop the server") else ""
-            lines.extend(screen_rows(f"Warning: {title}.{uncertain}{stop} See --full."))
+            lines.extend(screen_rows(f"Warning: {title}.{server_uncertainty}{stop} See --full."))
     targets = {}
     covered = set()
     counts = lines
@@ -674,8 +741,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     for report, _ in runs:
         if report.get("search_posting"):
             sharing.append("A web page could steer what Codex posts to GitHub as you. See --full.")
-    unknown = sum(unrated.values())
-    summarized = unknown + scripts
+    summarized = unrated + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     unsupported = any(report.get("_unsupported_shell_mode") for report, _ in runs)
     if unsupported and not any(approval_decision.UNKNOWN in item.get("decisions", ()) for _, item in actions[:3]):
@@ -708,6 +774,10 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             cause = f"{number}. {title.ljust(max(len(title) + 2, min(width + 2, 77 - len(item['reason']))))}{item['reason']}"
             if len(line) <= 80:
                 lines.append(line)
+            elif ", " in item["reason"] and len(cause) > 80:
+                first, rest = item["reason"].split(", ", 1)
+                lines.extend(screen_rows(f"{number}. {title}  {first},"))
+                lines.extend(screen_rows("    " + screen_reason(decision, rest)))
             elif not decision:
                 lines.append(f"{number}. {title}  see --full for the approvals")
                 continue
@@ -723,6 +793,10 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 line += f" Check {checks.pop(0)}."
                 checks.clear()
             lines.append(line)
+        if not startup:
+            for _, item in actions:
+                for location in item.get("bypass", ()):
+                    lines.extend(screen_rows(f'In {location}, set permissions.defaultMode to "default".'))
         if sharing:
             lines.extend(sharing)
         elif not summarized:
@@ -733,52 +807,50 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             for (_, label), item in actions[3:]:
                 if "commands" in item:
                     prefix = f"{label.replace(SEND_FILES, 'Send files')}: "
-                    lines.append(prefix + sending_reason(item["commands"], 80 - len(prefix)))
+                    lines.extend(screen_rows(prefix + sending_reason(item["commands"], 80 - len(prefix))))
         extra = total - len(covered) - summarized
         if extra > 0:
             summary.append(count(extra, "other finding", "other findings") + "." if summary else f"Also found: {extra} more.")
         position = len(counts)
     else:
         lines.extend(sharing)
-        if not lines and not summarized and not chrome:
+        if not summarized and not chrome and (not lines or total and not (startup or uncertain or read_failure(runs))):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
-            elif not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
-                findings = ordered([risk for report, _ in runs for risk in report["risks"]])
+            if gaps and not (total or qualified or routes or flags or local or startup):
+                lines.extend(screen_rows(gap_summary(runs, gaps)))
+                gaps = 0
+            if not flags and not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
+                findings = ordered([risk for report, _ in runs for risk in report["risks"] if not risk.get("_env_absent")])
                 if findings and not startup:
                     first = findings[0]
                     label = overview_label(first, first.get("title") or first.get("_title") or "")
-                    prefix = "1 finding: " if total == 1 else ""
-                    lines.extend(screen_rows(f"{prefix}{label}. See --full."))
-                    total -= 1
-                else:
+                    if first["rule"] == "forked_skill_hooks":
+                        label = "A skill's guard hook may not run"
+                    if label.startswith(("Commands ", "Read ", "Run ", "Use ", "Line ", "Deny ", "Attempt ")):
+                        label = label[0].lower() + label[1:]
+                    prefix = "1 finding:" if total == 1 else f"{total} findings. First:"
+                    lines.extend(screen_rows(f"{prefix} {label}. See --full."))
+                    total = 0
+                elif not total and not gaps and not lines:
                     lines.append("We didn't find anything risky that your agent can do without asking.")
     if warn_startup:
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
-    if unknown:
-        noun = "other " if actions or scripts else ""
-        exact, broader = unrated["exact"], unrated["broader"]
-        if unknown == 1:
-            line = (f"We can't rate 1 {noun}approval." if unsupported else
-                    f"1 {noun}approval runs without asking. We can't tell how risky it is.")
-        elif not exact:
-            line = f"{UNRATED_PREFIX} {unknown} {noun}broad approvals."
-        elif not broader:
-            line = f"{UNRATED_PREFIX} {unknown} {noun}approvals, each for one exact command."
+    if unrated:
+        if unsupported:
+            lines.append(f"{UNRATED_PREFIX} {count(unrated, 'approval', 'approvals')}.")
+        elif unrated == 1:
+            lines.append("1 approval runs without asking. We can't tell how risky it is.")
         else:
-            line = f"{UNRATED_PREFIX} {unknown} {noun}approvals: {exact} for one exact command each, {broader} broader."
-            if exact == 1 or len(line) > 80:
-                line = line.replace(" each,", ",")
-            if len(line) > 80:
-                line = f"{UNRATED_PREFIX} {unknown} {noun}approvals: {exact} exact, {broader} broader."
-        lines.append(line)
+            lines.append(f"{unrated} approvals run without asking. We can't tell how risky they are.")
     if chrome:
         lines.append(CHROME_DEFAULT_ON)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
-        lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
+        prefix = "Also found: " if lines or routes else ""
+        lines.append(f"{prefix}{count(total - summarized, 'finding', 'findings')} in {agents} settings.")
     if qualified and lines and lines[-1]:
         lines.append("")
     for (title, state), check in qualified.items():

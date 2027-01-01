@@ -561,10 +561,6 @@ def describe_deletion_controls(controls, permissions, layers, all_permissions, a
     return states
 
 
-def unrated_scope(spec):
-    return "exact" if re.fullmatch(r"[a-zA-Z0-9_./+-]+(?: [a-zA-Z0-9_./:@%+=,-]+)*", spec) else "broader"
-
-
 def approval_effects(risk, rule, blocks, web=None):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
@@ -611,11 +607,11 @@ def approval_effects(risk, rule, blocks, web=None):
         elif pattern in commands:
             risk["_approved_commands"] = {pattern: rule}
         else:
-            risk["_unrated"] = unrated_scope(match[2])
+            risk["_unrated"] = True
     elif "program: rm" in risk["configured_evidence"]:
         risk["_delete_grant"] = rule if pattern in ("rm", "rm -rf") else None
     else:
-        risk["_unrated"] = unrated_scope(match[2])
+        risk["_unrated"] = True
 
 
 def approval_label(rule, blocks):
@@ -745,7 +741,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     npm_wait = NPM_WAIT
     login_note = " In the sandbox, npm and GitHub logins stay readable unless you block them."
     prompted = set()
-    edit_tools = []
+    edit_tools = {}
+    edits = {}
     actions, details, skill_commands = [], [], {}
     by_entry = {risk["entry"]: risk for risk in risks}
     groups = {}
@@ -758,6 +755,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
                     not claude.credential_note(risk["configured_evidence"])) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
+                if rule in EDIT_RULES and source not in may_not_load:
+                    edits.setdefault(None if discovered else source, []).append((source, rule))
                 if not risk:
                     edit_locations.setdefault(rule, f"{source}:permissions.allow.{number}")
     if discovered and grants and not locked:
@@ -769,9 +768,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if may_not_load else (layers, permissions, blocks)
         )
         auto = auto_mode(layers)
+        for origin, rule in edits.get(source, ()):
+            if steps(rule, blocks):
+                edit_tools[rule.partition("(")[0]] = origin
         for risk, rule in candidates:
-            if rule in EDIT_RULES and steps(rule, blocks):
-                edit_tools.append(rule.partition("(")[0])
             if risk and rule in PSQL_RULES and scopes.get(risk["entry"].partition(":")[0]) == "managed":
                 risk["_managed_advice"] = True
                 risk["advice"] = "Review the direct psql rule with your administrator."
@@ -930,21 +930,25 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             for risk in risks:
                 if (id(risk) in consumed and risk is not anchor
                         and risk["entry"].partition(":")[0] not in may_not_load):
+                    origin = risk["entry"].partition(":")[0]
                     if risk.get("_fetch_open"):
                         anchor["_fetch_open"] = True
+                        anchor["_fetch_source"] = origin
                     if risk.get("_install_grant"):
-                        anchor["_sharing_install"] = True
+                        anchor["_sharing_install"] = origin
                     if "_github_limits" in risk:
-                        anchor.setdefault("_sharing_tools", []).append((risk["_github_action"], risk["_github_limits"]))
-                if id(risk) in consumed and risk.get("_fix_rules") and risk is not anchor:
-                    anchor.setdefault("_fix_rules", []).extend(risk["_fix_rules"])
-                if id(risk) in consumed and risk.get("_approved_commands") and risk is not anchor:
-                    anchor.setdefault("_approved_commands", {}).update(risk["_approved_commands"])
+                        anchor.setdefault("_sharing_tools", []).append((risk["_github_action"], risk["_github_limits"], origin))
+                    for name, rule in risk.get("_approved_commands", {}).items():
+                        if name == claude.PUSH_COMMAND and anchor.get("_broad_git"):
+                            continue
+                        anchor.setdefault("_approved_commands", {})[name] = rule
+                        anchor.setdefault("_command_sources", {})[name] = origin
                     if risk.get("_broad_git"):
                         anchor["_broad_git"] = True
-                if id(risk) in consumed and risk.get("_web_commands") and risk is not anchor:
-                    if risk["entry"].partition(":")[0] not in may_not_load:
+                    if risk.get("_web_commands"):
                         anchor.setdefault("_web_commands", {}).update(risk["_web_commands"])
+                if id(risk) in consumed and risk.get("_fix_rules") and risk is not anchor:
+                    anchor.setdefault("_fix_rules", []).extend(risk["_fix_rules"])
                 if id(risk) in consumed and "_skill_warning" in risk:
                     anchor["_skill_source"] = risk["_skill_source"]
                     anchor["_skill_warning"] = risk["_skill_warning"]
@@ -988,7 +992,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)
-    return prompted, list(dict.fromkeys(edit_tools)), actions, details, skill_commands
+    return prompted, edit_tools, actions, details, skill_commands
 
 
 LOCAL_CURL = re.compile(

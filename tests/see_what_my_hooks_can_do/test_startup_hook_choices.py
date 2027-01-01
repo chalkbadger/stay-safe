@@ -169,13 +169,13 @@ class StartupHookChoicesTests(ScopeCase):
                 self.assertIn("receive that directory at session start", run.stdout)
                 self.assertIn("original position", run.stdout)
 
-    # Why: #1966
+    # Why: #1966, #1990
     def test_the_short_screen_attributes_the_startup_hook_to_its_source(self):
         defaults = {"permissions": {"defaultMode": "default"}}
         hook = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "pwd"}]}]}}
         for report, actor in ((self.discovered(defaults, hook), "the project sets"),
                               (self.discovered({**defaults, **hook}), "you set"),
-                              (self.selected({**defaults, **hook}), "you set")):
+                              (self.selected({**defaults, **hook}), "the file sets")):
             with self.subTest(actor=actor):
                 lines, _ = short_lines([(report, {})])
                 self.assertFalse(any("Project SessionStart hook may run" in line for line in lines))

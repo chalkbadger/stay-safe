@@ -516,6 +516,7 @@ def read_tool_risks(files, sources_read, entries, gaps, readers, scopes, resolut
         missing = [f"Read({path})" for path in claude.HOME_READS if path not in denies and "~/**" not in denies]
         yield {"rule": READ_TOOL_ENV.id, "entry": "project:env" if found else f"{source}:sandbox.enabled", "incidents": list(READ_TOOL_ENV.incidents),
                "_home_denies": [] if found else missing, "title": title, "_env_label": label,
+               "_env_absent": bool(check and not found and not check.partial),
                "explanation": explanation, "advice": advice}
 
 

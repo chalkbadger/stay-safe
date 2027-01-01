@@ -690,6 +690,11 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     if include_codex:
         runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path, selected=selected,
                                  others=others))
+        if not agents and not include_claude and args.workspace is None and not codex_home_override():
+            codex, _ = codex_home()
+            report = runs[0][0]
+            if codex and directory_status(codex) == "missing" and not report["sources"] and not any(project_configs(None)):
+                report["_no_setup"] = True
     return runs
 
 
@@ -843,7 +848,15 @@ def main(argv=None):
         paths = [Path(p) for p in args.config or []]
         if "claude" in agents:
             hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
-            runs = [(claude_report.inspect(paths, hosted=hosted, advisories=advisories), {})]
+            report = claude_report.inspect(paths, hosted=hosted, advisories=advisories)
+            home, _, _ = claude_home()
+            for number, path in enumerate(paths, 1):
+                if path.absolute() == Path(".claude/settings.local.json").absolute() or (
+                        home and path.absolute() == (home / "settings.json").absolute()):
+                    report.setdefault("_screen_scopes", {})[f"settings-{number}"] = "user"
+                elif path.absolute() == Path(".claude/settings.json").absolute():
+                    report.setdefault("_screen_scopes", {})[f"settings-{number}"] = "project"
+            runs = [(report, {})]
         else:
             runs = [codex_run(args, advisories=advisories, selected=selected, others=others)]
     else:
