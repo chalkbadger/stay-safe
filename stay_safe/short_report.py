@@ -643,7 +643,8 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                     warnings.update((item["id"], item) for item in matches)
         for item in warnings.values():
             title = item["title"].removeprefix("Your installed ")
-            lines.extend(screen_rows(f"Warning: {title}. Stop it. See --full."))
+            stop = " Stop it." if item["action"].startswith("Stop the server") else ""
+            lines.extend(screen_rows(f"Warning: {title}.{stop} See --full."))
     targets = {}
     covered = set()
     counts = lines
