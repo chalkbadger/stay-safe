@@ -206,7 +206,7 @@ def path_steps(candidates, active, blocks, layers):
     for risk, rule in candidates:
         if claude.dropped_code(rule, auto):
             continue
-        if blanket and rule not in SHELL and rule not in FETCH:
+        if blanket and rule not in SHELL and rule not in FETCH and rule not in claude.POWERSHELL_ALL:
             continue
         names = steps(rule, blocks)
         if SHELL.get(rule) == "*" and not blanket:
@@ -592,12 +592,12 @@ def approval_effects(risk, rule, blocks, web=None):
             risk["_web_commands"] = {risk["entry"]: command}
         return
     pattern = match[2].removesuffix(":*").removesuffix(" *")
-    if any(claude.bash_matches(other[2], pattern) for block in blocks
+    effects = claude.destructive_approval(match[2])
+    if any(claude.bash_matches(other[2], match[2] if effects else pattern) for block in blocks
            if (other := claude.RULE.fullmatch(block)) and other[1] == "Bash"):
         return
     if rule in ("Bash(git status)", "Bash(git diff)", "Bash(ls *)", "Bash(ls:*)", "Bash(ls)"):
         return
-    effects = claude.destructive_approval(match[2])
     if effects:
         if "git push" in effects:
             risk["_approved_commands"] = {claude.PUSH_COMMAND: None}
@@ -763,10 +763,12 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     groups = {}
     edit_locations = {}
     for source, reader in readers.items():
-        if locked and scopes.get(source) != "managed":
-            continue
         for number, rule in approvals(reader.web_settings):
             risk = by_entry.get(f"{source}:permissions.allow.{number}")
+            if locked and scopes.get(source) != "managed":
+                if risk and rule in claude.POWERSHELL_ALL:
+                    risks.remove(risk)
+                continue
             if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
                     not claude.credential_note(risk["configured_evidence"])) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))

@@ -774,7 +774,6 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
         for document in reversed(source.documents):
             if document.gap:
                 continue
-            path = managed_path_label(document.path)
             reader = claude.SettingsReader(f"{claude.MANAGED_POLICY_SOURCE}{len(readers) + 1}")
             reader.discovered = True
             reader.web_settings = document.data
@@ -783,7 +782,8 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                 match = claude.RULE.fullmatch(rule)
                 if (web_command(rule) or rule in FETCH or rule in claude.POWERSHELL_ALL
                         or rule in supplemental and rule.startswith("Bash(")
-                        or match and match[1] == "Bash" and claude.destructive_approval(match[2])
+                        or match and match[1] == "Bash" and (claude.destructive_approval(match[2])
+                            or claude.code_approval(rule) in claude.ADDITIONAL_RUNNERS)
                         or match and match[1] == "Read" and claude.read_home(match[2], True)):
                     reader.allow(position, rule)
             raw_sandbox = document.data.get("sandbox", {})
@@ -854,10 +854,8 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
             env = document.data.get("env", {})
             usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
                      or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
-            if (reader.has_deny or reader.entries or reader.gaps or reader.covered_commands or usage or reader.file_allows or reader.file_blocks
-                    or any(rule in supplemental for _, rule in approvals(document.data))):
-                for entry in reader.entries:
-                    entry["configured_in"] = path
+            if (reader.has_deny or reader.entries or reader.gaps or reader.covered_commands or usage
+                    or reader.file_allows or reader.file_blocks or any(rule in supplemental for _, rule in approvals(document.data))):
                 readers[document.path] = reader
     return readers, managed_approval_path
 

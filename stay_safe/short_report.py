@@ -201,7 +201,7 @@ def sending_reason(commands, width):
             prefix = "settings: "
         else:
             prefix = snapshot + ": "
-        labels.extend(prefix + name for key, name in (("curl", "curl"), ("gh api", "GitHub CLI"), ("wget", "wget"))
+        labels.extend(prefix + name for key, name in (("curl", "curl"), ("gh api", "GitHub CLI"), ("wget", "wget"), ("rsync", "rsync"))
                       if key in names)
     reason = ", ".join(labels)
     if len(reason) > width:

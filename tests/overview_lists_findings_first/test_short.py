@@ -9,7 +9,6 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from stay_safe import claude_report, report
-from stay_safe.report import render as report_render
 from stay_safe.short_report import short_lines
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
@@ -33,7 +32,7 @@ class ShortReport(ConfigCase):
         local.parent.mkdir()
         data = {"permissions": {"defaultMode": "default"}}
         agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}),
-                       codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+                   codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
         home = self.home.as_posix()
         absolute = "//" + (home[0].lower() + home[2:] if home[1:2] == ":" else home.lstrip("/"))
         for rule, action in (("Read", "Read your SSH keys"), (f"Read({absolute}/**)", "Read your SSH keys"),
@@ -91,12 +90,12 @@ class ShortReport(ConfigCase):
         for rule, title in (("Read(//Users/violet/**)", "Read credential files"),
                             ("Bash(/home/violet/.venv/bin/python *)", "Run any code")):
             data = {"permissions": {"defaultMode": "default", "allow": [rule]}}
-            report = claude_report.inspect([self.config(json.dumps(data))])
-            text = "\n".join(short_lines([(report, {})])[0])
+            result = claude_report.inspect([self.config(json.dumps(data))])
+            text = "\n".join(short_lines([(result, {})])[0])
             self.assertIn(title, text)
             self.assertNotIn("your SSH keys", text)
             for fmt in ("markdown", "html", "json", "sarif"):
-                self.assertNotIn("violet", text + report_render(report, fmt))
+                self.assertNotIn("violet", text + report.render(result, fmt))
 
     # Why: #1914
     def test_github_deletion_does_not_rely_on_unchecked_settings(self):

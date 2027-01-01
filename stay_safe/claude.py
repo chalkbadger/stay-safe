@@ -1861,6 +1861,7 @@ def setting_gap_prefix(source, field):
 
 class SettingsReader(Reader):
     discovered = False
+    blanket_powershell = False
     private = False
 
     scope = None
@@ -2271,6 +2272,7 @@ class SettingsReader(Reader):
             self.container_errors += ("permissions.allow",)
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
             rules = []
+        self.blanket_powershell = any(rule in POWERSHELL_ALL for rule in rules)
         for number, rule in enumerate(rules, 1):
             self.allow(number, rule)
 
@@ -2417,7 +2419,10 @@ class SettingsReader(Reader):
                 self.add(keys, "allow rule", ["tool: PowerShell", "broad: every command"],
                          {"saved_approval": True, "auto_drops_code": True})
                 return
-            self.gap(POWERSHELL_READ)
+            if self.blanket_powershell:
+                self.gap(f"Rule {number} in permissions.allow was not checked (PowerShell).")
+            else:
+                self.gap(POWERSHELL_READ)
             spec = found[2]
             if uncertain_bash_pattern(spec):
                 self.gap(f"Could not determine the PowerShell pattern's scope in rule {number} of permissions.allow.")
@@ -3189,7 +3194,7 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "mcp_match": mcp_matchable(matcher),
             "mcp_names": sorted(name_digest(name) for name in parsed if name.startswith("mcp__"))
             if isinstance(parsed := parse_matcher(matcher), set) else None,
-            "receives": sorted(matcher_coverage(matcher, "Bash", "Read", "Edit", "Write", "WebFetch", "Agent")),
+            "receives": sorted(matcher_coverage(matcher, "Bash", "PowerShell", "Read", "Edit", "Write", "WebFetch", "Agent")),
             **({"bash_match": parse_matcher(matcher) is None or bool(matcher_coverage(matcher, "Bash"))}
                if event == "PermissionRequest" else {}),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
