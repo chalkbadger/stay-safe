@@ -254,7 +254,8 @@ def claude_actions(risk, hooks, implicit, actors=None):
         prefix = "you configured" if who == "you" else who + " configures"
         yield 5, "Send hook data", prefix + " a web request", []
     if risk.get("_fetch_open", rule == "network_access" and "tool: WebFetch" in notes and not blocked_allowance(risk)):
-        yield 5, "Fetch web pages", approval_prefix(actors.get(risk.get("_fetch_source"), who)) + "web requests", []
+        subject = "requests (approved sites only)" if "addresses withheld" in notes else "web requests"
+        yield 5, "Fetch web pages", approval_prefix(actors.get(risk.get("_fetch_source"), who)) + subject, []
     if rule == "file_grant":
         if "tool: Read" in notes:
             title = "Read your SSH keys" if "SSH" in notes else "Read credential files"
@@ -515,7 +516,10 @@ def action_list(runs):
                     if risk.get("_bypass_enabled"):
                         location = files.get(source, source.replace("settings-", "--config file "))
                         item.setdefault("bypass", {})[location] = None
-                    if actors.get(source) == "the project" and (title == "Run a program" or (
+                    if title == "Fetch web pages" and risk.get("_fetch_open"):
+                        item["broad_fetch"] = True
+                        item["reason"] = reason
+                    elif not item.get("broad_fetch") and actors.get(source) == "the project" and (title == "Run a program" or (
                             field.startswith("permissions.allow.") and title != "Edit files")):
                         item["reason"] = reason
                     if report["_selection_count"] > 1 and field.startswith("permissions.allow."):

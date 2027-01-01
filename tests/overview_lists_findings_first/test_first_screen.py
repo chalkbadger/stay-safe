@@ -191,3 +191,13 @@ class FirstScreen(FixCase):
         self.assertIn("Not checked: 1 item", text)
         self.write(self.shared, "Bash(git push *)")
         self.assertIn("Not checked: 1.", self.screen(status=2))
+
+    # Why: #1990
+    def test_domain_rule_is_limited_unless_a_broad_grant_is_open(self):
+        self.write(self.settings, "WebFetch(domain:docs.python.org)")
+        self.assertIn("approved sites only", self.screen())
+        self.write(self.shared, "WebFetch")
+        self.assertNotIn("approved sites only", self.screen())
+        self.write(self.settings, "WebFetch")
+        self.write(self.shared, "WebFetch(domain:docs.python.org)")
+        self.assertNotIn("approved sites only", self.screen())
