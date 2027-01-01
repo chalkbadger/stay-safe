@@ -1043,7 +1043,8 @@ ADVICE = {
                 "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
         "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
-        "check": ENVIRONMENT_CHECK},
+        "check": ENVIRONMENT_CHECK + " If you use the Codex app-server daemon, run `codex app-server daemon restart` "
+                 "after removing a token or changing `inherit`."},
     ("saved_approval", "prefix_rule", 2): {
         "what": "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. "
                 "To narrow it, add words to its `pattern`, for example `[\"git\", \"status\"]` instead of `[\"git\"]`. "
@@ -1821,6 +1822,11 @@ SUBJECTS = {("mcp_servers", 2): "your {0} MCP server", ("mcp_servers", 4): "the 
             ("hooks", 2): "your {0} hooks", ("notify", 1): "your `notify` setting"}
 
 
+def mcp_auto(risk):
+    return (risk["rule"] == "self_described_tools" and risk["entry"].partition(":")[2].startswith("mcp_servers.")
+            and any(value in ("tool approval: auto", "tool approval: auto (default)") for value in risk["configured_evidence"]))
+
+
 def tool_approval_copy(risk, full_profile, ai_reviewer):
     table = risk["entry"].partition(":")[2]
     if table == "approval_policy":
@@ -1861,7 +1867,7 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
     if mode == "auto":
         cause += (" A read-only label can clear this check. Without it, the server must explicitly say the tool "
                   "is non-destructive and closed to outside interactions (open-world hint false).")
-    if mode != "approve":
+    if mode != "approve" and not mcp_auto(risk):
         cause += " " + SOURCE_ONLY
     scope = "for this tool" if tool else "by default"
     edit = f'To request approval {scope}, set `{field} = "prompt"` under `[{table}]`.'
@@ -2363,6 +2369,7 @@ def made_by(provenance):
     return label + " (release archive)" if provenance["source_status"] == "release archive commit" else label
 
 
+MCP_LABELS = ("MCP tool labels", ("depends on MCP tool labels", "depend on MCP tool labels"), ())
 GROUPS = (
     ("A known worm's startup command", ("is a known worm's startup command", "are known worms' startup commands"),
      ("known_worm_hook",)),
@@ -2394,6 +2401,7 @@ GROUPS = (
      ("configured_program",)),
     ("Claude Code release advisory", ("concerns the Claude Code release", "concern the Claude Code release"),
      (CLAUDE_RELEASE_ADVISORY.id,)),
+    MCP_LABELS,
     ("Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
      "That does not make them minor.",
      ("rests on Codex's source code alone", "rest on Codex's source code alone"),
@@ -2421,6 +2429,8 @@ def source_order(source):
 
 
 def overview_place(risk):
+    if mcp_auto(risk):
+        return GROUPS.index(MCP_LABELS), 0
     return PLACE[risk.get("_overview_rule", risk["rule"])]
 
 

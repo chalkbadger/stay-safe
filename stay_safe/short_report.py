@@ -13,7 +13,7 @@ from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
-from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered, overview_label, parts
+from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, mcp_auto, ordered, overview_label, parts
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -671,9 +671,10 @@ def gap_summary(runs, gaps):
     return f"Not checked: {gaps}."
 
 
-def short_content(runs, startup="", crowded=False, helpers=True):
+def short_content(runs, startup="", crowded=False, helpers=True, labels=()):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
+    total -= len(labels)
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
     if runs[0][0].get("_no_setup") and [risk["rule"] for risk in runs[0][0]["risks"]] == ["environment_inheritance"]:
@@ -814,14 +815,15 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         position = len(counts)
     else:
         lines.extend(sharing)
-        if not summarized and not chrome and (not lines or total and not (startup or uncertain or read_failure(runs))):
+        if not summarized and not chrome and (total or not labels) and (not lines or total and not (startup or uncertain or read_failure(runs))):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             if gaps and not (total or qualified or routes or flags or local or startup):
                 lines.extend(screen_rows(gap_summary(runs, gaps)))
                 gaps = 0
             if not flags and not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
-                findings = ordered([risk for report, _ in runs for risk in report["risks"] if not risk.get("_env_absent")])
+                findings = ordered([risk for report, _ in runs for risk in report["risks"]
+                                    if not risk.get("_env_absent") and risk not in labels])
                 if findings and not startup:
                     first = findings[0]
                     label = overview_label(first, first.get("title") or first.get("_title") or "")
@@ -970,19 +972,21 @@ def can_read_logins(runs):
 
 
 def short_report(runs, args):
-    plain = short_screen(runs, args, helpers=False)
+    auto = [risk for report, _ in runs if report["harness"] == "Codex" for risk in report["risks"] if mcp_auto(risk)]
+    labels = [risk for risk in auto if len(parts(risk["entry"].partition(":")[2])) == 2] or auto
+    plain = short_screen(runs, args, helpers=False, labels=labels)
     extra = set(helper_lines(runs))
     if not extra:
         return plain
-    shown = short_screen(runs, args)
+    shown = short_screen(runs, args, labels=labels)
     rows = shown.splitlines()
     unchanged = [line for line in rows if line and line not in extra] == list(filter(None, plain.splitlines()))
     return shown if len(rows) <= 24 and unchanged else plain
 
 
-def short_screen(runs, args, crowded=False, helpers=True):
+def short_screen(runs, args, crowded=False, helpers=True, labels=()):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
-    lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers)
+    lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers, labels=labels)
     lead = read_failure(runs)
     start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
     lines[start:start] = short_lines_for_repository(runs)
@@ -1054,7 +1058,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
-        return short_screen(runs, args, crowded=True, helpers=helpers)
+        return short_screen(runs, args, crowded=True, helpers=helpers, labels=labels)
     if len(screen) > 24 and (args.other_project or any(r.get("_project_container_error") or r.get("_broad_reads") for r, _ in runs)):
         screen = list(filter(bool, screen))
         for index in range(len(screen) - 1, 0, -1):
@@ -1068,4 +1072,13 @@ def short_screen(runs, args, crowded=False, helpers=True):
     if placeholder_note in screen and not any(rescan in row or other_projects.OPTION in row
                                               for row in screen[screen.index(placeholder_note) + 1:]):
         screen.remove(placeholder_note)
+    if labels:
+        if len(screen) == 24 and "" in screen:
+            screen.remove("")
+        if len(screen) >= 24:
+            return short_screen(runs, args, helpers=helpers)
+        field = "approval_mode" if len(parts(labels[0]["entry"].partition(":")[2])) == 4 else "default_tools_approval_mode"
+        position = next((i for i, line in enumerate(screen) if line.startswith(("Also found:", "Not checked:", "See it all:", "Full:"))
+                         or "more like these." in line), len(screen))
+        screen.insert(position, f'MCP labels may bypass Codex prompts. Set {field} = "prompt"')
     return "\n".join([*screen, ""])
