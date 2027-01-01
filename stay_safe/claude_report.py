@@ -2291,12 +2291,19 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines += [f"## {HARNESS} findings", "",
                   "None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
-    continuing = any(AUTO_CONTINUE_ON in entry["observations"] for entry in report["catalog"])
-    reminder = ('On a claude.ai subscription, an open interactive session can resume your task automatically '
-                'after a usage limit resets unless you set `"autoContinueAtUsageLimit": false`.')
-    with_spending = continuing and any(SPENDING in gap for gap in gaps)
-    if continuing and not with_spending and any(entry["kind"] == "allow rule" for entry in report["catalog"]):
-        lines += [reminder, ""]
+    continuation = next((entry for entry in report["catalog"] if entry["name"] == claude.AUTO_CONTINUE
+                         and AUTO_CONTINUE_ON in entry["observations"]), None)
+    with_spending = any(SPENDING in gap for gap in gaps)
+    moved = continuation and (with_spending or any(entry["kind"] == "allow rule" for entry in report["catalog"]))
+    if moved:
+        link = report["incident_links"].get("I73")
+        incident = f"[I73]({link})" if link else "I73"
+        reminder = ('On a claude.ai subscription, an open interactive session can resume your task automatically '
+                    'after a usage limit resets unless you set `"autoContinueAtUsageLimit": false`. '
+                    'Claude Code v2.1.234 or later · up to three times · still asks for permissions as usual · '
+                    f'{incident} (unapproved workflow resumed) ({report["incident_status"]})')
+        if not with_spending:
+            lines += [reminder, ""]
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
@@ -2305,7 +2312,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                  first_unread=report.get("_first_unread_instruction"), load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         details = "\n\n---\n\n".join(gap_details)
-        if with_spending:
+        if moved and with_spending:
             details = details.replace(SPENDING, f"{SPENDING} {reminder}", 1)
         lines += [NOT_CHECKED, "", details, ""]
         if (advice := report.get("_local_copy_advice")) and advice["link"]:
@@ -2351,7 +2358,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                            or entry.get("configured_in")):
             continue
         group = groups.setdefault(entry["source"], [])
-        line = setup_line(entry, files, cloud, report)
+        if moved and entry is continuation:
+            value = "on (default)" if entry["observations"][0] == "true (default)" else "on"
+            line = f"- Continue after a usage limit: {value}."
+        else:
+            line = setup_line(entry, files, cloud, report)
         if entry["name"] == claude.BYPASS_ACCEPTANCE and entry.get("advice") and claude_launches:
             links = series([f"[project launch {number}](#{finding_target(number)})" for number in claude_launches], " and ")
             line = line.replace(UNREAD_LAUNCHES,
