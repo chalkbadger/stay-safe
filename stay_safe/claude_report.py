@@ -7,7 +7,7 @@ from . import approval_decision as answers
 from . import claude_env, claude_web, disclosure, message_text, other_projects
 from .selected_file import absolute
 from .save import quote_path
-from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_instruction_state, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_instruction_state, claude_launcher, claude_skills, claude_startup, financial_services, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -1708,6 +1708,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         if entry["kind"] != "sandbox reads"],
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, revision),
+            **financial_services.report_field(entries),
             "_source_scopes": source_scopes,
             "_skill_labels": {entry["source"]: entry["facts"]["skill"] for entry in skill_entries},
             "_user_settings_location": user_settings_location,
@@ -2367,6 +2368,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
+    lines.extend(financial_services.markdown_lines(report, stories))
     lines.extend(mcp_server_withholding_markdown(report))
     lines.extend(mcp_server_tests_markdown(report))
     if report.get("managed_policy"):

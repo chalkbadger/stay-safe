@@ -9,7 +9,7 @@ import sys
 import unicodedata
 from . import approval_decision
 from . import provenance as inventory
-from . import codex_permissions, mcp_read_only, selected_file, toml
+from . import codex_permissions, financial_services, mcp_read_only, selected_file, toml
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
                     PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
 
@@ -885,6 +885,9 @@ class Reader:
             self.add(parts, "MCP server", obs + policy, facts, **listing)
             if stdio and valid and policy_valid and type(enabled) is bool and not reserved:
                 mcp_package(self.entries[-1], server, self.read_only_catalog)
+            if enabled is True and valid and policy_valid and (helper is None or valid_helper) and not reserved:
+                entry = self.entries[-1]
+                entry["facts"]["financial_service"] = financial_services.service(entry.get("tool"), url if http else None)
         return apps_server_off
 
     def app_tool_settings(self, app, path, tools_enabled, errors):

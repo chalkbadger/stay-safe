@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup, message_text, other_projects, selected_file
+from . import approval_decision, claude, claude_startup, financial_services, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_instruction_state import TITLE as INSTRUCTION_STATE
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
@@ -755,6 +755,8 @@ def short_content(runs, startup="", crowded=False):
             else:
                 row += "  " + detail
         lines.append(row)
+    if not startup and (names := financial_services.combined(report for report, _ in runs)):
+        lines.extend(screen_rows(financial_services.line(names)))
     return lines, targets, routes, bool(sandboxes)
 
 

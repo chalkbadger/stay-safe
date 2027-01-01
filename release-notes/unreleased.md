@@ -21,6 +21,7 @@
 - Claude Code reports now point to the skill file where you can narrow or remove `allowed-tools` and explain when the approval clears.
 - The short report now shows when a local Codex `notify` program can receive your messages for the turn and the final reply.
 - Codex reports now show who answers requests to leave the sandbox, which commands can run without a request, and how to check the current session with `/status`.
+- When an enabled MCP server in the Claude Code or Codex settings Stay Safe reads uses the documented address or package of a listed financial service, such as Stripe or Mercury, the report names the service in one line and says Stay Safe hasn't checked what it can do with your money. To check a Codex project's `.codex/config.toml`, select it with `--config`. Findings, counts and the exit status don't change.
 - A Codex permission profile that only adds entries under `:workspace_roots` now keeps the workspace-write finding.
 - `--records FILE` checks one project file without opening it. For each agent, reports say whether it could read the file, whether command network access could send it out, and who decides.
 - With `--records`, Claude Code scans show how a selected file could leave in Gmail text or GitHub comments and replies. Blocking one tool leaves the others visible.
