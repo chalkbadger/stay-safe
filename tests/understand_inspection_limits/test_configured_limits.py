@@ -20,18 +20,18 @@ class ConfiguredLimits(ScopeCase):
     # Why: #1989
     def test_only_documented_preferences_clear_the_gap_and_session_links_stay_unchecked(self):
         for channel in ("auto", "terminal_bell", "iterm2", "iterm2_with_bell", "kitty", "ghostty", "notifications_disabled"):
-            for attribution in (False, {}, {"commit": "", "pr": "private-marker"}, {"sessionUrl": False}):
+            for attribution in ({"commit": "", "pr": "private-marker", "sessionUrl": False}, {"sessionUrl": False}):
                 data = {"includeCoAuthoredBy": True, "preferredNotifChannel": channel, "attribution": attribution}
                 self.assertEqual(self.selected(data)["inspection_gaps"], self.selected({})["inspection_gaps"])
         for data in ({"includeCoAuthoredBy": 1}, {"preferredNotifChannel": "private-marker"},
-                     {"preferredNotifChannel": []}, {"attribution": True}, {"attribution": {"commit": False}},
+                     {"preferredNotifChannel": []}, {"attribution": True}, {"attribution": False}, {"attribution": {"commit": False}},
                      {"attribution": {"pr": 2}}, {"attribution": {"private-marker": False}},
                      {"attribution": {"sessionUrl": 0}}, {"includeCoAuthoredBy": False, "private-marker": 1}):
             report = self.selected(data)
             self.assertNotEqual(report["inspection_gaps"], self.selected({})["inspection_gaps"])
             self.absent(report, "private-marker")
-        self.check_scope(self.selected({"attribution": {"sessionUrl": True, "commit": "private-marker"}}),
-                         "attribution.sessionUrl")
+        for attribution in ({}, {"commit": "", "pr": "private-marker"}, {"sessionUrl": True, "commit": "private-marker"}):
+            self.check_scope(self.selected({"attribution": attribution}), "attribution.sessionUrl")
 
     # Why: #1989
     def test_only_trust_for_this_homes_downloads_is_named_and_project_settings_stay_unchecked(self):

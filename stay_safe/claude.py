@@ -1908,8 +1908,7 @@ def ordinary_preference(key, value):
     if key == "preferredNotifChannel":
         return value in NOTIFICATION_CHANNELS
     if key == "attribution":
-        return value is False or (isinstance(value, dict) and attribution_text(value)
-                                  and value.get("sessionUrl", False) is False)
+        return isinstance(value, dict) and attribution_text(value) and value.get("sessionUrl") is False
     return True
 
 
@@ -2018,7 +2017,7 @@ class SettingsReader(Reader):
         if others:
             names = sorted(others & NAMED)
             attribution = self.web_settings.get("attribution")
-            if isinstance(attribution, dict) and attribution.get("sessionUrl") is True:
+            if isinstance(attribution, dict) and attribution.get("sessionUrl", True) is True:
                 names.append("attribution.sessionUrl")
                 if attribution_text(attribution):
                     others = others - {"attribution"}

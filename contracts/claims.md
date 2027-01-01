@@ -1148,7 +1148,7 @@ Tests: [test_configured_limits.py](../tests/understand_inspection_limits/test_co
 
 - I see how to withdraw the scheduling approval and Downloads trust and where to keep logins out. <!-- test_configured_limits.py::test_configured_gaps_explain_the_edit_without_promising_a_prompt -->
 - The unchecked approval names CronCreate as a tool to schedule prompts. <!-- test_configured_limits.py::test_only_bare_croncreate_names_scheduling_under_unchecked_approvals -->
-- Documented preferences clear the gap while session links remain flagged. <!-- test_configured_limits.py::test_only_documented_preferences_clear_the_gap_and_session_links_stay_unchecked -->
+- Attribution clears review only with supported text fields and an explicit choice to omit session links. <!-- test_configured_limits.py::test_only_documented_preferences_clear_the_gap_and_session_links_stay_unchecked -->
 - I see when the trusted projects include my Downloads folder. <!-- test_configured_limits.py::test_only_trust_for_this_homes_downloads_is_named_and_project_settings_stay_unchecked -->
 
 ### Skill approvals
@@ -1515,6 +1515,8 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 ### Keychain reads
 Tests: [test_keychain.py](../tests/see_where_commands_reach_credentials/test_keychain.py)
 
+- One note identifies both approvals for the same token read. <!-- test_keychain.py::test_one_token_note_identifies_both_exact_and_overlapping_approvals -->
+- I see who can change a managed GitHub token approval. <!-- test_keychain.py::test_managed_token_approval_directs_the_edit_to_the_administrator -->
 - I see the GitHub token risk on the matching approval. <!-- test_keychain.py::test_github_token_approval_names_the_risk_at_the_rule_without_its_arguments, test_keychain.py::test_github_token_approval_respects_competing_rules_and_separate_snapshots -->
 - When a Bash approval covers a Keychain read, I see a warning on that rule, including broad rules such as `Bash(*)`. <!-- test_keychain.py::test_direct_reads_and_wider_approvals_warn_at_their_positions -->
 - An ask or deny rule that covers the read clears it, including one in my project file. One covering part of it leaves the warning. <!-- test_keychain.py::test_ask_and_deny_leave_only_uncovered_reads, test_keychain.py::test_discovery_combines_rules_and_managed_policy_but_selected_files_stand_alone -->

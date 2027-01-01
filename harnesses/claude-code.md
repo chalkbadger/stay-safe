@@ -781,12 +781,13 @@ server policy or which command you ran.
 
 ### Configured approvals and preferences
 
-[GitHub CLI](https://cli.github.com/manual/gh_auth_token) prints an account token with `gh auth token`.
-The scan checks Bash approvals for that command, including wider patterns, against ask and deny rules.
-[Scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) identifies `CronCreate` as the prompt scheduler.
-Its bare name in [allow rules](https://code.claude.com/docs/en/permissions) identifies a configured approval. Its effective decision remains unchecked.
+The [GitHub CLI manual](https://cli.github.com/manual/gh_auth_token) (checked 2027-01-01) says `gh auth token`
+prints an account token. The scan compares Bash approvals for that command with ask and deny rules.
+[Scheduled tasks](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/scheduled-tasks.md#L170) identifies `CronCreate` as the prompt scheduler.
+The bare name in [allow rules](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L48-L56) identifies a configured approval. Its effective decision remains unchecked.
 
-The [settings reference](https://code.claude.com/docs/en/settings-reference) documents boolean `includeCoAuthoredBy`,
-the notification channel choices and `attribution` as false or an object with string commit and PR text and an optional
-boolean `sessionUrl`. An explicit true requests a session link for cloud and Remote Control sessions.
-The default is true, so omitting the field does not establish that links are disabled.
+The [settings reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3452-L3489) documents boolean `includeCoAuthoredBy`
+and attribution text. The scan accepts the [seven notification choices](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5075-L5089).
+[Session links](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3573-L3581) default to on for cloud and Remote Control sessions.
+Only an attribution object with `sessionUrl: false` and optional string commit and PR text clears review.
+Boolean false requires v2.1.281 or later. Earlier versions can skip the entire file.

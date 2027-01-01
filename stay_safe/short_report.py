@@ -1021,7 +1021,7 @@ def short_report(runs, args):
     screen = short_screen(runs, args, helpers=helpers, labels=labels).splitlines()
     position = next((i for i, line in enumerate(screen) if line.startswith(("Also found:", "Not checked:", "See it all:", "Full:"))
                      or "more like these." in line), len(screen))
-    if any(claude.CRON_NOTE in gap for report, _ in runs for gap in report["inspection_gaps"]):
+    if len(screen) == 24 and any(risk.get("_token_action") for report, _ in runs for risk in report["risks"]):
         extra.add(CHROME_DEFAULT_ON)
     if len(screen) > 24 or (len(screen) == 24 and not make_room_for_labels(screen, extra)):
         return baseline

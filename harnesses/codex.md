@@ -781,4 +781,5 @@ The [configuration reference](https://developers.openai.com/codex/config-referen
 `shell_environment_policy.set` as a string map. [Environment construction](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/shell_environment.rs#L145-L171)
 applies it after exclusions, even with core inheritance. A later `include_only` filter can remove those values.
 [Project trust](https://developers.openai.com/codex/config-basic) affects whether Codex loads project layers.
-The Downloads note checks the exact home-relative location in the declarations without inspecting that folder.
+The Downloads note compares the [project trust key](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/mod.rs#L2573-L2591)
+with the absolute Downloads path under the scanned home without inspecting that folder.

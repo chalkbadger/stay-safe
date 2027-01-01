@@ -352,10 +352,15 @@ class FirstScreen(FixCase):
         skill.parent.mkdir(parents=True)
         skill.write_text("!`printf fixture`")
         screen = self.screen(status=2)
+        rules = json.loads(self.settings.read_text())["permissions"]["allow"]
+        self.write(self.settings, *rules[:-1])
+        without_cron = self.screen(status=2)
+        self.write(self.settings, *rules)
         for part in ("1. Claude: Run any code", "2. Claude: Delete files", "3. Claude: Install packages",
                      "A skill has an approved command", "Codex may use tools without asking", "Back up once",
                      "Edit ~/.claude/settings.json", "Rescan:", "Undo:", "signed-in Chrome", "more like these"):
             self.assertIn(part, screen)
+            self.assertIn(part, without_cron)
         for args in (("--full",), ("--format", "json"), ("--format", "sarif")):
             text = self.screen(*args, status=2)
             for part in ("gh auth token", "CronCreate", "shell_environment_policy.set", "Downloads is marked trusted"):
@@ -365,9 +370,10 @@ class FirstScreen(FixCase):
 
     # Why: #1989
     def test_recognized_preferences_alone_exit_zero_and_another_gap_still_exits_two(self):
-        data = {"permissions": {"defaultMode": "default"}, "attribution": False, "includeCoAuthoredBy": False,
+        data = {"permissions": {"defaultMode": "default"}, "attribution": {"sessionUrl": False}, "includeCoAuthoredBy": False,
                 "preferredNotifChannel": "auto"}
-        for addition, code in (({}, 0), ({"private-marker": True}, 2), ({"attribution": {"sessionUrl": True}}, 2)):
+        for addition, code in (({}, 0), ({"private-marker": True}, 2), ({"attribution": {"sessionUrl": True}}, 2),
+                               ({"attribution": False}, 2), ({"attribution": {"commit": "", "pr": ""}}, 2)):
             self.settings.write_text(json.dumps({**data, **addition}))
             text = self.screen("--agent", "claude", "--config", str(self.settings), "--format", "json", status=code)
             self.assertEqual(bool(json.loads(text)["inspection_gaps"]), bool(code))
