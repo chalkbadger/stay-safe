@@ -4,14 +4,14 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup, selected_file
+from . import approval_decision, claude, claude_startup, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
-from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
+from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
 CHROME_DEFAULT_ON = "Claude is set to use your signed-in Chrome."
@@ -34,6 +34,16 @@ def command_without_options(*, private=False):
     return "python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"
 
 
+def continued(command):
+    mark = " `" if os.name == "nt" else " \\"
+    cut = len(command)
+    while len(command) > 80 and cut > 0:
+        cut = command.rfind(" " + other_projects.OPTION, 0, cut)
+        if 0 < cut and len(command[:cut]) + len(mark) <= 80:
+            return [command[:cut] + mark, "  " + command[cut + 1:]]
+    return [command]
+
+
 def options(args):
     parts = []
     for agent in args.agent or ():
@@ -45,6 +55,9 @@ def options(args):
                                  (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA")):
         if value is not None:
             parts.extend([option, label])
+    others = args.other_project or ()
+    for number in range(len(others)):
+        parts.extend([other_projects.OPTION, f"../N{number + 1}" if len(others) > 1 else other_projects.PLACEHOLDER])
     if args.check_header_credentials:
         parts.append("--check-header-credentials")
     if args.fetch_data:
@@ -380,7 +393,7 @@ def action_list(runs):
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
                     routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
-            if risk.get("_chrome") and risk["rule"] == "startup_connection" or risk["rule"] == SELECTED_FILE.id:
+            if risk.get("_chrome") and risk["rule"] == "startup_connection" or risk["rule"] in (SELECTED_FILE.id, OTHER_PROJECTS.id):
                 continue
             total += 1
             if risk.get("_skill_grant") and report.get("_skill_actions"):
@@ -502,6 +515,17 @@ def sharing_lines(runs):
     return lines
 
 
+CREDENTIAL_NAMES = {"~/.ssh": "SSH", "~/.aws": "AWS"}
+
+
+def credential_line(risk, files, combined):
+    folders = risk["_credential_directories"]
+    source = risk["entry"].partition(":")[0]
+    label = ("Codex: " if combined else "") + ("" if source in files else source + ": ")
+    names = " and ".join(CREDENTIAL_NAMES[folder] for folder in folders)
+    return f"{label}Commands could still read {names} credential files in {' and '.join(folders)}."
+
+
 PROJECT_SCRIPT_WARNING = "Claude can run project scripts it may be able to change."
 UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
@@ -520,6 +544,11 @@ def short_content(runs, startup="", crowded=False):
         lines.append("We can't tell which mode Claude Code will use.")
     for warning in sandboxes:
         lines.append(f"{warning} We can't tell if Codex asks first.")
+    for report, files in runs:
+        for risk in report["risks"]:
+            if risk.get("_credential_directories") and not startup:
+                lines.extend(screen_rows(credential_line(risk, files, len(runs) > 1)))
+                total -= 1
     for report, _ in runs:
         decisions = report.get("sandbox_decisions", {})
         if not decisions:
@@ -531,7 +560,13 @@ def short_content(runs, startup="", crowded=False):
                 lines.extend(screen_rows(answer))
         lines.append(SESSION)
     for report, _ in runs:
-        for item in report.get("selected_file", ()):
+        selected = report.get("selected_file", ())
+        for item in selected:
+            if "provider" not in item:
+                lines.extend(screen_rows(item["summary"]))
+        for line in message_text.screen(selected):
+            lines.extend(screen_rows(line))
+        for item in report.get("other_projects", ()):
             lines.extend(screen_rows(item["summary"]))
             if "outside_input" in item:
                 lines.append(item["outside_input"])
@@ -729,7 +764,7 @@ def short_report(runs, args, crowded=False):
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
-    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or args.records:
+    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or args.records or args.other_project:
         if notice and notice[0] == PRIVATE_SKIPPED:
             lines[0] += " Replace placeholders."
         else:
@@ -754,9 +789,9 @@ def short_report(runs, args, crowded=False):
     if fix:
         lines.append(f"Fix these:    {command_without_options()} fix")
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
-    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1):
+    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1 or args.other_project):
         full = f"Full: {rescan} --full"
-    lines.append(full)
+    lines.extend(continued(full) if args.other_project else [full])
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
@@ -784,6 +819,15 @@ def short_report(runs, args, crowded=False):
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
+    if len(screen) > 24 and any(item.get("provider") for report, _ in runs for item in report.get("selected_file", ())):
+        screen = list(filter(bool, screen))
+        if len(screen) > 24:
+            for report, _ in runs:
+                items = report.get("selected_file", ())
+                rows = [row for line in message_text.screen(items) for row in screen_rows(line)]
+                if rows and rows[0] in screen:
+                    index = screen.index(rows[0])
+                    screen[index:index + len(rows)] = message_text.compact(items)
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):

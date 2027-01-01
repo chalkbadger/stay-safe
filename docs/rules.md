@@ -541,10 +541,17 @@ A [reported test script](../incidents/deletion-670bb5.md) ran a deletion command
 
 ## selected_file_disclosure
 
-- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `sandbox.failIfUnavailable`, `sandbox.filesystem.denyRead` and [Codex meanings for web_search](../harnesses/codex.md)
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `sandbox.failIfUnavailable`, `sandbox.filesystem.denyRead`, [Claude Code message text](../harnesses/claude-code.md#selected-file-in-message-text), and [Codex meanings for web_search](../harnesses/codex.md)
 - Incidents: [I15](../incidents.md#i15-prompt-injection-through-github-issues), [I21](../incidents.md#i21-issue-content-steered-an-agent-toward-workflow-secrets)
 - Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+selected_file_disclosure+in%3Atitle%2Cbody)
 - [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+selected_file_disclosure)
+
+## other_project_reads
+
+- Settings: [Claude Code meanings](../harnesses/claude-code.md) rows `sandbox.enabled`, `sandbox.allowUnsandboxedCommands`, `sandbox.failIfUnavailable`, `sandbox.filesystem.denyRead`, `permissions.deny`
+- Incidents: [credentials-bf682e](../incidents/credentials-bf682e.md)
+- Challenges: [challenges citing this rule](https://github.com/chalkbadger/stay-safe/issues?q=is%3Aissue+label%3Achallenge+other_project_reads+in%3Atitle%2Cbody)
+- [Challenge this rule](https://github.com/chalkbadger/stay-safe/issues/new?template=challenge.yml&finding=Rule+other_project_reads)
 
 ## network_access
 

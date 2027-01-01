@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import stat
 
-from . import approval_decision, disclosure
+from . import approval_decision, disclosure, other_projects
 from .claude_decisions import with_decision
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
@@ -39,7 +39,7 @@ from .project_launches import (
     CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD_PREFIX,
     ScriptReferences, describe_gemini_signature, describe_launch, describe_launch_gateway, hook_launches,
 )
-from .rules import (SELECTED_FILE, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
+from .rules import (SELECTED_FILE, OTHER_PROJECTS, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS, SKILL_INCIDENT,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
@@ -307,10 +307,33 @@ def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, sele
     return results
 
 
+def other_project_results(entries, rejected, gaps, risks, others, workspace, requested):
+    if others is None:
+        return []
+    if workspace is None:
+        gaps.append(other_projects.NO_WORKSPACE)
+        return []
+    found = {entry["source"]: entry for entry in entries
+             if entry["kind"] == other_projects.KIND and entry["source"] not in rejected}
+    unknown = [{other_projects.COMMANDS: (disclosure.UNDECIDED, None)} for _ in others]
+    results = []
+    for source in requested or [None]:
+        entry = found.get(source)
+        routes = entry["facts"]["other_routes"] if entry else unknown
+        items = [other_projects.item("Codex", number, one, source if len(requested) > 1 else None)
+                 for number, one in enumerate(routes, 1)]
+        gaps.extend(other_projects.gaps(items, f"{source}: " if source else ""))
+        if entry and (risk := other_projects.finding(items, other_projects.entry_id(source))):
+            risks.append(risk)
+        results.extend(other_projects.public(items))
+    return results
+
+
 def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None,
             check_header_credentials=False, managed_hooks_source=None, instruction_home=None, system_requirements=None,
             mcp_allowlist=None, legacy_config=False, system_policy_folder=None, advisories=None,
-            managed_bypass_path=None, launch_sources=((), ()), discovered_files=None, sources=None, selected=None):
+            managed_bypass_path=None, launch_sources=((), ()), discovered_files=None, sources=None, selected=None,
+            others=None):
     sources = sources or Inventory()
     entries, gaps, coverage = [], list(gaps), {}
     policy_risks = list(system_policy_access(system_policy_folder, gaps, sources)) if system_policy_folder is not None else []
@@ -342,7 +365,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                                    discovery_settings=discovery_settings if home_config else None,
                                    plugins_pinned=home_config and plugins is not None,
                                    mcp_allowlist=mcp_allowlist if home_config else None, legacy_config=legacy_config,
-                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets, selected=selected,
+                                   read_only_catalog=read_only_catalog, goal_budgets=goal_budgets, selected=selected, others=others,
                                    outcome=sources.add((discovered_files or {}).get(source) or source))
         entries.extend(found)
         gaps.extend(missing)
@@ -452,7 +475,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             all_sockets = entry["observations"] == ["dangerously_allow_all_unix_sockets"]
             risk["explanation"], risk["advice"] = PROFILE_SOCKET_COPY[all_sockets]
         if risk["rule"] == PROFILE_CREDENTIAL_READS.id:
-            directories = " and ".join(entry["facts"]["credential_directories"])
+            risk["_credential_directories"] = entry["facts"]["credential_directories"]
+            directories = " and ".join(risk["_credential_directories"])
             risk["explanation"] = risk["explanation"].format(directories=directories)
             chosen = entry["observations"][0]
             if chosen in codex_permissions.BUILTINS:
@@ -512,7 +536,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
     risks.extend(policy_risks)
     selected_results = selected_file_results(entries, by_id, decisions, rejected_sources, gaps, risks, selected, workspace)
-    entries = [entry for entry in entries if entry["kind"] != SELECTED_KIND]
+    other_results = other_project_results(entries, rejected_sources, gaps, risks, others, workspace,
+                                          [f"config-{index}" for index in range(1, len(paths) + 1)])
+    entries = [entry for entry in entries if entry["kind"] not in (SELECTED_KIND, other_projects.KIND)]
     contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
     for risk in risks:
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
@@ -548,6 +574,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "_project_files": project_files,
             **({"selected_file": selected_results} if selected is not None else {}),
+            **({"other_projects": other_results} if others is not None else {}),
             **({"sandbox_decisions": {source: lines for source, (_, lines) in decisions.items()}} if decisions else {}),
             "_connector_issues": [entry["facts"]["connector_issue"] for entry in entries
                                   if "connector_issue" in entry.get("facts", {})],
@@ -580,6 +607,7 @@ TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
 SELECTED_LABEL = "Read and send the selected file"
+OTHER_PROJECTS_LABEL = "Read your other projects"
 INJECTION = ("Instructions hidden in public GitHub issues and issue comments could take over agents that read them.")
 AUTO_MODE_DEPLOY = ("an agent in auto mode opened a pull request against an auto-deploy branch and merged it, "
                     "starting a deploy.")
@@ -1795,6 +1823,8 @@ def app_decision(facts, rule, requirements):
 def finding_words(risk, contexts):
     if risk["rule"] == SELECTED_FILE.id:
         return risk["title"], risk["explanation"], INJECTION, f"*What to do:* {risk['advice']}"
+    if risk["rule"] == OTHER_PROJECTS.id:
+        return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
     if risk.get("_gemini_hook_signature"):
         return risk["title"], risk["explanation"], GEMINI_SIGNATURE_HISTORY, f"*What to do:* {risk['advice']}"
     if risk["rule"] == CODEX_AI_APPROVAL_REVIEWER.id:
@@ -2274,7 +2304,7 @@ GROUPS = (
      ("known_worm_hook",)),
     ("Command approvals and file access",
      ("is about command approvals or file access", "are about command approvals or file access"),
-     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, WORKSPACE_WRITES.id, "commands_without_prompts",
+     ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id, OTHER_PROJECTS.id, WORKSPACE_WRITES.id, "commands_without_prompts",
       CODEX_AI_APPROVAL_REVIEWER.id, CLAUDE_STARTUP.id,
       BACKGROUND_BYPASS.id, ACCEPT_EDITS.id,
       "unsandboxed_reads", "unsandboxed_processes", "auto_mode_pushes", DELETES.id, PLUGIN_INSTALLS.id,
@@ -2455,6 +2485,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     rule = risk["rule"]
     if rule == SELECTED_FILE.id:
         return SELECTED_LABEL
+    if rule == OTHER_PROJECTS.id:
+        return OTHER_PROJECTS_LABEL
     if risk["entry"] == LEGACY_ENTRY:
         return "Legacy system policy access"
     if "_env_label" in risk:
@@ -2514,6 +2546,8 @@ def change_description(risk, name):
     rule = risk["rule"]
     if rule == SELECTED_FILE.id:
         return SELECTED_LABEL
+    if rule == OTHER_PROJECTS.id:
+        return OTHER_PROJECTS_LABEL
     if rule in (LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id):
         return "Restrict credential reads"
     if rule == WORKSPACE_WRITES.id:
@@ -3188,7 +3222,11 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
 
 def markdown(report, files=None, **options):
     text = harness_markdown(report, files, **options)
-    lines = [f"- {item['summary']}" for item in report.get("selected_file", ())]
+    from . import message_text
+    selected = report.get("selected_file", ())
+    lines = [f"- {item['summary']}" for item in selected]
+    lines.extend(f"- {note}" for note in message_text.notes(selected))
+    lines.extend(f"- {item['summary']}" for item in report.get("other_projects", ()))
     if not lines:
         return text
     heading, _, rest = text.partition("\n\n")
@@ -3618,7 +3656,15 @@ def sarif_run(report):
             {"helpUri": url} if (url := source_link(report["provenance"]["source_revision"],
                                                     f"docs/rules.md#{SELECTED_FILE.id}")) else {})})
         results.append({"ruleId": SELECTED_FILE.id, "level": "note", "message": {"text": item["summary"]},
-                        "properties": {key: item[key] for key in ("agent", "source", "read", "send", "decision")
+                        "properties": {key: item[key] for key in ("agent", "source", "read", "send", "decision",
+                                                                  "provider", "tool", "rule", "provider_check")
+                                       if key in item}})
+    for item in report.get("other_projects", ()):
+        rules.setdefault(OTHER_PROJECTS.id, {"id": OTHER_PROJECTS.id, **(
+            {"helpUri": url} if (url := source_link(report["provenance"]["source_revision"],
+                                                    f"docs/rules.md#{OTHER_PROJECTS.id}")) else {})})
+        results.append({"ruleId": OTHER_PROJECTS.id, "level": "note", "message": {"text": item["summary"]},
+                        "properties": {key: item[key] for key in ("agent", "source", "project", "commands", "file_tools")
                                        if key in item}})
     notes = report.get("gap_notes", {})
     notifications = [{"level": "warning", "message": {"text": gap + (" " + notes[gap] if gap in notes else "")}}
