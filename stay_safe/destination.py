@@ -6,12 +6,12 @@ import re
 import stat
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from . import fix_files
 from .claude import GATEWAY_ENDPOINTS
 from .codex import MAX_BYTES, bounded_descriptor, invalid_json_constant, open_input, user_home
 from .short_report import command_without_options, gateway_screen
+from .urls import split_url
 
 
 STORE = ".stay-safe-destinations"
@@ -70,7 +70,7 @@ def origin(value):
             or any(character.isspace() for character in value)):
         return None
     try:
-        parts = urlsplit(value)
+        parts = split_url(value)
         port = parts.port
     except ValueError:
         return None

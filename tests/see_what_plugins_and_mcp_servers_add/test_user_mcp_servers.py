@@ -125,6 +125,18 @@ class UserMcpServerTests(UserMcpCase):
                          "localhost.seed", "127.1", "0x7f000001", "localhost./", "8.8.2056", "0x/"):
                 self.assertNotIn(host, output)
 
+    # Why: #1962
+    def test_bracketed_localhost_is_not_marked_private_but_ipv6_loopback_is(self):
+        hosts = {"name": "[localhost]", "mixed": "evil.example[::1]", "ipv6": "[::1]", "plain": "localhost"}
+        servers = {name: {"type": "http", "url": f"http://user@{host}:8080/[path]"} for name, host in hosts.items()}
+        home, folder = self.user_case("brackets", {"mcpServers": servers})
+        _, report = self.report(home, folder)
+        listed = self.servers(report)
+        for name in ("name", "mixed"):
+            self.assertNotIn(LOOPBACK, listed[f"mcpServers.{name}"])
+        for name in ("ipv6", "plain"):
+            self.assertIn(LOOPBACK, listed[f"mcpServers.{name}"])
+
     def test_claude_config_dir_reads_the_file_there_and_names_it(self):
         home, folder = self.user_case("moved", {"mcpServers": {"decoy": GITHUB}})
         config = self.root / "moved" / "config"

@@ -3774,7 +3774,7 @@ def export_notes(risk):
 def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
     if gap := report.get("_cloud_load_gap"):
-        notes = result["gap_notes"] = report["gap_notes"].copy()
+        notes = result["gap_notes"] = dict(report["gap_notes"])
         diagnosis, caveat, limits = gap.partition(" " + PROJECT_CLOUD_NOTE)
         notes[diagnosis] = (caveat + limits).strip() + " " + notes.pop(gap)
         result["inspection_gaps"] = [diagnosis if item == gap else item for item in report["inspection_gaps"]]

@@ -1,8 +1,9 @@
 import json
 import re
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import unquote_plus
 
 from .provenance import MCP_READ_ONLY_CATALOG, source_bytes
+from .urls import split_url
 
 ENV_VALUES = ("true", "false", "on", "off")
 INVALID_CATALOG = "The bundled MCP read-only catalog is invalid. Read-only mode was not checked."
@@ -110,7 +111,7 @@ def remote_endpoint(url):
     if not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\]", url):
         return None
     try:
-        endpoint = urlsplit(url)
+        endpoint = split_url(url)
         if endpoint.scheme not in ("http", "https") or not endpoint.hostname or endpoint.port == 0:
             return None
     except ValueError:
