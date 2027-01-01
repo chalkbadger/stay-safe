@@ -141,7 +141,8 @@ command, posts nothing to a URL and approves no tool call. In setup,
 The entry also cites I52, a related case in which an unattended `/goal` run kept sending Claude
 back to work, and in the JSON report that hook's catalog entry lists `I52` under `incidents`.
 
-When Claude Code can resume a task after a usage limit resets, the full report explains
+When **Claude Code setup** shows **Continue after a usage limit** as on for your user
+settings file, the full report explains how a task can resume after the limit resets. It says
 [how to turn it off and cites I73](../contracts/claims.md#claude-code-continuing-a-task-after-a-usage-limit-autocontinueatusagelimit).
 Look beside the spending advice or just after the findings for saved allowances.
 In those cases, **Claude Code setup** shows only the setting’s value. Otherwise,
