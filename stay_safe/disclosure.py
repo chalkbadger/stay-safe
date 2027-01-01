@@ -1,7 +1,7 @@
 import re
 
 from . import approval_decision, claude, codex_permissions
-from .rules import SELECTED_FILE
+from .rules import LIVE_SEARCH_DISCLOSURE_INCIDENT, SELECTED_FILE
 from .selected_file import NAME, SKIPPED, WILDCARDS, covers
 
 ALLOWED, BLOCKED, UNDECIDED = "allowed", "blocked", "not decided"
@@ -47,6 +47,7 @@ def live_search(item, risk):
     item["outside_input"] = "Live search results, if available, could influence sending this file."
     risk["explanation"] += " " + item["outside_input"]
     risk["configured_evidence"].append('web_search = "live"')
+    risk["incidents"] = [LIVE_SEARCH_DISCLOSURE_INCIDENT]
     risk["advice"] += ' To remove this input, set `web_search = "disabled"`.'
 
 

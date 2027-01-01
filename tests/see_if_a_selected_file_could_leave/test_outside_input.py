@@ -6,12 +6,13 @@ import sys
 from tests.support import ConfigCase, REPORT, ReportRuns, copy_checkout, fixture_pythonpath, hang_guard, run_home
 
 from .test_selected_file import (APPROVED, EXACT_DENY, FILE, GLOB_DENY, NEVER, PRIVATE, PROFILE, READ_GAP, RULE,
-                                 SEND_GAP, TRAP, WORKSPACE, YOU, plain)
+                                 SEND_GAP, TRAP, UNKNOWN, WORKSPACE, YOU, plain)
 
 LIVE = 'web_search = "live"'
 OPEN = NEVER + WORKSPACE.format("true")
 INPUT = "Live search results, if available, could influence sending this file."
 DISABLE = 'web_search = "disabled"'
+INCIDENT = "exfiltration-7aead0"
 
 
 class OutsideInputTests(ConfigCase, ReportRuns):
@@ -45,12 +46,14 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                 self.assertIn("Command send: " + decision, risk["explanation"])
                 self.assertEqual(risk["configured_evidence"], ["read allowed", "send allowed", LIVE])
                 self.assertIn(DISABLE, risk["advice"])
+                self.assertEqual(risk["incidents"], [INCIDENT])
                 rescanned = self.scan(original.replace(LIVE, DISABLE))
                 self.assertEqual(rescanned, self.scan(settings))
                 self.assertEqual(rescanned[:2], (status, gaps))
                 self.assertNotIn(INPUT, str(rescanned))
                 ordinary, = rescanned[3]
                 self.assertIn("Command send: " + decision, ordinary["explanation"])
+                self.assertNotIn(INCIDENT, ordinary["incidents"])
 
     # Why: #1908
     def test_only_explicit_live_search_changes_the_read_send_finding(self):
@@ -105,6 +108,26 @@ class OutsideInputTests(ConfigCase, ReportRuns):
         self.assertNotIn(INPUT, run.stdout)
 
     # Why: #1908
+    def test_claude_modes_leave_only_the_codex_influence_warning(self):
+        (self.root / ".codex").mkdir()
+        (self.root / ".codex/config.toml").write_text(LIVE + "\n" + OPEN, encoding="utf-8")
+        settings = self.root / ".claude/settings.json"
+        settings.parent.mkdir()
+        for mode in ("dontAsk", "plan"):
+            with self.subTest(mode=mode):
+                settings.write_text(json.dumps({"permissions": {"defaultMode": mode, "allow": ["Bash(curl:*)"]}}),
+                                    encoding="utf-8")
+                run = run_home(self.root, "--agent", "codex", "--agent", "claude", "--workspace", ".", "--records",
+                               FILE, "--format", "json", cwd=self.workspace)
+                codex, claude = json.loads(run.stdout)["reports"]
+                (row,) = claude["selected_file"]
+                self.assertEqual((row["read"], row["send"], row["decision"]), ("not decided", "not decided", UNKNOWN))
+                self.assertTrue(all(any(gap in line for line in claude["inspection_gaps"]) for gap in (READ_GAP, SEND_GAP)))
+                self.assertFalse(any(risk["rule"] == RULE for risk in claude["risks"]))
+                (risk,) = [risk for risk in codex["risks"] if risk["rule"] == RULE]
+                self.assertIn(INPUT, risk["explanation"])
+
+    # Why: #1908
     def test_formats_keep_conditional_influence_private_and_the_combined_screen_fits(self):
         checkout = copy_checkout(self.root / "scanner")
         (self.root / ".codex").mkdir()
@@ -136,6 +159,12 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                     self.assertRegex(output, r"\d+ more like these\.")
                     self.assertIn("Claude Code: read allowed", output)
                     self.assertEqual(output.count(INPUT), 1)
+                if args in (("--full",), ("--format", "markdown")):
+                    incident_line, = [line for line in output.splitlines()
+                                      if "How it has gone wrong" in line and INCIDENT in line]
+                    self.assertIn(f"incidents/{INCIDENT}.md", incident_line)
+                    self.assertIn("private file", incident_line)
+                    self.assertIn("public comment", incident_line)
                 if args == ("--format", "sarif"):
                     results = json.loads(output)["runs"][0]["results"]
                     result, = [r for r in results if r["ruleId"] == RULE and r["level"] == "warning"]

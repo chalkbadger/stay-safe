@@ -564,12 +564,12 @@ def short_content(runs, startup="", crowded=False):
         for item in selected:
             if "provider" not in item:
                 lines.extend(screen_rows(item["summary"]))
+                if "outside_input" in item:
+                    lines.append(item["outside_input"])
         for line in message_text.screen(selected):
             lines.extend(screen_rows(line))
         for item in report.get("other_projects", ()):
             lines.extend(screen_rows(item["summary"]))
-            if "outside_input" in item:
-                lines.append(item["outside_input"])
     targets = {}
     covered = set()
     counts = lines
