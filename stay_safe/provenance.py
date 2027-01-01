@@ -30,7 +30,7 @@ SOURCE_FILES = (
     "stay_safe/launcher_guard.py", "stay_safe/logins.py",
     "stay_safe/fix.py", "stay_safe/fix_files.py", "stay_safe/fix_json.py",
     "stay_safe/expected_repo.py", "stay_safe/git_objects.py", "stay_safe/repo_locations.py", "stay_safe/save.py",
-    "stay_safe/toml.py",
+    "stay_safe/toml.py", "stay_safe/urls.py",
     "stay_safe/scheduled_launches.py", "stay_safe/startup_summary.py", "stay_safe/short_report.py",
     "stay_safe/windows_readers.py", "stay_safe/chalkbadger_data.py",
     "stay_safe/financial_services.py", "stay_safe/mcp_advisories.py", "stay_safe/mcp_read_only.py",
