@@ -795,7 +795,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
                     if key == MANAGED_BASH_AUTO_APPROVAL:
-                        managed_approval_path = path
+                        managed_approval_path = managed_path_label(document.path)
                         if not isinstance(sandbox[key], bool):
                             reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{labels[document.path]}: sandbox.{key}"))
                         continue
