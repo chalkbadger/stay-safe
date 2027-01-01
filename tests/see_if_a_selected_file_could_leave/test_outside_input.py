@@ -165,7 +165,7 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                     self.assertTrue(all(len(line) <= 80 for line in lines), output)
                     self.assertEqual(len(re.findall(r"^[123]\. ", output, re.M)), 3)
                     self.assertRegex(output, r"\d+ more like these\.")
-                    self.assertIn("Claude Code: read allowed", output)
+                    self.assertIn("Claude can read the selected file", output)
                     self.assertEqual(output.count(INPUT), 1)
                 if args in (("--full",), ("--format", "markdown")):
                     incident_line, = [line for line in output.splitlines()
@@ -177,5 +177,7 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                     results = json.loads(output)["runs"][0]["results"]
                     result, = [r for r in results if r["ruleId"] == RULE and r["level"] == "warning"]
                     output = result["message"]["text"]
-                self.assertIn("Command send: Already approved.", plain(output))
+                expected = ("Codex can read the selected file and send it by command without asking you."
+                            if not args or combined else "Command send: Already approved.")
+                self.assertIn(expected, plain(output))
                 self.assertIn(INPUT, plain(output))

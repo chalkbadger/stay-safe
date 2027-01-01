@@ -343,7 +343,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                     self.assertIn("Your agent could read the selected file and send it out.", result["message"]["text"])
                     self.assertIn(f"Command send: {YOU}", result["message"]["text"])
                 else:
-                    self.assertIn(expected, plain(output))
+                    self.assertIn(expected if args else "Claude can read the selected file. You decide if a command can send it.", plain(output))
                     if args == ():
                         self.assertIn("--agent claude --records FILE --full", output)
                     else:
@@ -399,10 +399,11 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         lines = run.stdout.rstrip("\n").split("\n")
         self.assertLessEqual(len(lines), 24, run.stdout)
         self.assertTrue(all(len(line) <= 80 for line in lines), run.stdout)
-        self.assertIn("The selected file, Codex: command read allowed. Command send: Already approved.", lines)
-        self.assertIn("The selected file, Claude Code: read allowed. Command send: Already approved.", lines)
+        self.assertIn("Codex can read the selected file and send it by command without asking you.", lines)
+        self.assertIn("Claude can read the selected file and send it by command without asking you.", lines)
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, run.stdout)
-        self.assertIn("4 more like these. Claude: Send files: you approved curl", lines)
+        self.assertIn("Claude: Send files: you approved curl", lines)
+        self.assertIn("4 more like these.", run.stdout)
         self.assertIn("--records FILE", run.stdout)
         for private in PRIVATE:
             self.assertNotIn(private, run.stdout)

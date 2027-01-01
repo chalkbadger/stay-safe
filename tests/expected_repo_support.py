@@ -34,7 +34,7 @@ MISMATCH = "Expected repository: the configured origin differs."
 UNKNOWN = "Expected repository: not compared."
 GAP = "Expected repository: "
 RESULTS = (MATCH, MISMATCH, UNKNOWN)
-STARTUP_ACTION = "1. Run a program  you set a hook at startup"
+STARTUP_ACTION = "1. Run a program  the project sets a hook at startup"
 HOOK = {"type": "command", "command": "pwd"}
 ORIGIN = '[remote "origin"]\n\turl = https://github.com/{}/demo\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
 CORE = "[core]\n\trepositoryformatversion = 0\n\tbare = false\n"

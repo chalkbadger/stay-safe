@@ -183,7 +183,7 @@ class MessageTextTests(ConfigCase):
         lines = run.stdout.splitlines()
         self.assertIn("Claude: Gmail email, reply, forward (post): Already approved.", lines)
         self.assertIn("Claude: GitHub issue comment, PR reply (repo): Already approved.", lines)
-        self.assertIn("Gmail asks by default", run.stdout)
+        self.assertNotIn("Gmail asks by default", run.stdout)
         run = run_home(home, "--workspace", ".", "--records", FILE, "--format", "json", cwd=folder)
         codex, claude = json.loads(run.stdout)["reports"]
         self.assertEqual(self.messages(codex), {})
@@ -221,8 +221,10 @@ class MessageTextTests(ConfigCase):
                 for private in ("customers.csv", "Ada Example", "gmailmcp.googleapis.com", str(folder)):
                     self.assertNotIn(private, output + run.stderr)
                 labels = ("Gmail email", "GitHub issue comment") if args else ("Gmail (post) email", "GitHub (repo) issue comment")
-                for expected in (*labels, "Already approved.", "Gmail asks by default",
-                                 "account access", "unchecked"):
+                policy = ("Gmail asks by default", "account access", "unchecked")
+                if not args:
+                    self.assertNotIn("Gmail asks by default", output)
+                for expected in (*labels, "Already approved.", *(policy if args else ())):
                     self.assertIn(expected, plain(output))
 
     # Why: #1908

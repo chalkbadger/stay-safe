@@ -18,6 +18,7 @@ LIVE = 'web_search = "live"\n'
 TOOL = "apps.github.tools.create_issue"
 APPROVE = f'{TOOL}.approval_mode = "approve"\n'
 EDIT = 'apps.github.tools.create_issue.approval_mode = "prompt"'
+SHORT = "A web page could steer what Codex posts to GitHub as you. See --full."
 WARNING = "Live web results could influence what Codex posts through your GitHub account."
 CLAUDE_RULES = ["Bash(curl *)", "Bash(gh api *)", "Bash(python3 *)", "Bash(git push *)", "Bash(npm publish *)"]
 
@@ -46,8 +47,9 @@ class SearchPosting(ConfigCase):
                 self.assertIn("1 risky thing without asking", text)
                 self.assertIn("1. Open a GitHub issue", text)
                 self.assertIn("Also found: 3 more.", text)
-                self.assertEqual(text.count(WARNING), 1, text)
-                self.assertIn(EDIT, text)
+                self.assertEqual(text.splitlines().count(SHORT), 1, text)
+                self.assertNotIn(EDIT, text)
+                self.assertIn(EDIT, self.scan(*args, "--full").stdout)
                 self.assertNotRegex(text, r"(?m)^\d+\. .*Live web")
 
     # Why: #1912
@@ -85,11 +87,12 @@ class SearchPosting(ConfigCase):
                 config = BASE.replace("user", reviewer) + LIVE + APPROVE + tool
                 self.path.write_text(config, encoding="utf-8")
                 before = opening(inspect([self.path]))
-                self.assertIn(EDIT, before)
+                self.assertIn(SHORT, before)
+                self.assertIn(EDIT, render(inspect([self.path])))
                 self.path.write_text(config.replace(APPROVE.strip(), EDIT), encoding="utf-8")
                 report = inspect([self.path])
                 text = opening(report)
-                self.assertNotIn(WARNING, text)
+                self.assertNotIn(SHORT, text)
                 self.assertIn("Live web search", text)
                 self.assertIn(f"Open a GitHub issue  prompt. {issue_decision}", text.splitlines())
                 self.assertIn("Requests to leave the sandbox: " + sandbox_decision, text)
@@ -103,7 +106,7 @@ class SearchPosting(ConfigCase):
                 report = inspect([self.config(BASE + search + "\n" + APPROVE)])
                 text = opening(report)
                 self.assertIn("1. Open a GitHub issue", text)
-                self.assertNotIn(WARNING, text)
+                self.assertNotIn(SHORT, text)
                 if "private-value" in search:
                     self.assertIn("Not checked:", text)
                     self.assertNotIn("private-value", render(report))
@@ -117,7 +120,7 @@ class SearchPosting(ConfigCase):
                 report = inspect([self.config(BASE + LIVE + approval)])
                 text = opening(report)
                 self.assertIn("Live web search", text)
-                self.assertNotIn(WARNING, text)
+                self.assertNotIn(SHORT, text)
                 if opaque in approval:
                     self.assertIn("github.create_issue  approve, service identity not checked", text)
                 for fmt in ("plain", "markdown", "html", "json", "sarif"):
@@ -128,25 +131,29 @@ class SearchPosting(ConfigCase):
         second = self.config(BASE + APPROVE, "second.toml")
         for index, paths in enumerate(([first, second], [second, first]), 1):
             report = inspect(paths)
-            self.assertNotIn(WARNING, opening(report))
+            self.assertNotIn(SHORT, opening(report))
             self.assertNotIn(WARNING, render(report))
             self.assertIn("Open a GitHub issue", opening(report))
             self.assertIn(f"Live web search configured in config-{index}.", opening(report).splitlines())
         first.write_text(BASE + LIVE + APPROVE, encoding="utf-8")
         second.write_text(BASE + LIVE, encoding="utf-8")
         paired = inspect([second, first])
-        for text in (opening(paired), render(paired)):
+        self.assertIn(SHORT, opening(paired).splitlines())
+        self.assertNotIn(EDIT, opening(paired))
+        for text in (render(paired),):
             self.assertEqual(re.findall(r"Live search and issue approval in [^:]+:", text),
                              ["Live search and issue approval in config-2:"])
         second.write_text(BASE + 'web_search="private-value"\n', encoding="utf-8")
         mixed = inspect([second, first])
         self.assertIn("Not checked:", opening(mixed))
-        for text in (opening(mixed), render(mixed)):
+        self.assertIn(SHORT, opening(mixed).splitlines())
+        self.assertNotIn(EDIT, opening(mixed))
+        for text in (render(mixed),):
             self.assertEqual(text.count(WARNING), 1)
             self.assertIn("Live search and issue approval in config-2:", text)
             self.assertNotIn("private-value", text)
         first.write_text(BASE + 'web_search="disabled"\n' + EDIT, encoding="utf-8")
-        self.assertNotIn(WARNING, opening(inspect([first])))
+        self.assertNotIn(SHORT, opening(inspect([first])))
         second.write_text(BASE + LIVE, encoding="utf-8")
         split_prompt = opening(inspect([first, second]))
         self.assertIn("Open a GitHub issue  prompt", split_prompt.splitlines())
@@ -163,14 +170,15 @@ class SearchPosting(ConfigCase):
             self.assertIn(SHARE, text)
             self.assertIn("Claude: Publish code", text)
             self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
-            self.assertEqual(text.count(WARNING), int(mode == "approve"))
+            self.assertEqual(text.count(SHORT), int(mode == "approve"))
             if mode == "approve":
                 self.assertIn("4 risky things", text)
                 self.assertIn("1 more like these", text)
-                self.assertIn(EDIT, text)
+                self.assertNotIn(EDIT, text)
                 full = self.scan("--include-private", "--full")
                 self.assertEqual(full.returncode, 0, full.stderr)
                 self.assertEqual(full.stdout.count(WARNING), 1)
+                self.assertIn(EDIT, full.stdout)
                 self.assertIn(WARNING, full.stdout.split("# Codex configuration")[0])
             else:
                 self.assertIn("Live web search", text)
@@ -198,11 +206,11 @@ class SearchPosting(ConfigCase):
                     self.assertEqual("We couldn't determine who decides." in text, claude_mode == "plan", docs)
                     self.assertEqual("risky things without asking you" in text, claude_mode == "dontAsk", docs)
                     if issue_mode == "approve":
-                        self.assertIn(WARNING, text)
+                        self.assertIn(SHORT, text)
                         self.assertIn("3. Codex: Open a GitHub issue", text)
                     else:
                         self.assertIn("Codex: Open a GitHub issue  prompt. You decide.", text)
-                        self.assertNotIn(WARNING, text)
+                        self.assertNotIn(SHORT, text)
                     lines = (text + result.stderr).splitlines()
                     self.assertLessEqual(len(lines), 24, text)
                     self.assertLessEqual(max(map(len, lines)), 80, text)

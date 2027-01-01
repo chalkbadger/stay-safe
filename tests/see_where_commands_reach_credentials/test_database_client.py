@@ -125,10 +125,12 @@ runpy.run_module("stay_safe", run_name="__main__")
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertFalse(any(value in first.stdout or value in first.stderr for value in PRIVATE))
         first = first.stdout
-        self.assertRegex(first, PAIR)
+        approved = bool(re.search(r"(?m)^\d+\. (Claude: )?Run psql ", first))
+        detail = "could use the database login in your settings" if approved else "DATABASE_URL"
+        self.assertRegex(first, "Run psql[^\n]*" + detail)
         self.assertLessEqual(len(first.splitlines()), 24)
         self.assertTrue(all(len(line) <= 80 for line in first.splitlines()))
-        for word in ("psql", "DATABASE_URL"):
+        for word in ("psql", detail):
             self.assertEqual(first.count(word), 1, first)
         return first
 
@@ -297,7 +299,7 @@ runpy.run_module("stay_safe", run_name="__main__")
                     self.assertEqual("Already approved." in report, approved)
                 with self.subTest(mode=mode, rules=rules, output="short"):
                     screen = self.screen("--agent", "claude")
-                    pair = next(line for line in screen.splitlines() if PAIR.search(line))
+                    pair = next(line for line in screen.splitlines() if "Run psql" in line)
                     if approved:
                         self.assertIn("without asking you", screen, docs)
                         self.assertRegex(pair, r"^\d+\. Run psql")

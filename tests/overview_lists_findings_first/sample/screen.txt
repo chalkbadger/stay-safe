@@ -6,9 +6,7 @@ Your agent can do 4 risky things without asking you:
 3. Delete files            you approved every rm command
 1-3: We couldn't determine who decides. Check PreToolUse group 1, hook 1.
 A hijacked agent could reach other people through your account.
-1 more like these.
-Also found: 2 more.
-Not checked: 1 private settings file.
+1 more like these. 2 other findings. Not checked: 1 private settings file.
 Back up once and keep the first backup out of Git:
 [ -e ~/claude-settings-backup.json ] ||
 (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)
