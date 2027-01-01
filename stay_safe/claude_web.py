@@ -351,9 +351,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
     return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps, interpreter
 
 
-def permission_layers(readers, scopes, resolution, source=None):
+def permission_layers(readers, scopes, resolution, source=None, exclude=()):
     layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
-              if (not source or source == key) and scopes.get(key) != "managed"]
+              if key not in exclude and (not source or source == key) and scopes.get(key) != "managed"]
     layers.sort(key=lambda item: item[0] == "project")
     if resolution and not resolution.uncertain:
         layers.extend(("managed", document.data) for policy in reversed(resolution.chosen)
@@ -686,6 +686,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         groups.setdefault(None, [])
     for source, candidates in groups.items():
         layers, permissions, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        reliable = permission_layers(readers, scopes, resolution, source, may_not_load)[1] if may_not_load else permissions
         auto = auto_mode(layers)
         for risk, rule in candidates:
             if rule in EDIT_RULES and steps(rule, blocks):
@@ -693,7 +694,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if risk and rule in FETCH:
                 risk["_fetch_open"] = rule in web
             if risk and "_github_action" in risk:
-                risk["_github_limits"] = github_limits(risk, rule, permissions, servers, resolution)
+                risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution)
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program

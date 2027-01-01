@@ -353,6 +353,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     cloud_push_notes = []
     memory_sources = set()
     settings_that_may_not_load = set()
+    load_problems = {}
+    if project_unread:
+        load_problems[PROJECT_FOLDER_GAP] = ("Couldn't read .claude/settings.json", "Check the file, then rescan.")
     settings_results, permission_readers = {}, {}
     unread_settings_source = project_unread
     settings_start, settings_gap_start = len(entries), len(gaps)
@@ -368,6 +371,18 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
                                    project_folder=memory_project, http_inputs=http_inputs,
                                    permission_readers=permission_readers, outcome=outcome, blocked_commands=blocked_commands)
+        problems = [gap for gap in missing if gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}")
+                    or gap == f"{source}: {claude.CLEANUP_PERIOD_GAP}"]
+        label = (discovered_files or {}).get(source) or source
+        if problems:
+            settings_that_may_not_load.add(source)
+            fields = [field for field in ("cleanupPeriodDays", "httpProxyPort", "socksProxyPort")
+                      if any(field in gap for gap in problems)]
+            problem = private[source] if outcome["status"] == "skipped" and source in private else problems[0]
+            load_problems[problem] = (f"Claude Code may skip {label}", f"Fix or remove {series(fields)}, then rescan.")
+        elif file_scope == "project" and outcome["status"] == "skipped":
+            problem = private[source] if source in private else missing[0]
+            load_problems[problem] = (f"Couldn't read {label}", "Check the file, then rescan.")
         if source in private and outcome["status"] != "read":
             gaps.append(private[source])
             missing = []
@@ -384,9 +399,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             inputs.add(".claude/setup.mjs")
         elif loader and loader != "missing":
             inputs.skipped(".claude/setup.mjs", f"The loader was {loader}.")
-        null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
-        if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
-            settings_that_may_not_load.add(source)
         if source in settings_that_may_not_load:
             for entry in found:
                 if (entry["name"] == "permissions.disableBypassPermissionsMode"
@@ -502,6 +514,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         mode_omissions.clear()
     gap_notes = resolve_mcp(entries, computer_use, coverage)
     gap_notes.update(hook_notes(entries, gaps))
+    warning = []
+    if load_problems:
+        causes, steps = zip(*load_problems.values())
+        warning = [series(causes, " and ") + ", so this can't tell what your agent can do without asking."]
+        if project_unread or any(source_scopes.get(key) == "project" for key in settings_that_may_not_load):
+            warning += ["A file like this can make an unsafe project look safe.",
+                        "If you didn't write it, find out who did before you open the project."]
+        warning.extend(dict.fromkeys(steps))
+        gap_notes[next(iter(load_problems))] = " ".join(warning)
     instruction_files, recognized_files = {}, {}
     classified = (record for record in instructions if record.kinds is not None or record.place is not None)
     for position, record in enumerate(classified, 1):
@@ -1384,7 +1405,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     prompted, edit_tools, skill_actions, skill_details, skill_commands = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
         unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps, chrome_route)
-    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered)
+    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered, settings_that_may_not_load)
     limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
     if limit:
         report_scope.insert(account_position, limit)
@@ -1545,6 +1566,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
+    report["_load_warning"] = warning
     claude_decisions.label(report, discovered_files)
     return report
 
