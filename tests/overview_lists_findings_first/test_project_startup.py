@@ -56,6 +56,39 @@ class ProjectStartup(ScopeCase):
                     self.assertEqual(lines.count(WARNING), 1, text)
 
     # Why: #1934
+    def test_combined_screen_points_to_the_edit_shown_inline_for_claude(self):
+        agent_home(self.root, claude="{}", codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+        self.config(json.dumps(settings()), self.path)
+        combined = self.scan()
+        self.assertIn(WARNING, combined)
+        self.assertIn("To change these, see the steps in --full.", combined)
+        self.assertIn("See it all: python3 -m stay_safe --full", combined)
+        self.assertNotIn("claude-settings-backup.json", combined)
+        full = self.scan("--full")
+        self.assertIn("cp -i ~/.claude/settings.json ~/claude-settings-backup.json", full)
+        self.assertIn("Rescan. To undo, copy your backup over", full)
+        self.assertIn("cp ~/claude-settings-backup.json ~/.claude/settings.json", full)
+        inline = self.scan("--agent", "claude")
+        self.assertIn(WARNING, inline)
+        self.assertIn("cp -n ~/.claude/settings.json ~/claude-settings-backup.json", inline)
+        self.assertIn("Rescan: python3 -m stay_safe --agent claude", inline)
+        self.assertIn("cp -i ~/claude-settings-backup.json ~/.claude/settings.json", inline)
+        rules = {"Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)",
+                 "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin*)"}
+        for text in (inline, full):
+            block = text.split("claude-settings-backup.json", 1)[1].split("```json\n", 1)[1].split("\n```", 1)[0]
+            self.assertLessEqual(rules, set(json.loads(block)["permissions"]["ask"]))
+
+    # Why: #1934
+    def test_startup_summary_keeps_the_finding_without_the_checkout_pointer(self):
+        agent_home(self.root, claude="{}")
+        self.config(json.dumps(settings()), self.path)
+        summary = self.scan("--agent", "claude", "--startup-summary")
+        self.assertIn("Configured program finding in Claude Code settings.", summary)
+        self.assertNotIn("SessionStart", summary)
+        self.assertNotIn("review with hooks off", summary)
+
+    # Why: #1934
     def test_only_project_commands_matching_startup_get_the_line(self):
         for matcher in ("*", "startup", "startup|resume", "resume", "clear"):
             with self.subTest(matcher=matcher):
