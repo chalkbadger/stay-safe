@@ -21,13 +21,13 @@ class ServerWarning(ConfigCase):
         self.home = agent_home(self.root, claude=json.dumps(DEFAULT), codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
         self.source = copy_checkout(self.root / "scanner")
 
-    def servers(self, package):
+    def servers(self, package, command="uvx"):
         args = [package, "private-argument"]
-        self.config(json.dumps({"mcpServers": {"books": {"command": "uvx", "args": args}}}), self.project / ".mcp.json")
-        self.config('approval_policy="on-request"\nsandbox_mode="workspace-write"\n[mcp_servers.books]\ncommand="uvx"\n'
+        self.config(json.dumps({"mcpServers": {"books": {"command": command, "args": args}}}), self.project / ".mcp.json")
+        self.config(f'approval_policy="on-request"\nsandbox_mode="workspace-write"\n[mcp_servers.books]\ncommand="{command}"\n'
                     f'args={json.dumps(args)}', self.home / ".codex/config.toml")
 
-    def scan(self, *args):
+    def scan(self, *args, status=0):
         command = ["-m", "stay_safe"]
         if "--save" in args:
             command = ["-c", "import sys; sys.stdout.isatty = lambda: True; from stay_safe.cli import main; sys.exit(main())"]
@@ -35,7 +35,7 @@ class ServerWarning(ConfigCase):
                                 env={"HOME": str(self.home), "USERPROFILE": str(self.home), "PATH": os.defpath,
                                      "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath(self.source)},
                                 capture_output=True, text=True, timeout=hang_guard())
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, status, result.stderr)
         self.assertNotIn("private-argument", result.stdout)
         return result.stdout
 
@@ -52,10 +52,55 @@ class ServerWarning(ConfigCase):
                 self.assertIn("Zotero MCP server may still be compromised. Stop it. See --full.", text.partition("1. ")[0])
                 self.assertNotIn("didn't find anything risky", text)
                 if not args:
+                    self.assertIn("Commands can read projects beside this one. Check one: --other-project ../NAME", text)
                     self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                     self.assertRegex(text, r"\d+ more like these\.")
                     self.assertLessEqual(len(text.splitlines()), 24)
                     self.assertLessEqual(max(map(len, text.splitlines())), 80)
+
+    # Why: #1982
+    def test_mysql_warning_points_to_access_advice_without_telling_me_to_stop(self):
+        self.servers("@benborla29/mcp-server-mysql@2.0.9", "npx")
+        for args in (("--agent", "claude"), ("--agent", "codex"), ()):
+            with self.subTest(args=args):
+                text = self.scan(*args)
+                warning = " ".join(text.partition("1. ")[0].split())
+                self.assertIn("Warning: MySQL MCP Server (benborla) 2.0.9", warning)
+                self.assertIn("write files on the database host. See --full.", warning)
+                self.assertNotIn("Stop it.", text)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        self.assertIn("Connect the server as a database account with only SELECT", self.scan("--full"))
+
+    # Why: #1982
+    def test_possibly_skipped_disable_cannot_hide_a_warning(self):
+        self.servers("zotero-mcp-server@0.18.1")
+        folder = self.project / ".claude"
+        folder.mkdir()
+        invalid = {"sandbox": {"network": {"httpProxyPort": None, "socksProxyPort": None}}}
+        disable = {"disabledMcpjsonServers": ["books"]}
+        block = {"deniedMcpServers": [{"serverCommand": ["uvx", "zotero-mcp-server@0.18.1", "private-argument"]}]}
+        args = ("--agent", "claude")
+        for project, user, warned in ((invalid, {}, True), (disable, {}, False),
+                                      ({**invalid, **disable}, {}, True), ({**invalid, **disable}, disable, False),
+                                      (disable, {**invalid, **disable}, False), ({**invalid, **disable}, block, False),
+                                      (disable, invalid, False)):
+            with self.subTest(project=project, user=user):
+                self.config(json.dumps(project), folder / "settings.json")
+                self.config(json.dumps({**DEFAULT, **user}), self.home / ".claude/settings.json")
+                gap = "sandbox" in project or "sandbox" in user
+                text = self.scan(*args, status=2 if gap else 0)
+                self.assertEqual("Warning: Zotero MCP server may still be compromised" in text, warned, text)
+                self.assertEqual("Claude Code may skip" in text, gap)
+                self.assertEqual("then rescan." in text, gap)
+                self.assertLessEqual(len(text.splitlines()), 24)
+                self.assertLessEqual(max(map(len, text.splitlines())), 80)
+                if warned and "disabledMcpjsonServers" in project:
+                    self.assertIn("The server may still be enabled. Stop it. See --full.", " ".join(text.split()))
+                    self.assertIn("Not checked: 1.", text)
+                    full = self.scan(*args, "--full", status=2)
+                    self.assertIn("0 findings", full)
+                    self.assertIn(STOP, full.partition("## Claude Code setup")[2])
 
     # Why: #1982
     def test_affected_advice_leads_each_server_finding(self):

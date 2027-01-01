@@ -190,8 +190,14 @@ def origin_urls(git_checkout):
         check(entries(path) or [], False)
     origin = [(key, value) for (name, sub), key, value in local if (name, sub) == ("remote", "origin")]
     urls = [value for key, value in origin if key == "url"]
-    if len(urls) == 1 and any(key == "pushurl" and value != urls[0] for key, value in origin):
-        raise Unknown(PUSH)
+    if len(urls) == 1:
+        for key, value in reversed(origin):
+            if key != "pushurl":
+                continue
+            if value == "":
+                break
+            if value != urls[0]:
+                raise Unknown(PUSH)
     return urls
 
 

@@ -660,16 +660,15 @@ def project_startup_hook(report):
 
 
 def gap_summary(runs, gaps):
-    detail = count(gaps, "item", "items")
     for report, files in runs:
         if report["inspection_gaps"]:
             source = report["inspection_gaps"][0].partition(":")[0]
             location = files.get(source)
-            if location in (*PROJECT_SETTINGS, USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json",
-                            "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
-                detail += (" in " if gaps == 1 else ". First gap in ") + location
+            if report["harness"] == HARNESS and location in (*PROJECT_SETTINGS, USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json"):
+                detail = count(gaps, "item", "items") + (" in " if gaps == 1 else ". First gap in ")
+                return f"Not checked: {detail}{location}. See --full."
             break
-    return f"Not checked: {detail}. See --full."
+    return f"Not checked: {gaps}."
 
 
 def short_content(runs, startup="", crowded=False, helpers=True):
@@ -717,7 +716,10 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             lines.extend(screen_rows(line))
         for item in report.get("other_projects", ()):
             lines.extend(screen_rows(other_projects.screen(item)))
+    if any(r.get("_broad_reads") and "other_projects" not in r and "selected_file" not in r for r, _ in runs):
+        lines.append("Commands can read projects beside this one. Check one: --other-project ../NAME")
     if not startup:
+        possible = {item["id"]: item for report, _ in runs for item in report.get("_possible_warnings", ())}
         warnings = {}
         for report, _ in runs:
             for risk in report["risks"]:
@@ -725,11 +727,11 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 if matches:
                     total -= 1
                     warnings.update((item["id"], item) for item in matches)
-        for item in warnings.values():
+        for key, item in {**warnings, **possible}.items():
             title = item["title"].removeprefix("Your installed ")
-            lines.extend(screen_rows(f"Warning: {title}. Stop it. See --full."))
-    if any(r.get("_broad_reads") and "other_projects" not in r and "selected_file" not in r for r, _ in runs):
-        lines.append("Commands can read projects beside this one. Check one: --other-project ../NAME")
+            server_uncertainty = "" if key in warnings else " The server may still be enabled."
+            stop = " Stop it." if item["action"].startswith("Stop the server") else ""
+            lines.extend(screen_rows(f"Warning: {title}.{server_uncertainty}{stop} See --full."))
     targets = {}
     covered = set()
     counts = lines

@@ -188,7 +188,7 @@ class FirstScreen(FixCase):
                     path.unlink()
         text = self.screen("--agent", "claude", "--config", str(self.settings), status=2)
         self.assertNotRegex(text, "settings-[0-9]|Rules 1|fictional|…")
-        self.assertIn("Not checked: 1 item", text)
+        self.assertIn("Not checked: 1.", text.splitlines())
         self.write(self.shared, "Bash(git push *)")
         self.assertIn("Not checked: 1.", self.screen(status=2))
 
