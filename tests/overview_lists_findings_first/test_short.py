@@ -427,10 +427,10 @@ class ShortReport(ConfigCase):
                         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
                     elif mode == "approve":
                         self.assertIn("Your agent can do 2 risky things", text)
-                        self.assertIn("1. Run an approved action without a prompt", text)
+                        self.assertIn("1. Use tools on an MCP server", text)
                     else:
                         self.assertIn("Your agent can do 1 risky thing", text)
-                        self.assertNotIn("Run an approved action without a prompt", text)
+                        self.assertNotIn("Use tools on an MCP server", text)
                     self.assertLessEqual(len(text.splitlines()), 24)
                     self.assertLessEqual(max(map(len, text.splitlines())), 80)
                     prefix = "Codex: " if combined else ""

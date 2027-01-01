@@ -13,7 +13,7 @@ from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
-from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered
+from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered, parts
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -128,6 +128,14 @@ def app_prompt(risk):
 def fallback_title(risk):
     title = risk.get("title") or risk.get("_title") or risk["explanation"].partition(". ")[0]
     if "`" in title or not title.isprintable() or len(title) > 68:
+        if risk["rule"] == "automatic_tools":
+            keys = parts(risk["entry"].partition(":")[2])
+            if len(keys) in (2, 4) and keys[0] == "mcp_servers":
+                tool = keys[3] if len(keys) == 4 else "tools"
+                label = f"Use {tool} on the {keys[1]} MCP server"
+                if label.isprintable() and len(label) <= 68:
+                    return label
+            return "Use tools on an MCP server"
         return OVERVIEW_LABELS.get(risk["rule"], "Run an approved action without a prompt")
     return title
 
