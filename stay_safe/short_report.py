@@ -887,11 +887,12 @@ def short_screen(runs, args, crowded=False, helpers=True):
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
+    placeholder_note = "Use the same paths in the same order for the placeholders below."
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or args.records or args.other_project:
         if notice and notice[0] == PRIVATE_SKIPPED:
             lines[0] += " Replace placeholders."
         else:
-            lines.append("Use the same paths in the same order for the placeholders below.")
+            lines.append(placeholder_note)
     private_gap = SHARING_GAP.format(".claude/settings.local.json")
     if notice and notice[0] == PRIVATE_SKIPPED and private_gap in lines:
         lines.remove(private_gap)
@@ -961,4 +962,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
                 joined = f"{screen[index - 1]} {detail}"
                 if len(joined) <= 80 and not re.match(r"\d+\. ", screen[index - 1]):
                     screen[index - 1:index + 1] = [joined]
+    if placeholder_note in screen and not any(rescan in row or other_projects.OPTION in row
+                                              for row in screen[screen.index(placeholder_note) + 1:]):
+        screen.remove(placeholder_note)
     return "\n".join([*screen, ""])
