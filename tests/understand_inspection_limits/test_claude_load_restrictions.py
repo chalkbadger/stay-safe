@@ -150,3 +150,68 @@ class LoadRestrictionTests(ConfigCase):
         self.assertNotIn(str(self.root), text)
         for number, answer in enumerate((UNKNOWN, "Blocked."), 1):
             self.assert_finding(report, "saved_approval", f"settings-{number}:permissions.allow.1", decision=answer)
+
+    # Why: #1954
+    def test_project_container_errors_name_the_field_until_repaired(self):
+        # https://code.claude.com/docs/en/settings#fix-a-broken-settings-file
+        # https://github.com/SchemaStore/schemastore/blob/5e3e9063eb6dc7aec2bbe2cbbf851533610af7b7/src/schemas/json/claude-code-settings.json
+        for field in ("hooks", "permissions", "permissions.allow", "permissions.ask", "permissions.deny",
+                      "sandbox", "sandbox.filesystem", "enabledPlugins"):
+            with self.subTest(field=field):
+                parent, _, key = field.partition(".")
+                data = {parent: {key: False} if key else False}
+                self.shared.write_text(json.dumps(data), encoding="utf-8")
+                text = " ".join(self.scan().split())
+                self.assertTrue(text.startswith(f"Claude Code may skip .claude/settings.json, {LIMIT}"), text)
+                self.assertIn(f"Fix or remove `{field}`, then rescan.", text)
+        self.shared.write_text('{"enabledPlugins":{}}', encoding="utf-8")
+        self.assertNotIn(LIMIT, self.scan(status=0))
+
+    # Why: #1954
+    def test_project_container_warning_in_full_reports_and_before_combined_actions(self):
+        self.user.write_text(json.dumps({"permissions": {"defaultMode": "auto", **ALLOW}}), encoding="utf-8")
+        self.shared.write_text('{"permissions":{"ask":false}}', encoding="utf-8")
+        for fmt in ("combined", "terminal", "markdown", "json", "sarif", "html"):
+            with self.subTest(fmt=fmt):
+                raw = (self.scan(combined=True) if fmt == "combined" else self.scan("--save") if fmt == "html"
+                       else self.scan("--full") if fmt == "terminal" else self.scan("--format", fmt))
+                text = " ".join(raw.split()).replace("`", "")
+                self.assertIn(f"Claude Code may skip .claude/settings.json, {LIMIT}", text)
+                self.assertIn("Fix or remove permissions.ask, then rescan.", text)
+                if fmt == "combined":
+                    self.assertLess(text.index(LIMIT), text.index("1. Codex"))
+                    self.assertEqual(re.findall(r"^(\d+)\. ", raw, re.M), ["1", "2", "3"])
+                    self.assertIn("more like these", text)
+                    self.assertLessEqual(len(raw.splitlines()), 24)
+                    self.assertLessEqual(max(map(len, raw.splitlines())), 80)
+
+    # Why: #1954
+    def test_project_local_container_warning_requires_private_inclusion(self):
+        local = self.shared.with_name("settings.local.json")
+        local.write_text('{"hooks":[]}', encoding="utf-8")
+        self.assertNotIn(LIMIT, self.scan())
+        text = " ".join(self.scan("--include-private").split())
+        self.assertIn("Claude Code may skip .claude/settings.local.json", text)
+        self.assertIn("Fix or remove `hooks`, then rescan.", text)
+
+    # Why: #1954
+    def test_individual_errors_and_nonproject_containers_do_not_warn_about_file_loading(self):
+        for data in ({"permissions": {"ask": [False]}}, {"hooks": {"UnknownEvent": []}},
+                     {"enabledPlugins": {"sample": []}}):
+            with self.subTest(data=data):
+                self.shared.write_text(json.dumps(data), encoding="utf-8")
+                self.assertNotIn(LIMIT, self.scan())
+        self.shared.write_text('{"hooks":[]}', encoding="utf-8")
+        self.assertNotIn(LIMIT, self.scan("--config", str(self.shared)))
+        self.shared.write_text("{}", encoding="utf-8")
+        self.user.write_text('{"hooks":[]}', encoding="utf-8")
+        self.assertNotIn(LIMIT, self.scan())
+
+    # Why: #1954
+    def test_project_container_error_leaves_a_deny_uncertain(self):
+        self.user.write_text(json.dumps({"permissions": ALLOW}), encoding="utf-8")
+        for extra, answer, status in (({"ask": False}, UNKNOWN, 2), ({"ask": []}, "Blocked.", 0)):
+            with self.subTest(extra=extra):
+                self.shared.write_text(json.dumps({"permissions": {**DENY, **extra}}), encoding="utf-8")
+                report = json.loads(self.scan("--format", "json", status=status))
+                self.assert_finding(report, "saved_approval", "settings-1:permissions.allow.1", decision=answer)
