@@ -631,7 +631,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             lines.extend(screen_rows(line))
         for item in report.get("other_projects", ()):
             lines.extend(screen_rows(other_projects.screen(item)))
-    if any(report.get("_broad_reads") and "other_projects" not in report for report, _ in runs):
+    if any(r.get("_broad_reads") and "other_projects" not in r and "selected_file" not in r for r, _ in runs):
         lines.extend(["Commands can read projects beside this one without asking.", "Check a folder with --other-project ../NAME."])
     targets = {}
     covered = set()
