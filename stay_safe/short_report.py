@@ -41,7 +41,7 @@ def continued(command):
     mark = " `" if os.name == "nt" else " \\"
     cut = len(command)
     while len(command) > 80 and cut > 0:
-        cut = command.rfind(" " + other_projects.OPTION, 0, cut)
+        cut = command.rfind(" --", 0, cut)
         if 0 < cut and len(command[:cut]) + len(mark) <= 80:
             return [command[:cut] + mark, "  " + command[cut + 1:]]
     return [command]
@@ -648,7 +648,9 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         for line in message_text.screen(selected):
             lines.extend(screen_rows(line))
         for item in report.get("other_projects", ()):
-            lines.extend(screen_rows(item["summary"]))
+            lines.extend(screen_rows(other_projects.screen(item)))
+    if any(r.get("_broad_reads") and "other_projects" not in r and "selected_file" not in r for r, _ in runs):
+        lines.append("Commands can read projects beside this one. Check one: --other-project ../NAME")
     targets = {}
     covered = set()
     counts = lines
@@ -959,7 +961,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
         return short_screen(runs, args, crowded=True, helpers=helpers)
-    if len(screen) > 24 and any(report.get("_project_container_error") for report, _ in runs):
+    if len(screen) > 24 and (args.other_project or any(r.get("_project_container_error") or r.get("_broad_reads") for r, _ in runs)):
         screen = list(filter(bool, screen))
         for index in range(len(screen) - 1, 0, -1):
             if len(screen) <= 24:
