@@ -41,7 +41,7 @@ class ShortReport(ConfigCase):
                 text = result.stdout
                 self.assertEqual(result.returncode, status, text + result.stderr)
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"], text)
-                self.assertIn("1 more like these", text)
+                self.assertIn(f"{1 if status else 2} more like these", text)
                 self.assertIn(expected, text)
                 self.assertNotIn("didn't find anything risky", text)
                 self.assertIn("Codex CLI", text)
@@ -131,7 +131,7 @@ class ShortReport(ConfigCase):
                 self.assertIn("1. Claude: Run any code", text)
                 self.assertIn("A hijacked agent could reach other people", text)
                 self.assertIn("Claude: Delete files", text)
-                self.assertIn("1 more like these." if extra else "3. Claude: Send your files out", text)
+                self.assertIn("2 more like these." if extra else "3. Claude: Send your files out", text)
                 self.assertIn("curl and GitHub CLI", text)
                 self.assertIn("--full", text)
                 self.assertLessEqual(len(text.splitlines()), 24)
@@ -206,6 +206,55 @@ class ShortReport(ConfigCase):
                 self.assertEqual("GitHub CLI" in result.stdout, not extra)
                 self.assertEqual("couldn't fully check settings-2" in result.stdout, bool(extra))
 
+    # Why: #1874
+    def test_release_skill_edit_fits_beside_three_actions_and_overflow(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                   codex='approval_policy="on-request"\nsandbox_mode="workspace-write"\napprovals_reviewer="user"')
+        location = ".claude/skills/release/SKILL.md"
+        skill = self.project / location
+        skill.parent.mkdir(parents=True)
+        for extra in ("", " Bash(node *) Bash(rm *) Read(~/.ssh/**)"):
+            skill.write_text(f"---\nname: release\nallowed-tools: Bash(git push *){extra}\n---\n", encoding="utf-8")
+            result = self.scan() if extra else self.scan("--agent", "claude")
+            text = result.stdout
+            self.assertEqual(result.returncode, 0, text + result.stderr)
+            self.assertRegex(text, "Publish code +a skill approves it while in use")
+            self.assertIn("Narrow or remove allowed-tools in " + location, text)
+            self.assertLessEqual(len((text + result.stderr).splitlines()), 24)
+            self.assertLessEqual(max(map(len, text.splitlines())), 80)
+            if extra:
+                self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
+                self.assertIn("2 more like these.", text)
+            else:
+                self.assertIn("Your agent can do 1 risky thing without asking you:", text)
+
+        (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        skill.write_text("---\nname: release\nallowed-tools: Bash(git push *)\n---\n", encoding="utf-8")
+        combined = self.scan()
+        self.assertEqual(combined.returncode, 0, combined.stdout)
+        self.assertIn("Narrow or remove allowed-tools in " + location, combined.stdout)
+        self.assertEqual(combined.stdout.count("Another AI decides."), 2, combined.stdout)
+        lines = (combined.stdout + combined.stderr).splitlines()
+        self.assertLessEqual(len(lines), 24)
+        self.assertLessEqual(max(map(len, lines)), 80)
+
+        (self.home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        other = self.home / ".claude/skills/other/SKILL.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("---\nallowed-tools: Bash(node *)\n---\n", encoding="utf-8")
+        for case in ("two files", "one long path"):
+            with self.subTest(case=case):
+                if case == "one long path":
+                    other.unlink()
+                    skill.parent.rename(skill.parent.with_name("release-packages-for-distribution"))
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("Publish code", result.stdout)
+                self.assertEqual("Run any code" in result.stdout, case == "two files")
+                self.assertIn("Narrow or remove allowed-tools in the skill files listed in --full.", result.stdout)
+                self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+                self.assertLessEqual(len(result.stdout.splitlines()), 24)
+
     # Why: #466
     def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
         settings = self.home / ".claude/settings.json"
@@ -275,15 +324,12 @@ class ShortReport(ConfigCase):
                     text = result.stdout
                     self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertIn("Not checked: 2.", text)
-                    if combined or mode == "approve":
-                        self.assertIn("Also found: 3 more.", text)
-                    else:
-                        self.assertIn("Also found: 3 findings in Codex settings.", text)
+                    self.assertIn("Also found: 2 more.", text)
                     self.assertNotIn(app, text)
                     self.assertNotIn("Open a GitHub issue", text)
                     if combined:
-                        count = 5 if mode == "approve" else 4
-                        overflow = 2 if mode == "approve" else 1
+                        count = 6 if mode == "approve" else 5
+                        overflow = 3 if mode == "approve" else 2
                         self.assertIn(f"Your agent can do {count} risky things", text)
                         self.assertIn(f"{overflow} more like these.", text)
                         self.assertIn("1. Claude: " + WORM, text)
@@ -291,10 +337,10 @@ class ShortReport(ConfigCase):
                         self.assertIn("3. Claude: Post a GitHub issue comment", text)
                         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
                     elif mode == "approve":
-                        self.assertIn("Your agent can do 1 risky thing", text)
+                        self.assertIn("Your agent can do 2 risky things", text)
                         self.assertIn("1. Run an approved action without a prompt", text)
                     else:
-                        self.assertNotIn("Your agent can do", text)
+                        self.assertIn("Your agent can do 1 risky thing", text)
                         self.assertNotIn("Run an approved action without a prompt", text)
                     self.assertLessEqual(len(text.splitlines()), 24)
                     self.assertLessEqual(max(map(len, text.splitlines())), 80)
@@ -408,6 +454,8 @@ class ShortReport(ConfigCase):
                             self.assertRegex(text, merge_title + " +approved through MCP")
                         else:
                             self.assertIn(prefix + merge_title + "  " + state, text)
+                        if prefix:
+                            expected.append("Codex: Read tokens your terminal passes to commands")
                         self.assertEqual(rows, expected)
                         self.assertEqual(text.count(merge_title), 1)
                         if expected:
@@ -595,11 +643,11 @@ class ShortReport(ConfigCase):
                 self.assertEqual(result.stdout.count("Open a GitHub issue"), 1)
                 self.assertNotIn("github.create_issue", result.stdout)
                 if state == "approved":
-                    self.assertIn("Your agent can do 1 risky thing without asking you:", result.stdout)
-                    self.assertIn("Also found: 3 more.", result.stdout)
+                    self.assertIn("Your agent can do 2 risky things without asking you:", result.stdout)
+                    self.assertIn("Also found: 2 more.", result.stdout)
                 elif state == "prompt":
-                    self.assertNotIn("Your agent can do", result.stdout)
-                    self.assertIn("Also found: 3 findings in Codex settings.", result.stdout)
+                    self.assertIn("Your agent can do 1 risky thing", result.stdout)
+                    self.assertIn("Also found: 2 more.", result.stdout)
 
     # Why: #1884
     def test_mixed_github_actions_keep_priority_limit_and_screen_size(self):
@@ -612,9 +660,9 @@ class ShortReport(ConfigCase):
         text = self.scan().stdout
         self.assertTrue(text.startswith("Someone else could control"), text)
         self.assertIn("1. Claude: " + WORM, text)
-        self.assertIn("4 risky things", text)
-        self.assertIn("1 more like these", text)
-        self.assertIn("Also found: 3 more.", text)
+        self.assertIn("5 risky things", text)
+        self.assertIn("2 more like these", text)
+        self.assertIn("Also found: 2 more.", text)
         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
         self.assertIn("Claude: Merge a GitHub pull request", text)
         self.assertRegex(text, r"(?m)^Codex: Open a GitHub issue +prompt")
@@ -822,7 +870,7 @@ class ShortReport(ConfigCase):
                    codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
         self.project_startup("node .github/setup.js", env={"ANTHROPIC_BASE_URL": "https://fixture.invalid"})
         self.config("{}", self.project / ".claude/settings.local.json")
-        for args, prefix, actions, other in ((("--agent", "claude"), "", 4, 1), ((), "Claude: ", 5, 3)):
+        for args, prefix, actions, other in ((("--agent", "claude"), "", 4, 1), ((), "Claude: ", 6, 2)):
             with self.subTest(args=args):
                 result = self.scan(*args)
                 self.assertEqual(result.returncode, 2, result.stderr)
@@ -851,7 +899,7 @@ class ShortReport(ConfigCase):
         lines = result.stdout.splitlines()
         self.assertTrue(lines[0].startswith("Someone else could control"))
         self.assertLess(lines.index("Included your private approvals from this project."),
-                        lines.index("Your agent can do 5 risky things without asking you:"))
+                        lines.index("Your agent can do 6 risky things without asking you:"))
         self.assertIn("1. " + worm_line("Claude: "), lines)
         self.assertIn("Full: python3 -m stay_safe --agent claude --agent codex --include-private --full", lines)
         self.assertLessEqual(len(lines), 24)
@@ -1325,11 +1373,11 @@ class ShortReport(ConfigCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 text = result.stdout
                 self.check_warning_screen(text)
-                self.assertIn(f"Your agent can do {3 + combined} risky things", text)
+                self.assertIn(f"Your agent can do {3 + 2 * combined} risky things", text)
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                 self.assertIn("Run any code", text)
                 self.assertIn("Publish code", text)
-                self.assertEqual("1 more like these." in text, combined)
+                self.assertEqual("2 more like these." in text, combined)
                 self.assertEqual(json.loads(text.split("```json\n")[1].split("\n```")[0])["permissions"]["ask"],
                                  rules[:2] if combined else rules)
                 self.assertEqual(text.count("A hijacked agent could reach other people through your account."), 1)
@@ -1398,7 +1446,8 @@ class ShortReport(ConfigCase):
                 output = self.scan("--config", str(path)).stdout
                 self.assertIn(phrase, output)
                 self.assertNotIn("Change project files", output)
-                self.assertEqual("Your agent can do" in output, (mode, approval) != ("workspace-write", "on-request"))
+                self.assertIn("Your agent can do", output)
+                self.assertEqual("1. Run" in output, (mode, approval) != ("workspace-write", "on-request"))
         sample = Path(__file__).with_name("sample")
         agent_home(self.root, claude=(sample / "user.json").read_text(),
                    codex='approval_policy="never"\nsandbox_mode="danger-full-access"')
@@ -1406,8 +1455,8 @@ class ShortReport(ConfigCase):
         (self.project / ".claude/settings.json").write_bytes((sample / "project.json").read_bytes())
         (self.project / ".mcp.json").write_bytes((sample / "mcp.json").read_bytes())
         output = self.scan().stdout
-        self.assertIn("Your agent can do 5 risky things without asking you:", output)
-        self.assertIn("2 more like these", output)
+        self.assertIn("Your agent can do 6 risky things without asking you:", output)
+        self.assertIn("3 more like these", output)
         self.assertEqual(len(re.findall(r"^\d+\. (Claude|Codex):", output, re.M)), 3)
         self.assertNotIn("Bash(rm *)", output)
 
@@ -1450,8 +1499,8 @@ class ShortReport(ConfigCase):
             "cc-default.json": (0, "6 findings"), "cc-hooks-mcp.json": (2, "Edit files"),
             "cc-http-hook-allowlist.json": (2, "Send hook data"), "cc-pretool-hooks.json": (2, "Send hook data"),
             "cc-discovery": (1, "before a tool call"), "cc-multi-warning": (1, "at startup"),
-            "codex-default.toml": (0, "1 finding"), "codex-profile.toml": (1, "Run any command"),
-            "codex-ww.toml": (1, "Reach the network"),
+            "codex-default.toml": (1, "Read tokens your terminal passes to commands"), "codex-profile.toml": (2, "Run any command"),
+            "codex-ww.toml": (2, "Reach the network"),
         }
         fixtures = ROOT / "tests/report_size_fixtures"
         self.assertEqual(set(expected), {path.name for path in fixtures.iterdir()})
@@ -1617,7 +1666,7 @@ class ShortReport(ConfigCase):
         self.assertIn("Run any code", mixed)
         self.assertNotIn(clear, mixed)
         agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
-        self.assertIn("1 approval runs without asking.", report(["Bash(docker run *)"]))
+        self.assertIn("1 other approval runs without asking.", report(["Bash(docker run *)"]))
         settings.write_text('{"permissions":{"allow":["Bash(sudo *)"]')
         unread = self.scan().stdout
         self.assertTrue(unread.startswith("Couldn't read"), unread)
@@ -1783,7 +1832,8 @@ class ShortReport(ConfigCase):
         self.assertNotIn("HTTPS_PROXY", text)
         self.assertNotIn("openai_base_url", text)
         self.assertNotIn("private-", text)
-        self.assertIn("Also found:", text)
+        self.assertNotIn("Also found:", text)
+        self.assertIn("Codex: Read tokens your terminal passes to commands", text)
 
     # Why: #1865
     def test_project_warning_leads_once_and_keeps_gaps_and_actions(self):
@@ -1837,14 +1887,14 @@ class ShortReport(ConfigCase):
                     self.assertEqual(text.count("turns off the sandbox"), bool(setting))
                     if setting:
                         self.assertIn("config-1 turns off the sandbox. We can't tell if Codex asks first.", text)
-                    self.assertNotIn("without asking", text)
-                    self.assertIn("Also found: 1 finding in Codex settings.", text)
+                    self.assertEqual(re.findall(r"^\d+\. (.+?)  ", text, re.M), ["Read tokens your terminal passes to commands"])
+                    self.assertNotIn("Also found:", text)
 
     # Why: #1870
     def test_each_reported_sandbox_off_is_visible_once_across_approval_policies(self):
         rows = {
-            '"never"': "1. Run any command anywhere on your computer  no prompts or sandbox",
-            '"on-request"': "1. Run commands with no sandbox  you allowed full access",
+            '"never"': "1. Run any command anywhere on your computer     no prompts or sandbox",
+            '"on-request"': "1. Run commands with no sandbox                  you allowed full access",
         }
         granular = ("{granular={sandbox_approval=false,rules=false,mcp_elicitations=false,"
                     "request_permissions=false,skill_approval=false}}")
@@ -1860,18 +1910,23 @@ class ShortReport(ConfigCase):
                     if policy in rows:
                         self.assertIn(rows[policy], text.splitlines())
                         self.assertNotIn("turns off the sandbox", text)
-                        self.assertIn(f"Also found: {len(risks) - 2} more.", text)
+                        if len(risks) > 3:
+                            self.assertIn(f"Also found: {len(risks) - 3} more.", text)
+                        else:
+                            self.assertEqual(len(risks), 3)
+                            self.assertNotIn("Also found:", text)
                     else:
                         self.assertIn("config-1 turns off the sandbox. We can't tell if Codex asks first.", text)
-                        self.assertNotIn("without asking", text)
-                        self.assertIn(f"Also found: {len(risks) - 1} finding", text)
+                        self.assertEqual(re.findall(r"^\d+\. (.+?)  ", text, re.M), ["Read tokens your terminal passes to commands"])
+                        self.assertEqual(len(risks), 2)
+                        self.assertNotIn("Also found:", text)
                     self.assertEqual(text.count("sandbox"), 1)
 
         agent_home(self.root, codex='sandbox_mode="danger-full-access"\napproval_policy="untrusted"')
         text = self.scan("--agent", "codex").stdout
         self.check_warning_screen(text)
         self.assertIn("Your Codex settings turn off the sandbox. We can't tell if Codex asks first.", text)
-        self.assertNotIn("without asking", text)
+        self.assertEqual(re.findall(r"^\d+\. (.+?)  ", text, re.M), ["Read tokens your terminal passes to commands"])
 
     # Why: #1870
     def test_visible_sandbox_rows_cover_only_their_own_snapshots(self):
@@ -1890,13 +1945,13 @@ class ShortReport(ConfigCase):
                 self.check_warning_screen(text)
                 self.assertEqual(text.count("no prompts or sandbox"), 1)
                 self.assertEqual(re.findall(r"^(config-\d+) turns off the sandbox", text, re.M), warnings)
-                self.assertIn(f"Also found: {other} more.", text)
+                self.assertIn(f"Also found: {other - 2} more.", text)
         second = self.config(off, "second.toml")
         text = self.scan("--agent", "codex", "--config", str(self.config(off)), "--config", str(second)).stdout
         self.check_warning_screen(text)
         for source in ("config-1", "config-2"):
             self.assertEqual(text.count(source + " turns off the sandbox"), 1)
-        self.assertIn("Also found: 2 findings in Codex settings.", text)
+        self.assertNotIn("Also found:", text)
 
     # Why: #1870
     def test_sandbox_hidden_beyond_three_actions_stays_on_screen(self):
@@ -2040,8 +2095,11 @@ class ShortReport(ConfigCase):
                 args = ("--agent", agent.lower(), "--config", str(path))
                 text = self.scan(*args).stdout
                 risks = json.loads(self.scan(*args, "--format", "json").stdout)["risks"]
-                other = sum(r["rule"] not in ("model_gateway", "unrestricted_filesystem") for r in risks)
-                self.assertIn(f"Also found: {other} finding", text)
+                other = sum(r["rule"] not in ("model_gateway", "unrestricted_filesystem", "environment_inheritance") for r in risks)
+                if other:
+                    self.assertIn(f"Also found: {other} finding", text)
+                else:
+                    self.assertNotIn("Also found:", text)
                 self.assertIn(f"These settings can send {agent}'s requests through another server,", text)
                 self.assertIn(f"Don't recognize these? Remove them before you start {agent}.", text)
                 self.assertIn(f"  {label}:", text)

@@ -6,8 +6,8 @@ import stat
 import sys
 
 from .provenance import Inventory
-from . import (chalkbadger_data, claude_report, claude_skills, claude_startup, expected_repo, launcher_guard, mcp_advisories,
-               scheduled_launches)
+from . import (chalkbadger_data, claude_report, claude_skills, claude_startup, disclosure, expected_repo, launcher_guard,
+               mcp_advisories, other_projects, scheduled_launches, selected_file)
 from .codex import (REQUIREMENTS_FILE, codex_home_override, public_name, series, read_legacy_requirements,
                     read_system_requirements, user_home)
 from .codex_instructions import project_configs, project_folders
@@ -516,7 +516,8 @@ def claude_instructions(references, sources=None):
 
 def claude_run(home, label, status, path, local_gaps, project_gap, required, has_mcp=False, has_local=False,
                root_gap=None, root=None, skill_entries=(), skill_commands=(), skill_grants=(), skill_gaps=(), skill_launches=(), references=None,
-               check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False, include_private=False, rerun=None):
+               check_launcher=True, advisories=None, sources=None, private_starts=None, fixing=False, include_private=False, rerun=None,
+               selected=None, others=None):
     sources = sources or Inventory()
     if status not in ("missing", "directory"):
         sources.skipped(label, "Could not open the settings directory.")
@@ -557,6 +558,7 @@ def claude_run(home, label, status, path, local_gaps, project_gap, required, has
     gaps.extend(unchecked)
     mcp_files = [(claude_report.MCP_FILE, Path(claude_report.MCP_FILE))] if has_mcp else []
     return claude_report.inspect(paths, discovered=True, scopes=scopes, gaps=gaps, discovered_files=files, fixing=fixing, private=private, rerun=rerun,
+                                 selected=selected, others=others,
                                  private_starts=private_starts, plugin_home=(home if status == "directory" else None, label),
                                  mcp_files=mcp_files + parents, instructions=instructions, account_file=account_file(home),
                                  has_local=has_local, memory_project=memory_project,
@@ -607,8 +609,9 @@ def claude_skill_scan(home=None, sources=None, *, commands=None, grants=None):
     return entries, gaps, launches, references
 
 
-def discover_runs(args, agents, *, check_launcher=True, advisories=None, fixing=False):
-    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories, fixing=fixing)
+def discover_runs(args, agents, *, check_launcher=True, advisories=None, fixing=False, selected=None, others=None):
+    runs = discovered_agent_reports(args, agents, check_launcher=check_launcher, advisories=advisories, fixing=fixing,
+                                    selected=selected, others=others)
     if check_launcher and os.environ.get("CLAUDE_CODE_REMOTE") != "true":
         shared = Inventory()
         note, gap = launcher_guard.inspect(shared)
@@ -622,20 +625,22 @@ def discover_runs(args, agents, *, check_launcher=True, advisories=None, fixing=
     return runs
 
 
-def discovered_agent_reports(args, agents, *, check_launcher, advisories, private_starts=None, fixing=False):
+def discovered_agent_reports(args, agents, *, check_launcher, advisories, private_starts=None, fixing=False,
+                             selected=None, others=None):
     if agents == ["codex"]:
-        return [codex_run(args, advisories=advisories)]
+        return [codex_run(args, advisories=advisories, selected=selected, others=others)]
     sources = Inventory()
     skill_commands, skill_grants = [], []
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
         path = Path(".claude/settings.json")
         files = {"settings-1": str(path)}
-        runs = [codex_run(args, advisories=advisories)] if "codex" in agents or args.workspace is not None else []
+        runs = [codex_run(args, advisories=advisories, selected=selected, others=others)] if "codex" in agents or args.workspace is not None else []
         skill_entries, skill_gaps, launches, references = claude_skill_scan(sources=sources, commands=skill_commands, grants=skill_grants)
         report = claude_report.inspect([path], discovered=True, scopes=["project"], discovered_files=files, cloud=True,
                                        skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants,
                                        project_entries=launches, gaps=skill_gaps,
-                                       launch_references=references, advisories=advisories, sources=sources)
+                                       launch_references=references, advisories=advisories, sources=sources,
+                                       selected=selected, others=others)
         return [*runs, (report, files)]
     home, label, status = claude_home()
     skill_entries, skill_gaps, skill_launches, references = claude_skill_scan(
@@ -678,11 +683,13 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
                                  include_private=include_private, rerun=rerun,
                                  skill_entries=skill_entries, skill_commands=skill_commands, skill_grants=skill_grants, skill_gaps=skill_gaps,
                                  skill_launches=skill_launches, references=references,
-                                 check_launcher=check_launcher, advisories=advisories, sources=sources)
+                                 check_launcher=check_launcher, advisories=advisories, sources=sources,
+                                 selected=selected, others=others)
         runs.append(claude_scan)
         managed_bypass_path = claude_scan[0].get("_managed_bypass_path")
     if include_codex:
-        runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path))
+        runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path, selected=selected,
+                                 others=others))
     return runs
 
 
@@ -740,6 +747,12 @@ def main(argv=None):
     parser.add_argument("--workspace", action="append", metavar="DIR",
                         help="Check project MCP declarations and compare Codex extra writable folders with this project's .codex directory.")
     parser.add_argument("--rules", action="append", metavar="FILE", help="Inspect one saved-rules file independently.")
+    parser.add_argument("--records", action="append", metavar="FILE",
+                        help="Check whether each agent could read this project-relative file and send it out by "
+                             "command. The file is never opened.")
+    parser.add_argument("--other-project", action="append", metavar="../NAME",
+                        help="Check whether code run in this project could read this folder beside it; repeat for "
+                             "more. The folder is never opened or listed.")
     parser.add_argument("--agent", action="append", choices=AGENTS,
                         help="Check this coding agent; repeat for both. With no files selected, inspect the agent folders found.")
     parser.add_argument("--fail-on-findings", action="store_true",
@@ -819,6 +832,8 @@ def main(argv=None):
         parser.exit(1, "--workspace checks Codex settings only.\n")
     if args.rules and "claude" in agents:
         parser.exit(1, "--rules reads Codex files only.\n")
+    selected = selected_target(parser, args, argv, agents)
+    others = other_targets(parser, args, argv, agents)
     shared = Inventory()
     advisories = mcp_advisories.load(args.mcp_advisories, shared)
     if args.config or args.rules:
@@ -827,9 +842,14 @@ def main(argv=None):
             hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
             runs = [(claude_report.inspect(paths, hosted=hosted, advisories=advisories), {})]
         else:
-            runs = [codex_run(args, advisories=advisories)]
+            runs = [codex_run(args, advisories=advisories, selected=selected, others=others)]
     else:
-        runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories)
+        runs = discover_runs(args, agents, check_launcher=not startup_summary, advisories=advisories, selected=selected,
+                             others=others)
+    if selected is not None:
+        mark_skipped(runs)
+    if others is not None:
+        other_projects.mark_skipped(runs)
     chalkbadger_data.check(runs, selected=args.data, download=args.fetch_data)
     if args.data is not None or args.fetch_data:
         label = "Selected chalkbadger data" if args.data is not None else "Downloaded chalkbadger data"
@@ -875,6 +895,93 @@ def main(argv=None):
     return status
 
 
+def selected_target(parser, args, argv, agents):
+    selected_file.GUARD.set(None, None, None)
+    if args.records is None:
+        return None
+    if not selected_file.spelled_out(argv):
+        parser.exit(1, selected_file.FULL)
+    if len(args.records) != 1:
+        parser.exit(1, selected_file.ONE)
+    pieces = selected_file.parts(args.records[0])
+    if pieces is None:
+        parser.exit(1, selected_file.INVALID)
+    files = args.config or args.rules
+    if args.workspace is None and (files or agents == ["codex"]):
+        parser.exit(1, selected_file.NEEDS_ROOT)
+    roots = [Path(args.workspace)] if args.workspace is not None else []
+    if not files and agents != ["codex"]:
+        roots.append(Path("."))
+    try:
+        separate = len({selected_file.identity(root) for root in roots}) > 1
+    except OSError:
+        separate = False
+    if separate:
+        parser.exit(1, selected_file.ROOTS)
+    for root in roots:
+        if error := selected_file.locate(root, pieces):
+            parser.exit(1, error)
+    try:
+        target = roots[0].joinpath(*pieces)
+        info = target.lstat()
+        selected_file.GUARD.set((info.st_dev, info.st_ino), selected_file.identity(target.parent), pieces[-1])
+    except OSError:
+        parser.exit(1, selected_file.UNREADABLE)
+    for value in (*(args.config or ()), *(args.rules or ()), args.mcp_advisories, args.data):
+        try:
+            same = value is not None and selected_file.identity(value) == selected_file.GUARD.target
+        except OSError:
+            same = False
+        if same:
+            parser.exit(1, selected_file.INPUT)
+    return pieces
+
+
+def other_targets(parser, args, argv, agents):
+    other_projects.FOLDERS.set(())
+    if args.other_project is None:
+        return None
+    if not other_projects.spelled_out(argv, len(args.other_project)):
+        parser.exit(1, other_projects.FULL)
+    names = [other_projects.folder_name(value) for value in args.other_project]
+    if None in names:
+        parser.exit(1, other_projects.INVALID)
+    if len(set(names)) != len(names):
+        parser.exit(1, other_projects.REPEATED)
+    files = args.config or args.rules
+    if args.workspace is None and (files or agents == ["codex"]):
+        parser.exit(1, other_projects.NEEDS_ROOT)
+    roots = [Path(args.workspace)] if args.workspace is not None else []
+    if not files and agents != ["codex"]:
+        roots.append(Path("."))
+    inputs = [*(args.config or ()), *(args.rules or ()), *([args.workspace] if args.workspace is not None else ()),
+              *([args.mcp_advisories] if args.mcp_advisories else ()), *([args.data] if isinstance(args.data, str) else ()),
+              SYSTEM]
+    if not files:
+        account = user_home()
+        inputs += [path for path in (account, os.environ.get("CLAUDE_CONFIG_DIR"), codex_home_override()) if path]
+    for root in roots:
+        for name in names:
+            folder = other_projects.place(root, name)
+            if any(other_projects.within(path, folder) for path in inputs):
+                parser.exit(1, other_projects.OVERLAP)
+    for root in roots:
+        for name in names:
+            if error := other_projects.locate(root, name):
+                parser.exit(1, error)
+    other_projects.FOLDERS.set(other_projects.selected_places(roots, names))
+    return names
+
+
+def mark_skipped(runs):
+    hits = selected_file.GUARD.hits
+    codex = sum(report.get("_selected_hits", 0) for report, _ in runs)
+    for report, _ in runs:
+        own = report.get("_selected_hits", 0) if report["harness"] == "Codex" else hits - codex
+        if own and "selected_file" in report:
+            disclosure.skip(report)
+
+
 def closing_line(runs, format_name):
     problems, unchecked, places = 0, 0, []
     for result, _ in runs:
@@ -907,7 +1014,16 @@ def closing_line(runs, format_name):
     return f"{' and '.join(parts)}. See {listed} in the report.\n"
 
 
-def codex_run(args, *, advisories=None, managed_bypass_path=None):
+def codex_run(args, *, advisories=None, managed_bypass_path=None, selected=None, others=None):
+    hits, folder_hits = selected_file.GUARD.hits, other_projects.FOLDERS.hits
+    report, files = codex_scan(args, advisories=advisories, managed_bypass_path=managed_bypass_path, selected=selected,
+                               others=others)
+    report["_selected_hits"] = selected_file.GUARD.hits - hits
+    report["_other_hits"] = other_projects.FOLDERS.hits - folder_hits
+    return report, files
+
+
+def codex_scan(args, *, advisories=None, managed_bypass_path=None, selected=None, others=None):
     paths = [Path(p) for p in args.config or []]
     rules = Path(args.rules[0]) if args.rules else None
     defaults = not args.config and not args.rules
@@ -970,5 +1086,6 @@ def codex_run(args, *, advisories=None, managed_bypass_path=None):
                    managed_hooks_source=managed_hooks_source, instruction_home=instruction_home,
                    system_requirements=requirements, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
                    system_policy_folder=system_policy_folder, advisories=advisories, discovered_files=files,
-                   managed_bypass_path=managed_bypass_path,
+                   managed_bypass_path=managed_bypass_path, selected=selected,
+                   others=others,
                    sources=sources, launch_sources=scheduled_launches.inspect(sources) if defaults else ((), ())), files

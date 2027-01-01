@@ -84,8 +84,8 @@ class ManagedSettingTests(ManagedSettingsCase):
         report = json.loads(run.stdout)
         if access != "read":
             self.assertTrue(report["managed_policy"]["uncertain"])
-            gap = "20-last.json: The path could not be read."
-            self.assertTrue(any(item.endswith(gap) for item in report["inspection_gaps"]))
+            gap = "Managed drop-in 2 (name withheld): The path could not be read."
+            self.assertIn(gap, report["inspection_gaps"])
             self.assertIn(gap, markdown.stdout.replace("`", ""))
         entries = {entry["id"]: entry for entry in report["catalog"]}
         findings = {risk["entry"]: risk for risk in report["risks"]}
