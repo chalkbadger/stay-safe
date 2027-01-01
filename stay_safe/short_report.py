@@ -517,6 +517,19 @@ UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
 
 
+def project_startup_hook(report):
+    for risk in report["risks"]:
+        if risk["rule"] != "configured_program":
+            continue
+        hooks = report.get("_hooks", {}).get(risk["entry"], {})
+        if not hooks.get("project") or "from_plugin" in hooks or hooks.get("managed_hook_block"):
+            continue
+        if any(record.get("matches_startup") and not record["invalid"] and claude.runs(record)
+               for record in hooks["handlers"]):
+            return True
+    return False
+
+
 def short_content(runs, startup="", crowded=False):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
@@ -610,6 +623,8 @@ def short_content(runs, startup="", crowded=False):
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
                 lines.append("We didn't find anything risky that your agent can do without asking.")
+    if not startup and any(project_startup_hook(report) for report, _ in runs):
+        lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
     if unknown:
