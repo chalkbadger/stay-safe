@@ -56,7 +56,7 @@ from .claude_report_hooks import (
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
-    individual_change, NOTE, SettingsProposal, SharedConditions,
+    individual_change, NOTE, NPM_CACHE, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
@@ -780,6 +780,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         for entry in by_id.values()
     )
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
+    npm_project = any(item["source"] == "package.json" and item["status"] == "read" for item in inputs.entries)
+    npm_sources = {entry["source"] for entry in entries if "program: npm" in entry["observations"]}
+    sandboxed_npm = not (resolution and resolution.uncertain) and any(
+        (npm_project or npm_sources.intersection(snapshot))
+        and sandbox_setting("enabled", [s for s in snapshot if s not in settings_that_may_not_load],
+                            by_id, gaps)[0] == "true"
+        for snapshot in sandbox_snapshots
+    )
     entries.extend(write_limit_notes(sandbox_snapshots, permission_readers, by_id, gaps, risks))
     protections = protection_notes(sandbox_snapshots, permission_readers, by_id, gaps)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
@@ -1470,6 +1478,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     parent_mcp_note = parent_note(mcp_labels)
     login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
     report = {"format_version": 3, "harness": HARNESS, "_auto_sources": hook_auto_sources, "_managed_hooks": managed_hooks, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+            "_sandboxed_npm": sandboxed_npm,
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
@@ -1690,6 +1699,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if logins:
         lines.extend([*logins, ""])
     after_counts = len(lines)
+    paste_settings = report["grouped_changes"].get("paste", {}).get("settings", {})
+    if report.get("_sandboxed_npm") and not paste_settings.get("sandbox"):
+        lines.extend([NPM_CACHE, ""])
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     sandbox_off = report.get("_sandbox_off", [])
     sandbox_edits = {edit["file"] for edit in report["grouped_changes"]["edits"] if edit["setting"] == "sandbox"}

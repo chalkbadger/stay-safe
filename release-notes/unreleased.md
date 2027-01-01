@@ -10,3 +10,4 @@
 - Claude Code’s short report names the remaining ways to send files through curl, wget or the GitHub CLI when you restrict one approval.
 - Claude Code findings and actions now say who decides each approval: already approved, another AI (auto mode), blocked by a deny rule, you (an ask rule), or that a hook before the tool call leaves it open, naming the hook. With `autoMode.classifyAllShell` on, the warning about messages from other sessions stays and says the classifier checks those commands. Named Codex app tools report the answer for `approve` and for prompts from the tool, app, `apps._default` or top-level reviewer.
 - When a Codex permission profile still lets commands read `~/.ssh` or `~/.aws`, the first screen names which folder.
+- Claude Code reports show how to give sandboxed `npm install` a writable project cache and keep the tip on a rescan that finds npm use.
