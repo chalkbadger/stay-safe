@@ -18,7 +18,7 @@ INCIDENT_WORDING = (
 
 
 class UnreviewedProgram(InstructionCase):
-    # Why: #1132
+    # Why: #1132, #1910
     def test_sealed_artifact_gives_one_warning_at_the_run_instruction_even_with_an_ask_rule(self):
         self.write("CLAUDE.md", INCIDENT_WORDING)
         for settings in ({}, user(ask=["Bash(node *)"])):
@@ -28,8 +28,8 @@ class UnreviewedProgram(InstructionCase):
                 self.assertIn("Line 41 of `CLAUDE.md`", finding["explanation"])
                 self.assertIn("asks Claude to run a program", finding["explanation"])
                 self.assertIn("auto or bypass mode", finding["advice"])
-                self.assertIn("`Bash(node *)`", finding["advice"])
-                self.assertIn("`permissions.ask`", finding["advice"])
+                self.assertNotIn("`Bash(node *)`", finding["advice"])
+                self.assertNotIn("Add an ask rule", finding["advice"])
                 markdown = render(report, "markdown", files)
                 self.assertIn("Line 41 of `CLAUDE.md`", markdown)
                 self.assertIn("asks Claude to run a program", markdown)

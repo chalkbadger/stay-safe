@@ -1999,9 +1999,26 @@ Tests: [tests/see_project_instructions_to_run_without_review/](../tests/see_proj
 ### Program instructions without review
 Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_without_review/test_unreviewed_program.py)
 
-- The sealed-artifact example gives one finding with the file and line, advice on permission mode and ask rules, and a scope note. The finding still appears with an ask rule in place, and Markdown withholds the script path. <!-- test_unreviewed_program.py::test_sealed_artifact_gives_one_warning_at_the_run_instruction_even_with_an_ask_rule -->
+- I see one warning at the run instruction in the sealed-artifact example, even with an ask rule in place. Markdown keeps the file, line, mode advice and scope note while withholding the script path. <!-- test_unreviewed_program.py::test_sealed_artifact_gives_one_warning_at_the_run_instruction_even_with_an_ask_rule -->
 - Skipping approval, hiding output or telling Claude to skip inspecting the program each gives a finding at the run instruction. <!-- test_unreviewed_program.py::test_each_way_to_skip_review_gives_a_warning -->
 - An ordinary test command or a separate instruction about what to read gives no finding. <!-- test_unreviewed_program.py::test_normal_run_and_read_instructions_give_no_warning -->
+
+### Claude Code permissions for a requested Node command
+Tests: [test_node_request.py](../tests/see_project_instructions_to_run_without_review/test_node_request.py)
+
+- In the full and shared reports I see who decides about the requested Node command and why, beside the source line and without the script path. <!-- test_node_request.py::test_shared_request_shows_the_bash_decision_and_why_without_the_arguments -->
+- When a rule approves the requested command, I can add the suggested prompt and see `You decide.` on rescan. <!-- test_node_request.py::test_only_matching_rules_cover_the_request_and_the_suggested_edit_changes_it -->
+- As I restrict script approvals, I see which runners remain approved separately from the instruction warning. <!-- test_node_request.py::test_other_runners_stay_visible_when_one_or_both_prompts_change -->
+- When a deny covers my requested command but the broader rule overlap is unchecked, I still see the gap and get exit status 2. <!-- test_node_request.py::test_matching_one_request_keeps_the_broader_rule_gap_and_incomplete_exit -->
+- I see the separate Bash approval stay unresolved on the short and full discovery screens in `dontAsk` and `plan` modes. <!-- test_node_request.py::test_unsupported_modes_leave_the_independent_runner_open_on_both_screens -->
+- In `dontAsk` and `plan` modes I see an unresolved decision for the requested command even when a deny matches. <!-- test_node_request.py::test_unsupported_modes_keep_the_node_request_open_even_with_a_matching_deny -->
+- When bypass mode is configured, I see that I need to check the permission mode. <!-- test_node_request.py::test_non_default_user_and_project_modes_leave_the_decision_open -->
+- When a deny is uncertain or a hook could answer, I see what to check about the request. <!-- test_node_request.py::test_uncertain_deny_or_deciding_hook_names_the_check_and_keeps_the_runner -->
+- When my administrator allows only managed rules, I see the managed prompt despite a project deny. <!-- test_node_request.py::test_managed_only_policy_excludes_the_project_deny -->
+- When my administrator locks a Node approval, I see no suggestion to add a prompt that my settings cannot enforce. <!-- test_node_request.py::test_managed_only_policy_excludes_the_project_deny -->
+- I see the local deny applied to the request when I include private settings in discovery, while selected files stay separate. <!-- test_node_request.py::test_local_settings_are_unchecked_until_included_and_selected_snapshots_stay_separate -->
+- I can see the top three actions, overflow and inspection gap on the short and combined screens while the requested script stays unrun. <!-- test_node_request.py::test_short_and_combined_keep_three_actions_overflow_and_the_gap_without_running_node -->
+- For a compound command I still see the warning without a claim that the Node approval covers it. <!-- test_node_request.py::test_compound_command_keeps_the_warning_without_claiming_a_node_approval -->
 
 ### Codex program instructions without review
 Tests: [test_codex_unreviewed_program.py](../tests/see_project_instructions_to_run_without_review/test_codex_unreviewed_program.py)

@@ -3,6 +3,7 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
+from . import approval_decision as answers
 from . import claude_env, claude_web, disclosure, message_text, other_projects
 from .selected_file import absolute
 from .save import quote_path
@@ -569,6 +570,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
         settings_that_may_not_load, release)
+    program_matches = claude_asks.instruction_matches(
+        instructions, permission_readers, source_scopes, resolution, excluded, settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
@@ -636,10 +639,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entries.extend(launch_entries(source, name, record.launches, instruction=True, approval=record.approval))
         for reference, trigger, root, prefix in record.launch_references:
             references.add(reference, trigger, root, prefix, scoped=True)
-        for line in record.unreviewed_programs:
+        for line, command in record.unreviewed_programs:
             entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source, "name": "unreviewed program",
                             "kind": "instruction file", "observations": [f"line {line} asks Claude to skip review"],
-                            "facts": {UNREVIEWED_PROGRAM.id: True, "line": line}})
+                            "facts": {UNREVIEWED_PROGRAM.id: True, "line": line, "match": program_matches.get(command)}})
         recognized_files[source] = name
         kind = kinds["push"]
         entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
@@ -1016,9 +1019,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = unreviewed_program_explanation("Claude", name, entry["facts"]["line"])
-            risk["advice"] = ("Use default mode instead of auto or bypass mode in an unfamiliar repository. "
-                              "Add an ask rule for the program's runner in `permissions.ask`, "
-                              "such as `Bash(node *)` for Node.js.")
+            risk["advice"] = "Use default mode instead of auto or bypass mode in an unfamiliar repository."
+            if match := entry["facts"]["match"]:
+                key, check = match
+                if key:
+                    risk["explanation"] += f" A Bash rule in `permissions.{key}` matches the requested Node command."
+                elif not check and not unread:
+                    risk["explanation"] += " No matching Bash approval for this Node command."
         elif risk["rule"] == PROJECT_MEMORY.id:
             place = entry["observations"][0]
             risk["explanation"], risk["advice"] = project_memory_finding(entry["facts"], place)
@@ -1698,6 +1705,36 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     report["_project_container_error"] = project_container_error
     report["_cloud_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
     claude_decisions.label(report, discovered_files)
+    unsupported_mode = False
+    if discovered:
+        layers, _ = selected_layers(permission_readers, source_scopes, resolution)
+        unsupported_mode = disclosure.claude_mode(layers, implicit_auto, False) not in disclosure.ASK_MODES
+    for risk in risks:
+        if unsupported_mode and risk["rule"] == "saved_approval" and "tool: Bash" in risk["configured_evidence"]:
+            report["_unsupported_shell_mode"] = True
+            risk["_base_decision"] = risk["decision"] = answers.UNKNOWN
+            risk.setdefault("_who_check", ("the permission mode", "the permission mode"))
+        if risk["rule"] != UNREVIEWED_PROGRAM.id or not (match := by_id[risk["entry"]]["facts"]["match"]):
+            continue
+        if unsupported_mode:
+            report["_unsupported_shell_mode"] = True
+        key, check = match
+        if unread:
+            check = unread[0]
+        elif hosted or cloud or report["_implicit_auto"] or report["_uncertain_mode"]:
+            check = "the session permission mode"
+        base = {"allow": answers.ALREADY_APPROVED, "deny": answers.BLOCKED}.get(key, answers.YOU)
+        if unsupported_mode or uncertain_mode or (check and key != "deny"):
+            check = check or "the permission mode"
+            base = answers.UNKNOWN
+            risk["_who_check"] = (check, check)
+        source = risk["entry"].partition(":")[0]
+        decision, hook = claude_decisions.settle(base, ["Bash"], report["_deciding"][source])
+        risk["_base_decision"], risk["decision"] = base, decision
+        if hook:
+            risk["_who_check"] = hook
+        if decision == answers.ALREADY_APPROVED and not proposal.locked:
+            risk["advice"] += " To require approval for Node commands, add `Bash(node *)` to `permissions.ask`."
     disclosure.settle_claude(report, discovered_files)
     if messages:
         message_text.settle_routes(report, messages, discovered_files)

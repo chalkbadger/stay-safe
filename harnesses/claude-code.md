@@ -231,7 +231,7 @@ See [hidden-text report evidence](../contracts/claims.md#hidden-text-in-claude-c
 
 | Input | Meaning and report evidence | Sources |
 |---|---|---|
-| Project instruction files | [Report check for program instructions without review](../contracts/claims.md#program-instructions-without-review). An ask rule can require approval for the program's runner. | [Instructions are context], [mode exceptions], [injection-c1edfa](../incidents/injection-c1edfa.md) |
+| Project instruction files | [Report check for program instructions without review](../contracts/claims.md#program-instructions-without-review). [Configured Bash decision for a direct Node request](../contracts/claims.md#claude-code-permissions-for-a-requested-node-command). The request is text. In default mode a matching deny takes priority over ask, then allow. | [Instructions are context], [Rule order], [Bash patterns], [Colon wildcard], [mode exceptions], [injection-c1edfa](../incidents/injection-c1edfa.md) |
 
 ## Auto memory
 

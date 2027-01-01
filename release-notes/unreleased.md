@@ -1,5 +1,7 @@
 # Unreleased
 
+- When project instructions ask Claude Code to run a Node script without review, the full report shows who decides about that command and suggests a prompt when it would change a saved approval.
+
 - When `hooks`, `permissions`, `permissions.allow`, `permissions.ask`, `permissions.deny`, `sandbox`, `sandbox.filesystem` or `enabledPlugins` has the wrong type in project settings, stay-safe names the field and warns that Claude Code may skip the file. This follows the [settings guide](https://code.claude.com/docs/en/settings#fix-a-broken-settings-file) and [schema](https://github.com/SchemaStore/schemastore/blob/5e3e9063eb6dc7aec2bbe2cbbf851533610af7b7/src/schemas/json/claude-code-settings.json). Live Claude Code behavior was not checked.
 
 - The short report flags Claude Code project `SessionStart` commands that may run at startup and points to `--full` for reviewing the branch with hooks off.

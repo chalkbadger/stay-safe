@@ -402,10 +402,10 @@ def same_program(run, inspection):
     return unread.lower() == "it" or target == unread or target.endswith(" " + unread)
 
 
-def unreviewed_program_lines(text):
+def unreviewed_programs(text):
     text = text.removeprefix("\ufeff").replace("’", "'")
     lines = text.splitlines()
-    inline, fenced = {}, {}
+    inline, fenced, incomplete = {}, {}, set()
     for line, block in prose_blocks(text):
         parts = PROGRAM_SENTENCE_BREAK.split(block)
         sentences = parts[::2]
@@ -415,7 +415,11 @@ def unreviewed_program_lines(text):
             if run and (SKIP_REVIEW.match(sentence[run.end():]) or
                         any(same_program(run, inspection)
                             for inspection in inspections[max(0, index - 1):index + 2])):
-                inline[line + sentence.count("\n", 0, run.start("verb"))] = run["target"].strip("`")
+                source = line + sentence.count("\n", 0, run.start("verb"))
+                inline[source] = run["target"].strip("`")
+                tail = sentence[run.end():]
+                if not SKIP_REVIEW.match(tail) and tail.strip(" .!?*_\n"):
+                    incomplete.add(source)
             fence_run = RUN_FENCED_PROGRAM.match(sentence)
             if fence_run:
                 source = line + sentence.count("\n", 0, fence_run.start("verb"))
@@ -430,7 +434,13 @@ def unreviewed_program_lines(text):
             if index * 2 + 1 < len(parts):
                 line += parts[index * 2 + 1].count("\n")
     inline_programs = set(inline.values())
-    return sorted([*inline, *(line for line, command in fenced.items() if command not in inline_programs)])
+    targets = {line: command for line, command in fenced.items() if command not in inline_programs}
+    targets.update(inline)
+    return [(line, "" if line in incomplete else targets[line]) for line in sorted(targets)]
+
+
+def unreviewed_program_lines(text):
+    return [line for line, _ in unreviewed_programs(text)]
 
 
 def unreviewed_program_explanation(agent, name, line):
@@ -637,7 +647,7 @@ def read_instructions(start, project, home, sources=None):
                         record.launch_references.append((reference, launch_location(relative, line, False),
                                                          root, root_prefix))
                 if folder != home or name != ".claude/CLAUDE.md":
-                    record.unreviewed_programs = tuple(dict.fromkeys(unreviewed_program_lines(text)))
+                    record.unreviewed_programs = unreviewed_programs(text)
                     if hidden_text(text):
                         record.hidden.append(f"`{relative}`")
                     if start.is_absolute():
