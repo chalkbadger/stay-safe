@@ -1410,7 +1410,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
                                   discovered_files)
-    from .claude_web import GITHUB_ACTIONS, permission_layers, promote, strings, table
+    from .claude_web import GITHUB_ACTIONS, SKILL_DURATION, SKILL_EDIT, permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
     recognized = {server for server, _ in templates.values()}
     for risk in risks:
@@ -1490,6 +1490,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     skill_note = ""
     if skill_details:
         skill_note = "Skills can approve these actions during use: " + " ".join(skill_details)
+        if not any(risk.get("_skill_grant") for risk in risks):
+            skill_note += f" {SKILL_DURATION} {SKILL_EDIT}"
         report_scope.append(skill_note)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
@@ -1578,6 +1580,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_short_logins": short_logins,
             "_login_count": login_count,
             "_skill_actions": skill_actions,
+            "_skill_file": skill_grants[0][0] if len(skill_grants) == 1 else None,
             "_skill_commands": skill_commands,
             "_skill_note": skill_note,
             "_implicit_auto": implicit_auto,

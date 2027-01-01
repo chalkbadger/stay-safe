@@ -276,7 +276,8 @@ and plugin skills are outside this check. Scans with `--config` omit skill disco
 
 The [field reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L426)
 accepts space- or comma-separated strings and YAML lists for `allowed-tools`.
-[The grant lasts one turn](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L635-L639).
+The [pinned skill reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L635-L639) says the next message clears the approval.
+The [Claude Code documentation](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill) (checked 2026-12-31) specifies that in the main conversation, the approval clears when you send a message after the invoking turn ends.
 The short report lists recognized skill actions using the same labels as saved approvals.
 Stay Safe checks one skill at a time alongside the settings for the account-sharing warning.
 It applies the same ask and deny coverage as for saved approvals

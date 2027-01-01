@@ -206,6 +206,55 @@ class ShortReport(ConfigCase):
                 self.assertEqual("GitHub CLI" in result.stdout, not extra)
                 self.assertEqual("couldn't fully check settings-2" in result.stdout, bool(extra))
 
+    # Why: #1874
+    def test_release_skill_edit_fits_beside_three_actions_and_overflow(self):
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                   codex='approval_policy="on-request"\nsandbox_mode="workspace-write"\napprovals_reviewer="user"')
+        location = ".claude/skills/release/SKILL.md"
+        skill = self.project / location
+        skill.parent.mkdir(parents=True)
+        for extra in ("", " Bash(node *) Bash(rm *) Read(~/.ssh/**)"):
+            skill.write_text(f"---\nname: release\nallowed-tools: Bash(git push *){extra}\n---\n", encoding="utf-8")
+            result = self.scan() if extra else self.scan("--agent", "claude")
+            text = result.stdout
+            self.assertEqual(result.returncode, 0, text + result.stderr)
+            self.assertRegex(text, "Publish code +a skill approves it while in use")
+            self.assertIn("Narrow or remove allowed-tools in " + location, text)
+            self.assertLessEqual(len((text + result.stderr).splitlines()), 24)
+            self.assertLessEqual(max(map(len, text.splitlines())), 80)
+            if extra:
+                self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
+                self.assertIn("1 more like these", text)
+            else:
+                self.assertIn("Your agent can do 1 risky thing without asking you:", text)
+
+        (self.home / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        skill.write_text("---\nname: release\nallowed-tools: Bash(git push *)\n---\n", encoding="utf-8")
+        combined = self.scan()
+        self.assertEqual(combined.returncode, 0, combined.stdout)
+        self.assertIn("Narrow or remove allowed-tools in " + location, combined.stdout)
+        self.assertEqual(combined.stdout.count("Another AI decides."), 2, combined.stdout)
+        lines = (combined.stdout + combined.stderr).splitlines()
+        self.assertLessEqual(len(lines), 24)
+        self.assertLessEqual(max(map(len, lines)), 80)
+
+        (self.home / ".claude/settings.json").write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        other = self.home / ".claude/skills/other/SKILL.md"
+        other.parent.mkdir(parents=True)
+        other.write_text("---\nallowed-tools: Bash(node *)\n---\n", encoding="utf-8")
+        for case in ("two files", "one long path"):
+            with self.subTest(case=case):
+                if case == "one long path":
+                    other.unlink()
+                    skill.parent.rename(skill.parent.with_name("release-packages-for-distribution"))
+                result = self.scan("--agent", "claude")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("Publish code", result.stdout)
+                self.assertEqual("Run any code" in result.stdout, case == "two files")
+                self.assertIn("Narrow or remove allowed-tools in the skill files listed in --full.", result.stdout)
+                self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+                self.assertLessEqual(len(result.stdout.splitlines()), 24)
+
     # Why: #466
     def test_skill_warning_or_unchecked_grant_prevents_an_all_clear(self):
         settings = self.home / ".claude/settings.json"
