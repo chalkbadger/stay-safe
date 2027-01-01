@@ -271,15 +271,16 @@ class MessageTextTests(ConfigCase):
                 self.assertTrue(self.findings(report))
                 self.assertIn("Gmail asks by default", rows[MAIL]["provider_check"])
 
-    # Why: #1908
+    # Why: #1908, #1956
     def test_draft_read_or_other_account_grants_do_not_authorize_sending(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
         folder = self.project([])
         for grant in ("mcp__post__create_draft", "mcp__post__get_message", "mcp__other__send_message"):
-            for mode, decision in (("default", "You decide."), ("dontAsk", "We couldn't determine who decides.")):
+            for mode, decision in (("default", "You decide."), ("dontAsk", "Blocked.")):
                 self.configure(folder, mode, allow=[grant])
                 report = self.scan(folder)
                 rows = self.messages(report)
-                self.assertEqual(rows.get(MAIL, {}).get("decision"), decision)
+                self.assertEqual(rows.get(MAIL, {}).get("decision"), decision, docs)
                 self.assertEqual(bool(self.findings(report)), mode == "default")
 
     # Why: #1908
@@ -359,19 +360,42 @@ class MessageTextTests(ConfigCase):
                     self.assertEqual(rows[rule]["decision"], "Already approved.")
                     self.assertIn("account access", rows[rule]["provider_check"])
 
-    # Why: #1908
-    def test_unsupported_modes_leave_the_whole_row_undecided_even_with_grants_or_denies(self):
+    # Why: #1908, #1956
+    def test_dontask_resolves_message_rules_and_plan_leaves_the_row_undecided(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
         folder = self.project([])
         for mode in ("dontAsk", "plan"):
             with self.subTest(mode=mode):
                 self.configure(folder, mode, allow=[MAIL], ask=[COMMENT], deny=[EXTRA[0]])
                 report = self.scan(folder)
                 self.assertEqual(set(self.messages(report)), {MAIL, COMMENT, *EXTRA})
+                if mode == "dontAsk":
+                    for row in report["selected_file"]:
+                        approved = row.get("rule") == MAIL
+                        self.assertEqual((row["read"], row["send"], row["decision"]),
+                                         ("allowed", "allowed", "Already approved.") if approved else
+                                         ("allowed", "blocked", "Blocked."), docs)
+                    self.assertEqual(len(self.findings(report)), 1)
+                    self.assertFalse(any(MAIL in gap for gap in report["inspection_gaps"]))
+                    continue
                 for row in report["selected_file"]:
                     self.assertEqual((row["read"], row["send"], row["decision"]),
                                      ("not decided", "not decided", "We couldn't determine who decides."))
                 self.assertEqual(self.findings(report), [])
                 self.assertTrue(any(MAIL in gap for gap in report["inspection_gaps"]))
+
+    # Why: #1956
+    def test_dontask_leaves_a_hook_controlled_ask_open_but_keeps_a_deny(self):
+        folder = self.project([])
+        self.configure(folder, "dontAsk", ask=[MAIL], deny=[COMMENT])
+        path = folder / ".claude" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        settings["hooks"] = {"PreToolUse": [{"matcher": ".*", "hooks": [{"type": "command", "command": "fixture"}]}]}
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        rows = self.messages(self.scan(folder))
+        self.assertEqual(rows[MAIL]["decision"], "We couldn't determine who decides.")
+        self.assertEqual(rows[COMMENT]["decision"], "Blocked.",
+                         "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode")
 
     # Why: #1908
     def test_matching_hook_changes_just_the_message_decision(self):

@@ -145,8 +145,9 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         self.assertEqual((run.returncode, run.stdout), (1, ""))
         self.assertTrue(run.stderr.startswith("--records needs Claude Code discovery or --workspace DIR for Codex.\n"))
 
-    # Why: #1908
+    # Why: #1908, #1956
     def test_claude_rows_say_read_send_and_who_decides_for_this_snapshot(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
         unplaced = {"permissions": {"deny": [f"Read(./{FOLDER}/*.csv)"]},
                     "sandbox": {**CLOSED, "filesystem": {"denyRead": [f"./{FILE}"]}}}
         rows = [
@@ -186,10 +187,9 @@ class SelectedFileTests(ConfigCase, ReportRuns):
             ("auto mode with a whole-Bash ask", {"permissions": {"ask": ["Bash(*)"]}},
              {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", YOU), True, []),
             ("dontAsk mode", {}, {"permissions": {"defaultMode": "dontAsk"}},
-             ("not decided", "not decided", UNKNOWN), False, [READ_GAP, SEND_GAP]),
+             ("allowed", "not decided", UNKNOWN), False, [SEND_GAP]),
             ("dontAsk mode with a whole-Bash ask", {"permissions": {"ask": ["Bash"]}},
-             {"permissions": {"defaultMode": "dontAsk"}}, ("not decided", "not decided", UNKNOWN), False,
-             [READ_GAP, SEND_GAP]),
+             {"permissions": {"defaultMode": "dontAsk"}}, ("allowed", "blocked", "Blocked."), False, []),
             ("sandboxed Bash may skip a whole-Bash ask", {"permissions": {"ask": ["Bash"]}, "sandbox": {"enabled": True}},
              {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", UNKNOWN), True, []),
             ("unread plugin hooks", {"enabledPlugins": {"demo@market": True}}, DEFAULT,
@@ -205,7 +205,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         for name, project, user, expected, finding, gaps in rows:
             with self.subTest(row=name):
                 report, result = self.one(self.claude(project, user, name=re.sub(r"\W+", "-", name)))
-                self.assertEqual(result, expected)
+                self.assertEqual(result, expected, docs if "dontAsk" in name else name)
                 self.assertEqual(len(self.findings(report)), int(finding))
                 self.assertEqual([gap for gap in report["inspection_gaps"] if "selected file" in gap],
                                  [gap for gap in gaps if "selected file" in gap])

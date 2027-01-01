@@ -1,4 +1,4 @@
-from . import claude, claude_decisions, claude_web, disclosure
+from . import approval_decision, claude, claude_decisions, claude_web, disclosure
 
 TOOLS = {
     "Gmail": {"send_message": "email", "reply": "reply to an existing message",
@@ -38,17 +38,23 @@ def matches(key, parts, text, server, tool):
     return start <= end
 
 
-def permission(keys, mode, pending, uncertain):
+def permission(keys, mode, pending, uncertain, hooks, tool):
     if uncertain or mode not in disclosure.ASK_MODES:
         send = disclosure.UNDECIDED
     elif "deny" in keys:
         send = disclosure.BLOCKED
     else:
         send = disclosure.ALLOWED
-    return send, disclosure.network_base(send, mode, "allow" in keys, False, pending or "ask" in keys)
+    decision = disclosure.network_base(send, mode, "allow" in keys, False, pending or "ask" in keys)
+    if mode == "dontAsk" and pending and send == disclosure.ALLOWED:
+        return disclosure.UNDECIDED, approval_decision.UNKNOWN
+    if mode == "dontAsk" and decision == approval_decision.YOU:
+        decision, _ = claude_decisions.settle(decision, ("mcp", claude.name_digest(tool)), hooks, mode)
+        send = disclosure.BLOCKED if decision == approval_decision.BLOCKED else disclosure.UNDECIDED
+    return send, decision
 
 
-def routes(entries, eligible, coverage, settings, read, mode, uncertain, gaps):
+def routes(entries, eligible, coverage, settings, read, mode, uncertain, gaps, hooks):
     servers = {}
     for entry in entries:
         if entry["kind"] == "MCP server":
@@ -84,7 +90,7 @@ def routes(entries, eligible, coverage, settings, read, mode, uncertain, gaps):
             unchecked = any(not parts and key != "allow" and text.startswith(f"mcp__{server}__")
                             and ("*" not in text or "(" in text) for key, parts, text in configured)
             unsure = coverage.duplicate_keys or coverage.reason(server) or uncertain or unchecked
-            send, decision = permission(keys, mode, pending, unsure)
+            send, decision = permission(keys, mode, pending, unsure, hooks, f"mcp__{server}__{tool}")
             name = f"{provider} {label} ({server})"
             yield {"agent": "Claude Code", "read": read, "send": send, "decision": decision,
                    "provider": provider, "provider_check": POLICY if provider == "Gmail" else AUTHORITY,

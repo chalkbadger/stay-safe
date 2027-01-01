@@ -480,14 +480,20 @@ def push_limit(permissions, entries, source):
     return ""
 
 
-def github_limits(risk, rule, permissions, servers, resolution):
+def github_limits(risk, rule, permissions, servers, resolution, mode=None):
     allowed = claude.mcp_rule(rule)
     limits = []
     for key in ("deny", "ask"):
         if any(claude.mcp_reach(other, allowed) == "all" for data in permissions
                for block in strings(table(data.get("permissions")).get(key)) if (other := claude.mcp_rule(block))):
-            limits.append("blocked by deny" if key == "deny" else
-                          "ask rule, hook may approve" if risk.get("_granting_hook") else "asks first")
+            if mode == "dontAsk":
+                base = approval_decision.BLOCKED if key == "deny" else approval_decision.YOU
+                if key == "ask" and (risk.get("_granting_hook") or risk.get("_mode_gap")):
+                    base = approval_decision.UNKNOWN
+                limits.append(disclosure.mode_decision(mode, base))
+            else:
+                limits.append("blocked by deny" if key == "deny" else
+                              "ask rule, hook may approve" if risk.get("_granting_hook") else "asks first")
             break
     if risk["_unchecked_rule"] or resolution and resolution.uncertain:
         limits.append("policy uncertain")
@@ -528,9 +534,9 @@ def deletion_limit(risk, rule, permissions, layers, all_permissions, all_layers,
     if mode not in disclosure.ASK_MODES or disclosure.claude_mode(all_layers, False, False) != mode:
         route = risk.get("_github_route")
         return f"via {route}: {approval_decision.UNKNOWN}" if route else approval_decision.UNKNOWN
-    state = github_limits(risk, rule, permissions, servers, resolution)
-    if state != github_limits(risk, rule, all_permissions, servers, resolution):
-        return github_limits(dict(risk, _unchecked_rule=True), rule, permissions, servers, resolution)
+    state = github_limits(risk, rule, permissions, servers, resolution, mode)
+    if state != github_limits(risk, rule, all_permissions, servers, resolution, mode):
+        return github_limits(dict(risk, _unchecked_rule=True), rule, permissions, servers, resolution, mode)
     return state
 
 
@@ -779,9 +785,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                         risk["explanation"] = "An allow rule names the GitHub file deletion tool (`delete_file`)."
                         risk["advice"] = "To withdraw this approval, remove the rule from `permissions.allow`."
                     elif state:
-                        risk["explanation"] += f" {GITHUB_DELETE} (`delete_file`): {state}."
+                        risk["explanation"] += f" {GITHUB_DELETE} (`delete_file`): {state.rstrip('.')}."
                 else:
-                    risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution)
+                    risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution, risk.get("_permission_mode"))
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program

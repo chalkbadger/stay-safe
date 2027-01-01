@@ -150,8 +150,9 @@ class NodeRequest(InstructionCase):
                 warning = self.warning(json.loads(render(report, "json", files)), UNKNOWN)
                 self.assertIn("permission mode", warning["decision_check"])
 
-    # Why: #1910
-    def test_unsupported_modes_keep_the_node_request_open_even_with_a_matching_deny(self):
+    # Why: #1910, #1956
+    def test_dontask_resolves_node_rules_while_plan_keeps_the_request_open(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
         for mode in ("dontAsk", "plan"):
             for key in ("allow", "ask", "deny"):
                 with self.subTest(mode=mode, key=key):
@@ -159,19 +160,24 @@ class NodeRequest(InstructionCase):
                     settings["permissions"].update(defaultMode=mode)
                     settings["permissions"][key] = [NODE]
                     report, files = self.scan(settings)
-                    warning = self.warning(json.loads(render(report, "json", files)), UNKNOWN)
-                    self.assertIn("permission mode", warning["decision_check"])
+                    expected = UNKNOWN if mode == "plan" else "Already approved." if key == "allow" else "Blocked."
+                    warning = self.warning(json.loads(render(report, "json", files)), expected)
+                    self.assertEqual(warning["decision"], expected, docs)
+                    if mode == "plan":
+                        self.assertIn("permission mode", warning["decision_check"])
                     self.assertIn(f"permissions.{key}", warning["explanation"])
                     full = render(report, "plain", files)
                     before, request = full.split("Line 2 of CLAUDE.md")
                     body = request.split("Rule unreviewed_program_instruction")[0]
                     if "Who decides: As in finding 1." in body:
                         body = before.split("Claude Code finding 1")[1].split("Claude Code finding 2")[0]
-                    self.assertIn(f"Who decides: {UNKNOWN} Check the permission mode.", body)
+                    suffix = " Check the permission mode." if mode == "plan" else ""
+                    self.assertIn(f"Who decides: {expected}{suffix}", body, docs)
                     self.assertNotIn("scripts/setup.js", full)
 
-    # Why: #1910
-    def test_unsupported_modes_leave_the_independent_runner_open_on_both_screens(self):
+    # Why: #1910, #1956
+    def test_dontask_and_plan_distinguish_the_independent_runner_on_both_screens(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
         for mode in ("dontAsk", "plan"):
             for ask in ([], [NODE]):
                 with self.subTest(mode=mode, ask=ask):
@@ -180,6 +186,21 @@ class NodeRequest(InstructionCase):
                     report, files = self.scan(settings)
                     full = render(report, "plain", files)
                     self.assertNotIn("Who decides: You decide.", full)
+                    if mode == "dontAsk":
+                        expected = "Blocked." if ask else "Already approved."
+                        self.assertIn("Who decides: " + expected, full, docs)
+                        screen = "\n".join(short_lines([(report, files)])[0])
+                        self.assertNotIn(UNKNOWN, screen)
+                        if not ask:
+                            self.assertIn("Run any code", screen)
+                            self.assertIn("without asking you", screen)
+                            runner, = self.found(report, "saved_approval")
+                            self.assertEqual(runner["decision"], expected)
+                            settings["permissions"]["allow"] = [EXACT]
+                            exact = "\n".join(short_lines([self.scan(settings)])[0])
+                            self.assertNotIn(UNKNOWN, exact)
+                            self.assertIn("without asking", exact)
+                        continue
                     self.assertNotIn("Who decides: Already approved.", full)
                     lines, targets = short_lines([(report, files)])
                     screen = "\n".join(lines)
@@ -196,6 +217,26 @@ class NodeRequest(InstructionCase):
                         exact = "\n".join(short_lines([self.scan(settings)])[0])
                         self.assertIn(UNKNOWN, exact)
                         self.assertNotIn("runs without asking", exact)
+
+    # Why: #1956
+    def test_dontask_uses_the_effective_mode_and_keeps_uncertain_node_calls_open(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
+        mode = {"defaultMode": "dontAsk"}
+        for rules, project, expected in (
+            ({}, {}, "Blocked."),
+            ({"allow": ["Bash(node:*)"]}, {}, "Already approved."),
+            ({"allow": [NODE]}, {"permissions": {"deny": [EXACT], "ask": [NODE]}}, "Blocked."),
+            ({"allow": [NODE]}, {"permissions": {"deny": ["Bash( *)"]}}, UNKNOWN),
+            ({"allow": [NODE]}, {"permissions": {"deny": [NODE]}, "cleanupPeriodDays": "invalid"}, UNKNOWN),
+            ({"ask": [NODE]}, {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "command", "command": "fixture"}]}]}}, UNKNOWN),
+            ({"ask": [NODE]}, {"enabledPlugins": {"fictional@fixture": True}}, UNKNOWN),
+        ):
+            with self.subTest(rules=rules, project=project):
+                report, _ = self.scan({"permissions": {**mode, **rules}}, project)
+                self.assertEqual(self.warning(report, expected)["decision"], expected, docs)
+        report, _ = self.scan(user(allow=[NODE]), {"permissions": {**mode, "ask": [NODE]}})
+        self.warning(report, "Blocked.")
 
     # Why: #1910
     def test_matching_one_request_keeps_the_broader_rule_gap_and_incomplete_exit(self):

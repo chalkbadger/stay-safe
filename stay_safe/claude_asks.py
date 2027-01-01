@@ -130,7 +130,7 @@ def instruction_matches(instructions, readers, scopes, resolution, excluded, unc
         check = "settings that may not load"
     elif any(not reader.hooks_checked for reader in loaded.values()):
         check = "unchecked hooks"
-    elif any(table(data.get("permissions")).get("defaultMode", "default") != "default"
+    elif any(table(data.get("permissions")).get("defaultMode", "default") not in ("default", "dontAsk")
              or table(data.get("permissions")).get("denyInsteadOfPrompting") for _, data in layers):
         check = "the permission mode"
     elif sandbox_auto(layers, release):

@@ -244,8 +244,8 @@ def deny_headline(risk):
     return lead
 
 
-def competing_rule_note(source, competing_rules, discovered, blocked, blocker=None):
-    effects = {"deny": "block this action", "ask": "require approval"}
+def competing_rule_note(source, competing_rules, discovered, blocked, blocker=None, mode=None):
+    effects = {"deny": "block this action", "ask": "override this approval" if mode == "dontAsk" else "require approval"}
     notes = []
     unchecked = False
     for other, (file_scope, kinds, _, has_unrecognized_rules) in competing_rules.items():

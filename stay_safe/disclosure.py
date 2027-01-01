@@ -157,7 +157,14 @@ def claude_mode(layers, implicit_auto, uncertain):
     return mode
 
 
-ASK_MODES = ("default", "manual", "acceptEdits", "bypassPermissions", "auto")
+OTHER_PROJECT_MODES = ("default", "manual", "acceptEdits", "bypassPermissions", "auto")
+ASK_MODES = (*OTHER_PROJECT_MODES, "dontAsk")
+
+
+def mode_decision(mode, decision):
+    if mode == "dontAsk" and decision == approval_decision.YOU:
+        return approval_decision.BLOCKED
+    return decision
 
 
 def network_base(send, mode, network_approved, unknown, asked=None):
@@ -202,11 +209,10 @@ def placed_read_rules(layers, locked, target, cwd, user_base, home):
     return placed
 
 
-def claude_result(layers, locked, target, cwd, user_base, home, *, unread, implicit_auto, uncertain_mode,
-                  network_approved, placed):
+def claude_result(layers, locked, target, cwd, user_base, home, *, unread, mode, hooks, network_approved, placed):
+    from .claude_decisions import settle
     if target is None:
         return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
-    mode = claude_mode(layers, implicit_auto, uncertain_mode)
     if mode not in ASK_MODES:
         return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
     rule_layers = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
@@ -222,6 +228,13 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
         read = UNDECIDED
     asked = ("sandbox" if sandbox_on else "ask") if whole_bash_denied(rule_layers, "ask") else None
     decision = network_base(send, mode, network_approved, unread, asked)
+    if mode == "dontAsk" and send == ALLOWED:
+        if decision == approval_decision.YOU:
+            decision = settle(decision, ["Bash"], hooks, mode)[0] if asked else approval_decision.UNKNOWN
+        if decision == approval_decision.BLOCKED:
+            send = BLOCKED
+        elif decision == approval_decision.UNKNOWN:
+            send = UNDECIDED
     item = result("Claude Code", read, send, decision, how="network")
     if decision == approval_decision.ALREADY_APPROVED and mode != "bypassPermissions":
         item["_approved"] = True

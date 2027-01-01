@@ -61,7 +61,7 @@ def granting_hook(entry, match="mcp_match"):
         for record in entry["facts"].get("handlers", ()))
 
 
-def mcp_allow_text(facts, granted=(False, "")):
+def mcp_allow_text(facts, granted=(False, ""), dont_ask=False):
     number, server, tool = facts["number"], facts["server"], facts["tool"]
     competing = facts["competing"]
     full = next((rule for rule in competing if rule[3] == "all"), None)
@@ -70,6 +70,9 @@ def mcp_allow_text(facts, granted=(False, "")):
         effect = "blocks" if key == "deny" else "makes Claude Code ask before"
         kept = "keep these tools blocked" if key == "deny" else "keep Claude Code asking"
         lifted = "lifting the block" if key == "deny" else "changing that"
+        if dont_ask and key == "ask":
+            return (f"Rule {position} in `permissions.ask`{shown} takes priority over MCP allow rule {number}.",
+                    f"Remove rule {number} from `permissions.allow` to withdraw the approval.")
         unless = ASK_GRANTED + "." + grant_reasons(granted) if key == "ask" and any(granted) else "."
         return (f"Rule {position} in `permissions.{key}`{shown} {effect} the MCP tools that allow rule {number} covers"
                 + unless,
@@ -89,7 +92,9 @@ def mcp_allow_text(facts, granted=(False, "")):
     for key, position, shown, reach in competing:
         if reach == "some":
             effect = "blocks" if key == "deny" else "makes Claude Code ask before"
-            unless = ASK_GRANTED if key == "ask" and any(granted) else ""
+            if dont_ask and key == "ask":
+                effect = "takes priority for"
+            unless = ASK_GRANTED if key == "ask" and any(granted) and not dont_ask else ""
             lead += f" Rule {position} in `permissions.{key}`{shown} {effect} some of these tools{unless}."
     unchecked = [f"rule {position} in `permissions.{key}`" for key, position, _, reach in competing
                  if reach == "unchecked"]

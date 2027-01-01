@@ -104,14 +104,27 @@ class GithubDelete(SharingCase):
                     self.assertIn("delete_file", text)
             self.assertIn(TITLE + "  " + state, screen(report))
 
-    # Why: #1914
-    def test_deletion_decision_is_undetermined_in_dontask_and_plan(self):
+    # Why: #1914, #1956
+    def test_dontask_resolves_deletion_rules_while_plan_stays_open(self):
         unknown = "We couldn't determine who decides."
         for mode in ("dontAsk", "plan"):
             for rule in ("allow", "ask", "deny"):
                 with self.subTest(mode=mode, rule=rule):
                     report = self.github(settings(defaultMode=mode, **{rule: [DELETE]}), "team.git")
                     text = screen(report)
+                    if mode == "dontAsk":
+                        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
+                        full = render(report, "plain")
+                        self.assertIn("delete_file", full)
+                        if rule == "allow":
+                            self.assertIn("1. " + TITLE, text, docs)
+                            self.assertIn("Already approved.", full, docs)
+                        else:
+                            self.assertIn(TITLE + "  Blocked.", text, docs)
+                            self.assertNotRegex(text, r"(?m)^\d+\. " + TITLE)
+                            self.assertIn("Blocked.", full, docs)
+                            self.assertNotIn("asks first", text)
+                        continue
                     self.assertIn(TITLE + "  " + unknown, text)
                     self.assertNotRegex(text, r"(?m)^\d+\. " + TITLE)
                     full = render(report, "plain")

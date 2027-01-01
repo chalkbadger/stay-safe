@@ -179,8 +179,9 @@ class SearchPosting(ConfigCase):
             self.assertLessEqual(len(lines), 24, text)
             self.assertLessEqual(max(map(len, lines)), 80, text)
 
-    # Why: #1912
-    def test_combined_screen_keeps_unsupported_claude_modes_separate_from_codex(self):
+    # Why: #1912, #1956
+    def test_combined_screen_keeps_dontask_and_plan_separate_from_codex(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir()
         for claude_mode in ("dontAsk", "plan"):
@@ -194,8 +195,8 @@ class SearchPosting(ConfigCase):
                     text = result.stdout
                     self.assertEqual(result.returncode, 0, text + result.stderr)
                     self.assertIn("Claude: Publish code", text)
-                    self.assertIn("We couldn't determine who decides.", text)
-                    self.assertNotIn("risky things without asking you", text)
+                    self.assertEqual("We couldn't determine who decides." in text, claude_mode == "plan", docs)
+                    self.assertEqual("risky things without asking you" in text, claude_mode == "dontAsk", docs)
                     if issue_mode == "approve":
                         self.assertIn(WARNING, text)
                         self.assertIn("3. Codex: Open a GitHub issue", text)
