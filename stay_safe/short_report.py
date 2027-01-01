@@ -655,6 +655,19 @@ def project_startup_hook(report):
     return False
 
 
+def gap_summary(runs, gaps):
+    detail = count(gaps, "item", "items")
+    for report, files in runs:
+        if report["inspection_gaps"]:
+            source = report["inspection_gaps"][0].partition(":")[0]
+            location = files.get(source)
+            if location in (*PROJECT_SETTINGS, USER_SETTINGS, "$CLAUDE_CONFIG_DIR/settings.json",
+                            "~/.codex/config.toml", "$CODEX_HOME/config.toml"):
+                detail += (" in " if gaps == 1 else ". First gap in ") + location
+            break
+    return f"Not checked: {detail}. See --full."
+
+
 def short_content(runs, startup="", crowded=False, helpers=True):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
@@ -796,6 +809,9 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         if not summarized and not chrome and (not lines or total and not (startup or uncertain or read_failure(runs))):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
+            if gaps and not (total or qualified or routes or flags or local or startup):
+                lines.extend(screen_rows(gap_summary(runs, gaps)))
+                gaps = 0
             if not flags and not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
                 findings = ordered([risk for report, _ in runs for risk in report["risks"] if not risk.get("_env_absent")])
                 if findings and not startup:

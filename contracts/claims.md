@@ -397,6 +397,7 @@ Tests: [test_first_screen.py](../tests/overview_lists_findings_first/test_first_
 - When checks are incomplete and there is no numbered action, I can still identify the first finding. <!-- test_first_screen.py::test_first_finding_is_named_alongside_incomplete_checks -->
 - When a complete search finds no `.env` and the sandbox advice is the sole finding, I see its count on the first screen and the advice in the full report. <!-- test_first_screen.py::test_sandbox_omits_the_env_row_only_after_a_complete_empty_search -->
 - The bypass warning names the settings file and the value to restore. <!-- test_first_screen.py::test_bypass_edit_names_the_setting_and_its_source_and_clears_the_warning -->
+- With just inspection gaps, I see the unchecked count and the first affected settings file when known. <!-- test_first_screen.py::test_gap_alone_names_the_unchecked_setting -->
 
 ### The default screen and the full report
 Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_server_warning.py), [test_project_startup.py](../tests/overview_lists_findings_first/test_project_startup.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py), [test_search_posting.py](../tests/overview_lists_findings_first/test_search_posting.py), [test_posting_tools.py](../tests/overview_lists_findings_first/test_posting_tools.py)

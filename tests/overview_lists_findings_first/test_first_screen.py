@@ -164,3 +164,30 @@ class FirstScreen(FixCase):
             path.write_text('{"permissions":{"defaultMode":"default"}}')
             self.assertNotIn("permissions.defaultMode", self.screen())
             self.assertNotIn("bypass mode", self.screen())
+
+    # Why: #1990
+    def test_gap_alone_names_the_unchecked_setting(self):
+        defaults = {"permissions": {"defaultMode": "default"}}
+        self.write(self.settings)
+        for path, data, count, location in (
+            (self.shared, {"env": {"LANG": "C"}}, 1, ".claude/settings.json"),
+            (self.settings, {**defaults, "fictionalField": True}, 1, "~/.claude/settings.json"),
+            (self.settings, {**defaults, "fictionalField": True, "env": {"LANG": "C"}}, 2, "~/.claude/settings.json"),
+            (self.settings, {"permissions": {"defaultMode": "default", "deny": [
+                f"Bash(fictional{i} *)" for i in range(80)]}}, 1, "~/.claude/settings.json"),
+        ):
+            with self.subTest(location=location, count=count, field=list(data)):
+                path.write_text(json.dumps(data))
+                text = self.screen(status=2)
+                self.assertEqual(text.count("Not checked:"), 1, text)
+                self.assertIn(f"Not checked: {count} item", text)
+                self.assertIn("in " + location, text)
+                self.assertNotRegex(text, "settings-[0-9]|LANG|fictional|credential names|reader coverage|Rules 1|…")
+                self.assertIn("See --full.", text)
+                if path == self.shared:
+                    path.unlink()
+        text = self.screen("--agent", "claude", "--config", str(self.settings), status=2)
+        self.assertNotRegex(text, "settings-[0-9]|Rules 1|fictional|…")
+        self.assertIn("Not checked: 1 item", text)
+        self.write(self.shared, "Bash(git push *)")
+        self.assertIn("Not checked: 1.", self.screen(status=2))
