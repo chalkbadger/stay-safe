@@ -151,6 +151,53 @@ class NodeRequest(InstructionCase):
                 self.assertIn("permission mode", warning["decision_check"])
 
     # Why: #1910
+    def test_unsupported_modes_keep_the_node_request_open_even_with_a_matching_deny(self):
+        for mode in ("dontAsk", "plan"):
+            for key in ("allow", "ask", "deny"):
+                with self.subTest(mode=mode, key=key):
+                    settings = user(allow=[NODE])
+                    settings["permissions"].update(defaultMode=mode)
+                    settings["permissions"][key] = [NODE]
+                    report, files = self.scan(settings)
+                    warning = self.warning(json.loads(render(report, "json", files)), UNKNOWN)
+                    self.assertIn("permission mode", warning["decision_check"])
+                    self.assertIn(f"permissions.{key}", warning["explanation"])
+                    full = render(report, "plain", files)
+                    before, request = full.split("Line 2 of CLAUDE.md")
+                    body = request.split("Rule unreviewed_program_instruction")[0]
+                    if "Who decides: As in finding 1." in body:
+                        body = before.split("Claude Code finding 1")[1].split("Claude Code finding 2")[0]
+                    self.assertIn(f"Who decides: {UNKNOWN} Check the permission mode.", body)
+                    self.assertNotIn("scripts/setup.js", full)
+
+    # Why: #1910
+    def test_unsupported_modes_leave_the_independent_runner_open_on_both_screens(self):
+        for mode in ("dontAsk", "plan"):
+            for ask in ([], [NODE]):
+                with self.subTest(mode=mode, ask=ask):
+                    settings = user(allow=[NODE], ask=ask)
+                    settings["permissions"]["defaultMode"] = mode
+                    report, files = self.scan(settings)
+                    full = render(report, "plain", files)
+                    self.assertNotIn("Who decides: You decide.", full)
+                    self.assertNotIn("Who decides: Already approved.", full)
+                    lines, targets = short_lines([(report, files)])
+                    screen = "\n".join(lines)
+                    self.assertEqual(targets, {})
+                    self.assertNotIn("allows running scripts without asking", full)
+                    self.assertNotIn("didn't find anything risky", screen)
+                    self.assertNotIn("without asking you:", screen)
+                    self.assertIn(UNKNOWN, screen)
+                    if not ask:
+                        self.assertIn("Run any code", screen)
+                        runner, = self.found(report, "saved_approval")
+                        self.assertEqual(runner["decision"], UNKNOWN)
+                        settings["permissions"]["allow"] = [EXACT]
+                        exact = "\n".join(short_lines([self.scan(settings)])[0])
+                        self.assertIn(UNKNOWN, exact)
+                        self.assertNotIn("runs without asking", exact)
+
+    # Why: #1910
     def test_matching_one_request_keeps_the_broader_rule_gap_and_incomplete_exit(self):
         for settings, key, answer in (
             (user(allow=[NODE], deny=[EXACT]), "deny", "Blocked."),
@@ -210,10 +257,13 @@ class NodeRequest(InstructionCase):
                 self.assertLessEqual(len(lines), 24)
                 self.assertLessEqual(max(map(len, lines)), 80)
                 self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
-                for phrase in ("Run any code", "Publish code", "Delete files", "1 more like these.", "Not checked: 1."):
+                overflow = "1 more like these." if args else "2 more like these."
+                for phrase in ("Run any code", "Publish code", "Delete files", overflow, "Not checked: 1."):
                     self.assertIn(phrase, result.stdout)
                 full = self.cli(*args, "--full", "--fail-on-findings")
                 self.assertEqual(full.returncode, 3, full.stderr)
+                if not args:
+                    self.assertIn("Inherited environment variables", full.stdout)
                 self.assertFalse((self.project / "ran").exists())
                 self.assertIn("Line 2 of `CLAUDE.md` asks Claude", full.stdout)
                 self.assertNotIn("setup.js", full.stdout + result.stdout)
