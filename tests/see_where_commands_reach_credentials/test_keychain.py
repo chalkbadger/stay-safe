@@ -81,3 +81,51 @@ class KeychainTests(ConfigCase):
                 for text in (block, risk["advice"]):
                     self.assertIn("Ask your administrator to remove the approval or move it to `permissions.ask`", text)
                     self.assertNotIn("Remove this rule", text)
+
+    # Why: #1989
+    def test_github_token_approval_names_the_risk_at_the_rule_without_its_arguments(self):
+        for rule in ("Bash(gh auth token)", "Bash(gh auth token --user private-example)", "Bash(gh auth token:*)",
+                     "Bash(gh auth *)", "Bash(gh:*)", "Bash(*)", "Bash"):
+            with self.subTest(rule=rule):
+                report = self.scan(settings("Bash(gh auth status)", rule, "Bash(echo gh auth token)",
+                                            "Bash(gh auth tokens)", "Bash(gh api *)"))
+                self.assertEqual([r["entry"] for r in report["risks"] if "gh auth token" in r["explanation"]],
+                                 ["settings-1:permissions.allow.2"])
+                for fmt in ("markdown", "json", "sarif"):
+                    text = render(report, fmt)
+                    self.assertIn("gh auth token", text)
+                    self.assertIn("GitHub token", text)
+                    self.assertNotIn("private-example", text)
+
+    # Why: #1989
+    def test_github_token_approval_respects_competing_rules_and_separate_snapshots(self):
+        rule = "Bash(gh auth token)"
+        for key in ("ask", "deny"):
+            for block in (rule, "Bash(gh auth:*)", "Bash(gh *)", "Bash"):
+                other = settings(**{key: [block]})
+                self.assertNotIn("gh auth token", render(self.scan(settings(rule), other, managed={})))
+                self.assertIn("gh auth token", render(self.scan(settings(rule), other)))
+        managed = dict(settings(rule), allowManagedPermissionRulesOnly=True)
+        report = self.scan(settings(rule), {}, managed=managed)
+        self.assertEqual([r["entry"] for r in report["risks"] if "gh auth token" in r["explanation"]],
+                         ["managed-policy-1:permissions.allow.1"])
+
+    # Why: #1989
+    def test_one_token_note_identifies_both_exact_and_overlapping_approvals(self):
+        exact = "Bash(gh auth token)"
+        for other in (exact, "Bash(gh *)"):
+            report = self.scan(settings(exact, other))
+            text = render(report)
+            self.assertEqual(text.count("gh auth token"), 1)
+            self.assertIn("Allow rules 1 and 2 cover `gh auth token`", text)
+            self.assertCountEqual([r["entry"] for r in json.loads(render(report, "json"))["risks"]
+                                   if "gh auth token" in r.get("credential_warning", "")],
+                                  ["settings-1:permissions.allow.1", "settings-1:permissions.allow.2"])
+            self.assertIn("gh auth token", render(self.scan(settings(exact))))
+
+    # Why: #1989
+    def test_managed_token_approval_directs_the_edit_to_the_administrator(self):
+        report = self.scan(settings(), {}, managed=settings("Bash(gh auth token)"))
+        risk, = [r for r in report["risks"] if r["entry"] == "managed-policy-1:permissions.allow.1"]
+        for text in (risk["advice"], render(report), render(report, "json"), render(report, "sarif")):
+            self.assertIn("Ask your administrator to remove the approval or move it to `permissions.ask`", text)

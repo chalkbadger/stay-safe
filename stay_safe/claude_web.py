@@ -391,6 +391,25 @@ MANAGED_KEYCHAIN_FIX = "Ask your administrator to remove the approval or move it
 ITEM_PROMPTS = " Deny unexpected macOS prompts and avoid Always Allow."
 
 
+TOKEN_COMMAND = "gh auth token"
+TOKEN_NOTE = "This approval covers `gh auth token`, which can print your GitHub token."
+
+
+def github_token_read(rule, blocks):
+    match = claude.RULE.fullmatch(rule)
+    if not match or match[1] != "Bash" or claude.uncertain_bash_pattern(match[2]):
+        return False
+    spec = match[2]
+    if spec and spec.startswith(TOKEN_COMMAND + " "):
+        command = spec.removesuffix(" *").removesuffix(":*")
+    elif claude.bash_matches(spec, TOKEN_COMMAND):
+        command = TOKEN_COMMAND
+    else:
+        return False
+    return not any(other and other[1] == "Bash" and claude.bash_matches(other[2], command)
+                   for other in map(claude.RULE.fullmatch, blocks))
+
+
 def keychain_read(rule, blocks):
     match = claude.RULE.fullmatch(rule)
     if not match or match[1] != "Bash" or claude.uncertain_bash_pattern(match[2]):
@@ -414,7 +433,7 @@ PSQL_RULES = ("Bash(psql *)", "Bash(psql:*)", "Bash(psql*)")
 def managed_path_rules(readers, scopes, resolution, hosted):
     layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
     supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
-                    if keychain_read(rule, blocks)}
+                    if keychain_read(rule, blocks) or github_token_read(rule, blocks)}
     if any("DATABASE_URL" in table(data.get("env")) for scope, data in layers if scope != "managed"):
         supplemental.update(PSQL_RULES)
     extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
@@ -829,6 +848,14 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     risk["_fix_rules"] = [value for value in risk.get("_approved_commands", {}).values() if value]
                     if risk.get("_delete_grant"):
                         risk["_fix_rules"].append(risk["_delete_grant"])
+            if risk and github_token_read(rule, blocks):
+                risk["_github_token"] = TOKEN_NOTE
+                if rule not in ("Bash", "Bash(*)"):
+                    risk["_token_action"] = True
+                    risk.pop("_unrated", None)
+                if scopes.get(risk["entry"].partition(":")[0]) == "managed":
+                    risk["_managed_advice"] = True
+                    risk["advice"] = MANAGED_KEYCHAIN_FIX
             if risk and keychain_read(rule, blocks):
                 cite(risk, KEYCHAIN)
                 managed = scopes.get(risk["entry"].partition(":")[0]) == "managed"
@@ -1014,6 +1041,8 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     web_sources = {risk["entry"].partition(":")[0] for risk in risks
                    if "_web_group" in risk and risk["rule"] == "saved_approval"}
     for risk in risks:
+        if note := risk.get("_github_token"):
+            risk["explanation"] += " " + note
         if risk["rule"] == "saved_approval" and risk["entry"].partition(":")[0] in web_sources:
             risk["_web_evidence"] = True
     risks.sort(key=lambda risk: "_web_group" not in risk)

@@ -778,3 +778,16 @@ server policy or which command you ran.
 [Explicit asks across modes]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L30-L36
 [Sandboxed Bash calls]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L774-L781
 [Bypass and unlisted hosts]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L612-L623
+
+### Configured approvals and preferences
+
+The [GitHub CLI manual](https://cli.github.com/manual/gh_auth_token) (checked 2027-01-01) says `gh auth token`
+prints an account token. The scan compares Bash approvals for that command with ask and deny rules.
+[Scheduled tasks](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/scheduled-tasks.md#L170) identifies `CronCreate` as the prompt scheduler.
+The bare name in [allow rules](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L48-L56) identifies a configured approval. Its effective decision remains unchecked.
+
+The [settings reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3452-L3489) documents boolean `includeCoAuthoredBy`
+and attribution text. The scan accepts the [seven notification choices](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L5075-L5089).
+[Session links](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3573-L3581) default to on for cloud and Remote Control sessions.
+Only an attribution object with `sessionUrl: false` and optional string commit and PR text clears review.
+Boolean false requires v2.1.281 or later. Earlier versions can skip the entire file.

@@ -2044,6 +2044,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     session = []
     explanations = set()
     first_keychain = None
+    token_rules = {}
+    for item in report["risks"]:
+        if item.get("_github_token"):
+            origin, _, key = item["entry"].partition(":")
+            token_rules.setdefault(origin, []).append(key.rsplit(".", 1)[-1])
     keychain_fixes = set()
     shortcut = WHAT["saved_approval", None]
     shared_shortcut = sum(1 for risk in report["risks"] if risk["rule"] == "saved_approval"
@@ -2157,6 +2162,13 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             else:
                 change, check = approval_edit(position, path)
                 footer = f"{change}\n\n{check}\n\n{footer}"
+        if note := risk.get("_github_token"):
+            lead = lead.removesuffix(" " + note)
+            if positions := token_rules.pop(source, None):
+                if len(positions) > 1:
+                    numbers = series(sorted(positions, key=int), " and ")
+                    note = f"Allow rules {numbers} cover `gh auth token`, which can print your GitHub token."
+                footer = f"{note}\n\n{footer}"
         if fix := risk.get("_keychain"):
             from .claude_web import ITEM_PROMPTS, KEYCHAIN, KEYCHAIN_NOTE
             note = KEYCHAIN_NOTE
@@ -2205,6 +2217,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 step = step.removeprefix(f"*What to do:* {shortcut}\n\n").replace(" " + shortcut, "")
             shortcut_shown = True
         lead = titled_lead(title, lead)
+        if note := risk.get("_github_token"):
+            lead = lead.replace(" " + note, "", 1)
         if "_server_warnings" in risk:
             lead, step = server_warning(risk, lead, step)
             title = overview_label(risk, title)

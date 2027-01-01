@@ -337,3 +337,60 @@ class FirstScreen(FixCase):
         self.assertEqual(after.splitlines().count(warning), 1, after)
         for line in before.splitlines():
             self.assertIn(line, after)
+
+    # Why: #1989
+    def test_configured_risks_keep_the_skill_and_mcp_warnings_and_three_actions_at_24_by_80(self):
+        agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"\n'
+                                    '[mcp_servers.notes]\ncommand="notes"\n[shell_environment_policy]\n'
+                                    'inherit="core"\nset={PRIVATE_NAME="private-value"}\n'
+                                    f'[projects.{json.dumps(str(self.home / "Downloads"))}]\ntrust_level="trusted"\n')
+        self.write(self.settings, "Bash(printf fixture)", "Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)",
+                   "WebFetch", "Bash(gh auth token --user private-example)", "CronCreate")
+        (self.home / ".claude.json").write_text('{"autoConnectIde":true,"remoteControlAtStartup":true,'
+                                               '"claudeInChromeDefaultEnabled":true}')
+        skill = self.shared.parent / "skills/violet/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("!`printf fixture`")
+        screen = self.screen(status=2)
+        rules = json.loads(self.settings.read_text())["permissions"]["allow"]
+        self.write(self.settings, *rules[:-1])
+        without_cron = self.screen(status=2)
+        self.write(self.settings, *rules)
+        for part in ("1. Claude: Run any code", "2. Claude: Delete files", "3. Claude: Install packages",
+                     "A skill has an approved command", "Codex may use tools without asking", "Back up once",
+                     "Edit ~/.claude/settings.json", "Rescan:", "Undo:", "signed-in Chrome", "more like these"):
+            self.assertIn(part, screen)
+            self.assertIn(part, without_cron)
+        for args in (("--full",), ("--format", "json"), ("--format", "sarif")):
+            text = self.screen(*args, status=2)
+            for part in ("gh auth token", "CronCreate", "shell_environment_policy.set", "Downloads is marked trusted"):
+                self.assertIn(part, text)
+            self.assertNotIn("private-example", text)
+            self.assertNotIn("private-value", text)
+
+    # Why: #1989
+    def test_recognized_preferences_alone_exit_zero_and_another_gap_still_exits_two(self):
+        data = {"permissions": {"defaultMode": "default"}, "attribution": {"sessionUrl": False}, "includeCoAuthoredBy": False,
+                "preferredNotifChannel": "auto"}
+        for addition, code in (({}, 0), ({"private-marker": True}, 2), ({"attribution": {"sessionUrl": True}}, 2),
+                               ({"attribution": False}, 2), ({"attribution": {"commit": "", "pr": ""}}, 2)):
+            self.settings.write_text(json.dumps({**data, **addition}))
+            text = self.screen("--agent", "claude", "--config", str(self.settings), "--format", "json", status=code)
+            self.assertEqual(bool(json.loads(text)["inspection_gaps"]), bool(code))
+
+    # Why: #1989
+    def test_github_login_replaces_unrated_and_respects_covering_rules(self):
+        for rule in ("Bash(gh *)", "Bash(gh auth token:*)", "Bash(gh auth token --user private-marker)"):
+            self.write(self.settings, rule)
+            for args in ((), ("--agent", "claude")):
+                text = self.screen(*args)
+                self.assertEqual(text.count("Read your GitHub login  you approved gh"), 1, text)
+                self.assertNotIn("how risky", text)
+                self.assertNotIn("private-marker", text)
+            for field in ("ask", "deny"):
+                self.shared.write_text(json.dumps({"permissions": {field: ["Bash(gh auth *)"]}}))
+                self.assertNotIn("Read your GitHub login", self.screen())
+            self.shared.unlink()
+        self.write(self.settings, "Bash(gh pr list)")
+        self.assertNotIn("Read your GitHub login", self.screen())
+        self.assertIn("how risky", self.screen())

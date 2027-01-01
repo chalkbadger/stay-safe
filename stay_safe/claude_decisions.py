@@ -145,7 +145,7 @@ def exact_tool(risk):
 
 
 BASH_TITLES = {"Run any code", "Publish code", "Merge code", "Publish and merge code", "Install packages",
-               "Send your files out", "Delete files", "Share code", "Install plugins", "Run any command"}
+               "Send your files out", "Read your GitHub login", "Delete files", "Share code", "Install plugins", "Run any command"}
 TITLE_TOOLS = {"Edit files": ["Edit", "Write"], "Read your SSH keys": ["Read"], "Read credential files": ["Read"],
                "Fetch web pages": ["WebFetch"]}
 

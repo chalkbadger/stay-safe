@@ -218,6 +218,8 @@ def claude_actions(risk, hooks, implicit, actors=None):
     who = actors.get(source, "the file")
     mode = "you chose " if who == "you" else who + " sets "
     yield from approval_actions(risk, actors)
+    if risk.get("_token_action"):
+        yield 5, "Read your GitHub login", approval_prefix(who) + "gh", []
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
     if risk.get("_install_grant") or risk.get("_sharing_install"):
@@ -1019,6 +1021,8 @@ def short_report(runs, args):
     screen = short_screen(runs, args, helpers=helpers, labels=labels).splitlines()
     position = next((i for i, line in enumerate(screen) if line.startswith(("Also found:", "Not checked:", "See it all:", "Full:"))
                      or "more like these." in line), len(screen))
+    if len(screen) == 24 and any(risk.get("_token_action") for report, _ in runs for risk in report["risks"]):
+        extra.add(CHROME_DEFAULT_ON)
     if len(screen) > 24 or (len(screen) == 24 and not make_room_for_labels(screen, extra)):
         return baseline
     screen.insert(position, "Codex may use tools without asking if their server calls them safe. See --full.")
