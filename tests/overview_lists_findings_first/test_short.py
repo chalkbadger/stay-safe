@@ -427,10 +427,10 @@ class ShortReport(ConfigCase):
                         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
                     elif mode == "approve":
                         self.assertIn("Your agent can do 2 risky things", text)
-                        self.assertIn("1. Run an approved action without a prompt", text)
+                        self.assertIn("1. Use tools on an MCP server", text)
                     else:
                         self.assertIn("Your agent can do 1 risky thing", text)
-                        self.assertNotIn("Run an approved action without a prompt", text)
+                        self.assertNotIn("Use tools on an MCP server", text)
                     self.assertLessEqual(len(text.splitlines()), 24)
                     self.assertLessEqual(max(map(len, text.splitlines())), 80)
                     prefix = "Codex: " if combined else ""
@@ -2323,18 +2323,18 @@ class ShortReport(ConfigCase):
 
 
 class LoginHandoff(FixCase):
-    # Why: #1857
+    # Why: #1857, #1983
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
-    def test_terminal_shows_first_file_contents_beside_fix(self):
+    def test_terminal_offers_fix_instead_of_first_file_contents(self):
+        from tests.overview_lists_findings_first.test_terminal import TerminalTests
         self.settings.unlink()
-        status, text = self.command(args=["--agent", "claude"])
-        self.assertEqual(status, 2)
+        with patch.dict(os.environ, {"PYTHONPATH": fixture_pythonpath(), "STAY_SAFE_TEST_NO_NETWORK": "1"}):
+            status, text, errors = TerminalTests.terminal(self, "--agent", "claude", cwd=self.project)
+        self.assertEqual(status, 2, errors)
         self.assertFalse(self.settings.exists())
         self.assertIn("Fix these:    python3 -m stay_safe fix", text)
-        self.assertIn("Create ~/.claude/settings.json", text)
-        self.assertIn("Bash(git push *)", text)
-        self.assertIn("Rescan: python3 -m stay_safe --agent claude", text)
-        self.assertIn("Undo: remove the file you just created", text)
+        for step in ("Create ~/.claude/settings.json", "Bash(git push *)", "Rescan:", "Undo:"):
+            self.assertNotIn(step, text)
         self.assertLessEqual(len(text.splitlines()), 24)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
 

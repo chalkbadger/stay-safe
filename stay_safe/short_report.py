@@ -13,7 +13,7 @@ from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
-from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered, overview_label
+from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered, overview_label, parts
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -128,6 +128,14 @@ def app_prompt(risk):
 def fallback_title(risk):
     title = risk.get("title") or risk.get("_title") or risk["explanation"].partition(". ")[0]
     if "`" in title or not title.isprintable() or len(title) > 68:
+        if risk["rule"] == "automatic_tools":
+            keys = parts(risk["entry"].partition(":")[2])
+            if len(keys) in (2, 4) and keys[0] == "mcp_servers":
+                tool = keys[3] if len(keys) == 4 else "tools"
+                label = f"Use {tool} on the {keys[1]} MCP server"
+                if label.isprintable() and len(label) <= 68:
+                    return label
+            return "Use tools on an MCP server"
         return OVERVIEW_LABELS.get(risk["rule"], "Run an approved action without a prompt")
     return title
 
@@ -196,13 +204,13 @@ def claude_actions(risk, hooks, implicit):
         yield 0, "Run any command", "you chose bypass mode", []
     if rule == "accept_edits":
         yield 3, "Edit files", "you chose Accept Edits", []
+    actor = "the project sets" if hooks.get("project") and "from_plugin" not in hooks else "you set"
     if rule == "configured_program" and any(
         handler["event"] == "PreToolUse" and handler["kind"] == "command" and not handler.get("monitor_permission")
         for handler in hooks.get("handlers", ())
     ):
-        yield 5, "Run a program", "you set a hook before a tool call", []
+        yield 5, "Run a program", f"{actor} a hook before a tool call", []
     if rule == "configured_program" and any(note.startswith("SessionStart:") for note in notes):
-        actor = "the project sets" if hooks.get("project") and "from_plugin" not in hooks else "you set"
         yield 5, "Run a program", f"{actor} a hook at startup", []
     if rule == "network_access" and "HTTP hook" in notes:
         yield 5, "Send hook data", "you configured a web request", []
@@ -463,7 +471,13 @@ def action_list(runs):
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
                 if claude:
+                    if report["_selection_count"] > 1 and (reason.startswith("you approved ") or risk.get("_mcp_grant")):
+                        item.setdefault("snapshots", set()).add(source)
                     decision, check = action_decision(risk, title, report)
+                    if (title == "Delete files" and reason == "you approved every rm command"
+                            and report["_implicit_auto"] and decision == approval_decision.ALREADY_APPROVED):
+                        item["reason"] = reason
+                        item["direct_rm"] = True
                     item.setdefault("decisions", []).append(decision)
                     if check:
                         checks[check[1]] = None
@@ -485,6 +499,8 @@ def action_list(runs):
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
     for (_, label), item in actions.items():
+        if len(item.get("snapshots", ())) > 1:
+            item["reason"] = f"approved in {len(item['snapshots'])} selected files (see --full)"
         if "commands" in item:
             item["reason"] = sending_reason(item["commands"], 75 - len(label))
     ranked = sorted(actions.items(), key=lambda pair: (pair[0][0], pair[1].get("secondary", False)))
@@ -531,6 +547,8 @@ def sharing_lines(runs):
                 elif risk["title"] == HURT:
                     states.setdefault(risk["_push_limit"], []).append(risk["entry"].partition(":")[0])
                 if gap := risk.get("_sharing_gap"):
+                    if re.search(r"settings-\d+ permissions\.allow\b", gap):
+                        gap = SHARING_GAP.format("some approvals")
                     gaps[gap] = None
     lines = [SHARE] if account else []
     for gap in gaps:
@@ -656,15 +674,13 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     for report, _ in runs:
         if report.get("search_posting"):
             sharing.append("A web page could steer what Codex posts to GitHub as you. See --full.")
-        elif live := report.get("_live_search"):
-            label = " in " + ", ".join(live) if len(report["top_level_settings"]) > 1 else ""
-            sharing.extend(screen_rows(f"Live web search configured{label}."))
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     unsupported = any(report.get("_unsupported_shell_mode") for report, _ in runs)
     if unsupported and not any(approval_decision.UNKNOWN in item.get("decisions", ()) for _, item in actions[:3]):
         lines.append(f"Claude Code shell commands: {approval_decision.UNKNOWN}")
+    warn_startup = not startup and any(project_startup_hook(report) for report, _ in runs)
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         heading = f"Review {amount}:" if unsupported else f"Your agent can do {amount} without asking you:"
@@ -679,8 +695,13 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             decision = decisions[number - 1]
             if decision == approval_decision.ALREADY_APPROVED or decision == shared:
                 decision = None
+            if warn_startup and item["reason"] == "the project sets a hook at startup":
+                item["reason"] += ". See --full."
+                warn_startup = False
             reason = screen_reason(decision, item["reason"])
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
+            if decision == approval_decision.AI and any(row.get("direct_rm") for _, row in actions[:3]):
+                indent = width + 2
             if reason.startswith("don't start "):
                 indent = min(len(title) + 2, 77 - len(reason))
             line = f"{number}. {title.ljust(indent)}{reason}".rstrip()
@@ -732,7 +753,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                     total -= 1
                 else:
                     lines.append("We didn't find anything risky that your agent can do without asking.")
-    if not startup and any(project_startup_hook(report) for report, _ in runs):
+    if warn_startup:
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
@@ -797,7 +818,9 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 row += "  " + detail
         lines.append(row)
     if not startup and (names := financial_services.combined(report for report, _ in runs)):
-        lines.extend(screen_rows(financial_services.line(names)))
+        setup, limit = financial_services.line(names).split(". ", 1)
+        lines.extend(screen_rows(setup + "."))
+        lines.extend(screen_rows("    " + limit))
     if helpers and not startup:
         lines.extend(helper_lines(runs))
     return lines, targets, routes, bool(sandboxes)
@@ -894,11 +917,12 @@ def short_screen(runs, args, crowded=False, helpers=True):
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
+    placeholder_note = "Use the same paths in the same order for the placeholders below."
     if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or args.records or args.other_project:
         if notice and notice[0] == PRIVATE_SKIPPED:
             lines[0] += " Replace placeholders."
         else:
-            lines.append("Use the same paths in the same order for the placeholders below.")
+            lines.append(placeholder_note)
     private_gap = SHARING_GAP.format(".claude/settings.local.json")
     if notice and notice[0] == PRIVATE_SKIPPED and private_gap in lines:
         lines.remove(private_gap)
@@ -909,7 +933,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
     fix = offer_fix(runs, args)
     create = any(report.get("_new_user_asks") for report, _ in runs)
     before_edit = None
-    if targets and (create or not fix):
+    if targets and not fix:
         before_edit = lines[:]
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan, create))
@@ -919,7 +943,8 @@ def short_screen(runs, args, crowded=False, helpers=True):
     if fix:
         lines.append(f"Fix these:    {command_without_options()} fix")
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
-    if len(full) > 80 and (notice or args.expect_repo or sandbox and len(args.config or ()) > 1 or args.other_project):
+    selected = sandbox or any("selected files (see --full)" in row for row in lines)
+    if len(full) > 80 and (notice or args.expect_repo or selected and len(args.config or ()) > 1 or args.other_project):
         full = f"Full: {rescan} --full"
     if len(full) > 80 and args.expect_repo and not args.other_project:
         full = "See it all: run the same command with --full."
@@ -968,4 +993,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
                 joined = f"{screen[index - 1]} {detail}"
                 if len(joined) <= 80 and not re.match(r"\d+\. ", screen[index - 1]):
                     screen[index - 1:index + 1] = [joined]
+    if placeholder_note in screen and not any(rescan in row or other_projects.OPTION in row
+                                              for row in screen[screen.index(placeholder_note) + 1:]):
+        screen.remove(placeholder_note)
     return "\n".join([*screen, ""])

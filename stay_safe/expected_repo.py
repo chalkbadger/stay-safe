@@ -16,6 +16,7 @@ GAP = "Expected repository: "
 NO_CHECKOUT = "there is no Git checkout here."
 NO_ORIGIN = "the checkout's Git configuration has no origin URL."
 MANY = "origin has more than one URL."
+PUSH = "Git pushes to a different address."
 ADDRESS = "origin isn't a plain GitHub HTTPS address."
 INCLUDE = "a Git configuration file includes another file."
 REWRITE = "a Git configuration file rewrites URLs."
@@ -187,7 +188,17 @@ def origin_urls(git_checkout):
     check(local, True)
     for path in user_configs():
         check(entries(path) or [], False)
-    return [value for (name, sub), key, value in local if name == "remote" and sub == "origin" and key == "url"]
+    origin = [(key, value) for (name, sub), key, value in local if (name, sub) == ("remote", "origin")]
+    urls = [value for key, value in origin if key == "url"]
+    if len(urls) == 1:
+        for key, value in reversed(origin):
+            if key != "pushurl":
+                continue
+            if value == "":
+                break
+            if value != urls[0]:
+                raise Unknown(PUSH)
+    return urls
 
 
 def compare(expected, git_checkout):
@@ -221,6 +232,8 @@ def result_line(report):
 
 def short_lines(runs):
     line = result_line(runs[0][0]) if runs else None
+    if line and GAP + PUSH in runs[0][0]["inspection_gaps"]:
+        return [f"{line} {PUSH}", ""]
     if line and GAP + ADDRESS in runs[0][0]["inspection_gaps"]:
         return [line, "We check only plain https://github.com addresses.", ""]
     return [line, ""] if line else []

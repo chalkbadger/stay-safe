@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 
 from tests.expected_repo_support import CORE, GAP, ORIGIN, UNKNOWN, ExpectedRepoCase, gap_lines, not_checked
 
@@ -32,6 +34,31 @@ class UnknownResultTests(ExpectedRepoCase):
 
     def origin(self, *urls):
         return CORE + '[remote "origin"]\n' + "".join(f'\turl = "{url}"\n' for url in urls)
+
+    # Why: #1983
+    def test_different_origin_push_address_prevents_a_match(self):
+        def git(*options):
+            subprocess.run(["git", *options],
+                           cwd=self.north, env={"HOME": str(self.home), "PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1"},
+                           check=True, timeout=10)
+
+        args = ("--agent", "claude", "--expect-repo=north/demo")
+        same = "Expected repository: the configured origin matches."
+        different = "https://github.com/south/demo"
+        git("remote", "set-url", "--push", "origin", "https://github.com/north/demo")
+        self.assertIn(same, self.scan(*args, cwd=self.north, status=0).stdout)
+        git("remote", "set-url", "--push", "origin", different)
+        text = self.scan(*args, cwd=self.north, status=2).stdout
+        self.assertIn("Expected repository: not compared. Git pushes to a different address.", text.splitlines())
+        self.assertNotIn("origin matches", text)
+        self.assertNotIn("south", text)
+        self.assert_private(text)
+        self.unknown("Git pushes to a different address.", cwd=self.north)
+        git("config", "--add", "remote.origin.pushurl", "")
+        self.assertIn(same, self.scan(*args, cwd=self.north, status=0).stdout)
+        git("config", "--add", "remote.origin.pushurl", different)
+        self.assertIn("Expected repository: not compared. Git pushes to a different address.",
+                      self.scan(*args, cwd=self.north, status=2).stdout.splitlines())
 
     # Why: #1913
     def test_without_a_checkout_or_an_origin_url_the_result_is_not_compared(self):

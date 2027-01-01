@@ -70,7 +70,7 @@ class PostingTools(ConfigCase):
                     with self.subTest(fmt=fmt):
                         self.check_warning(text, remaining)
                 if not remaining:
-                    self.assertIn("Live web search", posting.opening(report))
+                    self.assertNotIn("Live web search", posting.opening(report))
 
     # Why: #1957
     def test_only_active_named_explicit_comment_approval_pairs_with_live_search(self):
@@ -138,6 +138,6 @@ class PostingTools(ConfigCase):
         self.path.write_text(posting.BASE + posting.LIVE, encoding="utf-8")
         separate = self.scan("--include-private")
         self.assertEqual(separate.returncode, 0, separate.stderr)
-        self.assertIn("Live web search", separate.stdout)
+        self.assertNotIn("Live web search", separate.stdout)
         self.assertIn("Claude: Publish code", separate.stdout)
         self.assertNotIn(posting.SHORT, separate.stdout)

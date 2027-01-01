@@ -132,8 +132,13 @@ class ProjectStartup(ScopeCase):
         self.config(json.dumps(settings()), self.path)
         local = self.folder / "settings.local.json"
         self.config('{"disableAllHooks":true}', local)
-        self.assertIn(WARNING, self.scan(status=2))
-        self.assertNotIn(WARNING, self.scan("--include-private", status=2))
+        pointer = "the project sets a hook at startup. See --full."
+        unread = self.scan(status=2)
+        self.assertIn(pointer, unread)
+        self.assertNotIn(WARNING, unread)
+        disabled = self.scan("--include-private", status=2)
+        self.assertNotIn(pointer, disabled)
+        self.assertNotIn(WARNING, disabled)
         self.config('{"disableAllHooks":true,"cleanupPeriodDays":null}', local)
         text = self.scan("--include-private", status=2)
         self.assertIn(WARNING, text)
