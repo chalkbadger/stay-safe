@@ -250,14 +250,17 @@ class ManagedSandboxFallback(ManagedSettingsCase):
                 self.assertEqual(invalid_gap in md.stdout, expected_gap == invalid_gap)
                 if expected_gap:
                     not_checked = section(md.stdout, "Claude Code not checked")
-                    self.assertIn(path, not_checked)
+                    self.assertIn(self.managed.name, not_checked)
+                    self.assertNotIn(path, not_checked)
+                    self.assertIn(path, md.stdout.partition("### Local managed policy")[2])
                     self.assertIn(displayed if expected_gap == gap else invalid_gap, not_checked)
                 self.assertEqual(md.returncode, expected_status, md.stderr)
             with self.subTest(explicit=explicit, value=value, output="json"):
                 self.assertNotIn(malformed, raw.stdout)
                 report = json.loads(raw.stdout)
+                self.assertEqual(report["managed_policy"]["documents"][0]["path"], path)
                 matching_gaps = [item for item in report["inspection_gaps"] if f"sandbox.{key}" in item]
-                self.assertEqual(matching_gaps, [f"{path}: {expected_gap}"] if expected_gap else [])
+                self.assertEqual(matching_gaps, [f"{self.managed.name}: {expected_gap}"] if expected_gap else [])
                 self.assertEqual(raw.returncode, expected_status, raw.stderr)
 
         cases = (("default", {}), ("auto", {}), ("default", {key: False}))

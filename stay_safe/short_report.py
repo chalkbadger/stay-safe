@@ -4,14 +4,14 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup
+from . import approval_decision, claude, claude_startup, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
-from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
+from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
 CHROME_DEFAULT_ON = "Claude is set to use your signed-in Chrome."
@@ -34,6 +34,16 @@ def command_without_options(*, private=False):
     return "python3 -I -B -m stay_safe" if sys.flags.isolated else "python3 -m stay_safe"
 
 
+def continued(command):
+    mark = " `" if os.name == "nt" else " \\"
+    cut = len(command)
+    while len(command) > 80 and cut > 0:
+        cut = command.rfind(" " + other_projects.OPTION, 0, cut)
+        if 0 < cut and len(command[:cut]) + len(mark) <= 80:
+            return [command[:cut] + mark, "  " + command[cut + 1:]]
+    return [command]
+
+
 def options(args):
     parts = []
     for agent in args.agent or ():
@@ -41,9 +51,13 @@ def options(args):
     for number in range(len(args.config or ())):
         parts.extend(["--config", "FILE" if len(args.config) == 1 else f"FILE{number + 1}"])
     for value, option, label in ((args.rules, "--rules", "RULES"), (args.workspace, "--workspace", "DIR"),
+                                 (args.records, selected_file.OPTION, selected_file.PLACEHOLDER),
                                  (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA")):
         if value is not None:
             parts.extend([option, label])
+    others = args.other_project or ()
+    for number in range(len(others)):
+        parts.extend([other_projects.OPTION, f"../N{number + 1}" if len(others) > 1 else other_projects.PLACEHOLDER])
     if args.check_header_credentials:
         parts.append("--check-header-credentials")
     if args.fetch_data:
@@ -381,7 +395,7 @@ def action_list(runs):
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
                     routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
-            if risk.get("_chrome") and risk["rule"] == "startup_connection":
+            if risk.get("_chrome") and risk["rule"] == "startup_connection" or risk["rule"] in (SELECTED_FILE.id, OTHER_PROJECTS.id):
                 continue
             total += 1
             if risk.get("_skill_grant") and report.get("_skill_actions"):
@@ -519,6 +533,19 @@ UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
 
 
+def project_startup_hook(report):
+    for risk in report["risks"]:
+        if risk["rule"] != "configured_program":
+            continue
+        hooks = report.get("_hooks", {}).get(risk["entry"], {})
+        if not hooks.get("project") or "from_plugin" in hooks or hooks.get("managed_hook_block"):
+            continue
+        if any(record.get("matches_startup") and not record["invalid"] and claude.runs(record)
+               for record in hooks["handlers"]):
+            return True
+    return False
+
+
 def short_content(runs, startup="", crowded=False):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
@@ -547,9 +574,19 @@ def short_content(runs, startup="", crowded=False):
             for answer in answers[1:]:
                 lines.extend(screen_rows(answer))
         lines.append(SESSION)
+    for report, _ in runs:
+        selected = report.get("selected_file", ())
+        for item in selected:
+            if "provider" not in item:
+                lines.extend(screen_rows(item["summary"]))
+        for line in message_text.screen(selected):
+            lines.extend(screen_rows(line))
+        for item in report.get("other_projects", ()):
+            lines.extend(screen_rows(item["summary"]))
     targets = {}
     covered = set()
     counts = lines
+    skill = next((report for report, _ in runs if report.get("_skill_actions")), None)
     sharing = [] if startup else sharing_lines(runs)
     unknown = sum(unrated.values())
     summarized = unknown + scripts
@@ -594,7 +631,7 @@ def short_content(runs, startup="", crowded=False):
             lines.extend(sharing)
         elif not summarized:
             lines.append("")
-        counts = [] if routes and targets else lines
+        counts = [] if (routes and targets) or skill else lines
         if len(actions) > 3:
             more = f"{len(actions) - 3} more like these."
             for (_, label), item in actions[3:]:
@@ -612,6 +649,8 @@ def short_content(runs, startup="", crowded=False):
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
                 lines.append("We didn't find anything risky that your agent can do without asking.")
+    if not startup and any(project_startup_hook(report) for report, _ in runs):
+        lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
     if unknown:
@@ -642,6 +681,11 @@ def short_content(runs, startup="", crowded=False):
         lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
     if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
         lines.extend(screen_rows(f"Check {checks[0]}."))
+    if skill:
+        location = skill["_skill_file"]
+        edit_line = f"Narrow or remove allowed-tools in {location}."
+        lines.append(edit_line if location and len(edit_line) <= 80 else
+                     "Narrow or remove allowed-tools in the skill files listed in --full.")
     if flags:
         counts.append(f"Startup flags: {flags}.")
     if any(report.get("_private_requested") for report, _ in runs):
@@ -741,7 +785,7 @@ def short_report(runs, args, crowded=False):
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
-    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
+    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or args.records or args.other_project:
         if notice and notice[0] == PRIVATE_SKIPPED:
             lines[0] += " Replace placeholders."
         else:
@@ -766,9 +810,9 @@ def short_report(runs, args, crowded=False):
     if fix:
         lines.append(f"Fix these:    {command_without_options()} fix")
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
-    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1):
+    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1 or args.other_project):
         full = f"Full: {rescan} --full"
-    lines.append(full)
+    lines.extend(continued(full) if args.other_project else [full])
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
             lines.pop(-2)
@@ -796,6 +840,15 @@ def short_report(runs, args, crowded=False):
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
+    if len(screen) > 24 and any(item.get("provider") for report, _ in runs for item in report.get("selected_file", ())):
+        screen = list(filter(bool, screen))
+        if len(screen) > 24:
+            for report, _ in runs:
+                items = report.get("selected_file", ())
+                rows = [row for line in message_text.screen(items) for row in screen_rows(line)]
+                if rows and rows[0] in screen:
+                    index = screen.index(rows[0])
+                    screen[index:index + len(rows)] = message_text.compact(items)
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):

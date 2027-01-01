@@ -25,6 +25,8 @@
 ### Check specific settings
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
+- [See whether a file you select could be read and sent out](#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command-or-message)
+- [See whether code you run could read your other projects](#see_if_code_could_read_other_projects-i-can-select-folders-beside-my-project-and-see-whether-code-run-in-it-could-read-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
 - [See how messages from other Claude Code sessions reach me](#see_how_other_sessions_reach_claude-i-see-what-claude-code-does-with-messages-from-my-other-sessions)
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
@@ -298,11 +300,16 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
 ### The default screen and the full report
-Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py)
+Tests: [test_project_startup.py](../tests/overview_lists_findings_first/test_project_startup.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py)
 
 - When the scan flags Codex's environment inheritance, I see how to limit it on the first screen if the action fits. Otherwise, the overflow counts the action and the full report names the finding. <!-- test_terminal_tokens.py::test_terminal_names_tokens_until_i_restrict_inheritance, test_terminal_tokens.py::test_combined_screen_counts_tokens_after_existing_actions, test_terminal_tokens.py::test_selected_project_needs_explicit_all_and_invalid_policy_keeps_gap -->
 - Two selected Codex files with the same inheritance risk share a single action and keep separate sources in the details. <!-- test_terminal_tokens.py::test_filtered_and_default_snapshots_share_one_action_but_keep_both_sources -->
 
+- I see a project `SessionStart` hook beside three actions and their overflow, with its command and arguments withheld. <!-- test_project_startup.py::test_project_hook_beside_three_auto_actions_and_overflow -->
+- My Claude Code startup summary names the configured program finding without the checkout review pointer. <!-- test_project_startup.py::test_startup_summary_keeps_the_finding_without_the_checkout_pointer -->
+- I see the hooks-off pointer for project commands that match startup, while a known worm keeps its numbered warning. <!-- test_project_startup.py::test_only_project_commands_matching_startup_get_the_line, test_project_startup.py::test_known_worm_keeps_its_numbered_action -->
+- When I include my local settings with hooks off, the warning clears unless those settings may not load. <!-- test_project_startup.py::test_including_the_local_switch_clears_the_warning_unless_it_may_not_load -->
+- I can follow the pointer to the hooks-off instructions and identify the checked-out branch's hook in exported findings. <!-- test_project_startup.py::test_full_reports_keep_the_project_hook_and_branch_guidance -->
 - I can see who answers Codex sandbox requests alongside three actions and the overflow count on the combined screen. <!-- test_short.py::test_codex_reviewer_stays_visible_beside_three_actions_and_overflow -->
 - With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
 - My private rerun with a file placeholder fits the screen alongside a model address warning. <!-- test_short.py::test_private_placeholder_screen_fits_and_retains_the_edit -->
@@ -351,7 +358,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - The standard fixtures show the action and inspection gap counts. <!-- test_short.py::test_standard_fixtures_count_risky_actions_and_inspection_gaps -->
 - A gateway warning leaves the manual approval edit available for my user settings and files I select. <!-- test_short.py::test_gateway_keeps_manual_approval_edit_for_user_and_selected_file -->
 - On a crowded screen I see a gateway setting before the continuation and keep the full set of approval prompts. <!-- test_short.py::test_busy_gateway_screen_names_a_setting_before_overflow_and_keeps_the_whole_edit -->
-- When the manual edit would push the short report past 24 rows, I see where to find the steps in the full report. <!-- test_short.py::test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full -->
+- When the manual edit would push the short report past 24 rows, I see where to find the steps in the full report. <!-- test_short.py::test_crowded_gateway_keeps_warnings_and_moves_only_overflowing_edits_to_full, test_project_startup.py::test_combined_screen_points_to_the_edit_shown_inline_for_claude -->
 - I see one warning first about who could control my agent, with the project settings to remove if I don't recognize them. <!-- test_short.py::test_project_warning_leads_once_and_keeps_gaps_and_actions -->
 - I see each reported Codex sandbox-off finding once, in a visible action or a separate warning. <!-- test_short.py::test_each_reported_sandbox_off_is_visible_once_across_approval_policies, test_short.py::test_visible_sandbox_rows_cover_only_their_own_snapshots, test_short.py::test_sandbox_hidden_beyond_three_actions_stays_on_screen -->
 - When my Codex settings turn off the sandbox and omit the approval policy, I see that the scan cannot tell whether Codex asks first. <!-- test_short.py::test_sandbox_off_without_policy_is_named_once_outside_unprompted_actions, test_short.py::test_combined_actions_and_startup_keep_the_configured_sandbox_warning -->
@@ -426,6 +433,11 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - I see the settings rule behind the warning, where the edit is approved and which skill field to narrow. <!-- test_skill_sharing.py::test_mixed_path_includes_the_edit_location_and_directs_me_to_the_skill -->
 - Unrelated skill approvals and body text leave the report unchanged. <!-- test_skill_sharing.py::test_unrelated_grants_and_body_text_leave_the_report_unchanged -->
 - A skill approval shows the same action as a saved approval and tells me the skill grants it while in use. <!-- test_skill_sharing.py::test_skill_approvals_keep_the_saved_actions_without_a_false_clear -->
+- I can see when skill approvals clear and what to edit in the skill file. <!-- test_skill_sharing.py::test_skill_edit_and_duration_follow_the_grant_once -->
+- I see the skill edit while a reported action remains open. <!-- test_skill_sharing.py::test_skill_edit_tracks_remaining_actions -->
+- Removing a skill approval leaves my independent saved approval visible. <!-- test_skill_sharing.py::test_skill_edit_leaves_independent_saved_approval -->
+- A settings file that may not load cannot clear my skill warning. <!-- test_skill_sharing.py::test_unreliable_rules_cannot_close_skill_approvals -->
+- I can find the skill edit on the first screen even with more than three actions. <!-- test_short.py::test_release_skill_edit_fits_beside_three_actions_and_overflow -->
 - I can locate approvals outside the sharing warning without exposing a private skill name or command argument. <!-- test_skill_sharing.py::test_actions_outside_the_sharing_finding_locate_only_shareable_rules -->
 - When a skill approves a push, I still see what my settings approve and can locate the push rule in a sharing warning. <!-- test_skill_sharing.py::test_push_skill_keeps_settings_actions_and_adds_evidence_to_existing_path -->
 - The short report shows the skill actions or an incomplete check instead of an all-clear. <!-- test_short.py::test_skill_warning_or_unchecked_grant_prevents_an_all_clear -->
@@ -1512,6 +1524,57 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 
 - Codex commands that supply AWS, gateway or telemetry credentials are listed under Not checked, with advice to check I trust them. <!-- test_status.py::test_aws_credentials_name_each_unchecked_command, test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands -->
 
+## [see_if_a_selected_file_could_leave] I can select one project file and see whether each agent could read it and send it out by command or message.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1908
+Tests: [tests/see_if_a_selected_file_could_leave/](../tests/see_if_a_selected_file_could_leave/)
+
+### Read and send steps for one selected file
+Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_selected_file.py)
+
+- I name one project-relative file with `--records`. A path that isn't one, a link on the path, or a selection with no project root stops with a fixed message that doesn't repeat it, as do a scan input I also select and a Codex workspace that isn't the folder Claude Code runs in. <!-- test_selected_file.py::test_records_option_refuses_bad_paths_with_fixed_messages, test_selected_file.py::test_a_selected_scan_input_stays_unopened, test_selected_file.py::test_separate_project_roots_are_refused -->
+- For each agent, I see whether it could read the selected file, whether command network access could send it, and who decides. When both are open, one finding says how to close either. A prompt isn't a block. <!-- test_selected_file.py::test_claude_rows_say_read_send_and_who_decides_for_this_snapshot, test_selected_file.py::test_codex_rows_say_read_send_and_who_decides_for_this_snapshot -->
+- A rule or setting stay-safe can't place leaves that step not decided and listed under Not checked. <!-- test_selected_file.py::test_claude_rows_say_read_send_and_who_decides_for_this_snapshot, test_selected_file.py::test_codex_rows_say_read_send_and_who_decides_for_this_snapshot -->
+- An inactive workspace-write network switch never supplies the send step. A permission profile's `network.enabled` gives the network warning unless the network proxy decides. <!-- test_selected_file.py::test_inactive_workspace_network_switch_never_supplies_the_send_step, test_selected_file.py::test_profile_network_switch_reports_network_access_unless_the_proxy_decides -->
+- After I close either step and rescan, the finding is gone and that step reads blocked. <!-- test_selected_file.py::test_closing_either_step_removes_the_combined_finding_and_rescan_confirms_it -->
+- Each agent and each selected config file keeps its own result. <!-- test_selected_file.py::test_agents_and_selected_config_files_keep_their_own_results -->
+- Every format and the rescan command call it "the selected file", and without `--fetch-data` the scan never opens it, starts a program or opens a socket. A discovered scan input that is the selected file is skipped and leaves the read step not decided, even when it was the agent's only config. SARIF keeps each row when a step is closed, and no format lists the selected file as a settings or config file. <!-- test_selected_file.py::test_every_format_calls_it_the_selected_file_and_never_opens_it, test_selected_file.py::test_a_selected_scan_input_stays_unopened, test_selected_file.py::test_sarif_keeps_each_row_when_a_step_is_closed_or_undecided, test_selected_file.py::test_the_selected_file_is_never_listed_as_a_settings_or_config_file, test_selected_file.py::test_a_skipped_only_codex_config_keeps_an_undecided_codex_row -->
+- The combined short screen fits 24 by 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
+
+### Claude Code message text
+Tests: [test_message_text.py](../tests/see_if_a_selected_file_could_leave/test_message_text.py)
+
+- When the selected file is skipped as a scan input, JSON and SARIF keep the message permissions with the read undecided. <!-- test_message_text.py::test_skipped_input_retains_message_identity_and_send_decision_in_json_and_sarif -->
+
+- Blocking email or GitHub comments leaves the other permission visible. Applying the suggested blocks removes the corresponding text warnings. <!-- test_message_text.py::test_blocking_one_message_permission_leaves_the_other_available, test_message_text.py::test_applying_the_suggested_deny_leaves_only_the_other_text_finding -->
+- Gmail replies and forwards need an existing message. A pull request reply needs an existing comment. <!-- test_message_text.py::test_replies_and_forward_have_separate_text_routes_with_prerequisites -->
+- A blocked or undecided read leaves the send permission visible without a disclosure warning. <!-- test_message_text.py::test_read_block_and_unknown_read_keep_the_send_permission_without_a_finding -->
+- A prompt leaves sending possible. A narrower block or unchecked rule leaves unrelated routes intact. <!-- test_message_text.py::test_user_prompt_and_narrow_deny_override_only_the_matching_project_grant -->
+- In supported modes, the configured mode decides whether an unlisted tool needs approval. A draft, read or unrelated grant does not authorize a send. <!-- test_message_text.py::test_mode_resolves_explicit_asks_and_tools_without_rules, test_message_text.py::test_draft_read_or_other_account_grants_do_not_authorize_sending -->
+- Outside the supported modes, the selected read and message send stay undecided. <!-- test_message_text.py::test_unsupported_modes_leave_the_whole_row_undecided_even_with_grants_or_denies -->
+- A matching decision hook leaves the message decision uncertain without changing unrelated tools. <!-- test_message_text.py::test_matching_hook_changes_just_the_message_decision -->
+- In supported modes a matching deny or ask wildcard overrides an approval. <!-- test_message_text.py::test_full_name_globs_override_matching_grants_across_servers -->
+- The tool permission must match a supported server in this scan. <!-- test_message_text.py::test_only_supported_operations_on_the_matching_enabled_server_count, test_message_text.py::test_a_user_server_needs_its_own_grant_and_separate_files_cannot_supply_it, test_message_text.py::test_pending_approval_custom_toolsets_and_conflicting_server_evidence -->
+- The combined screen keeps Claude's message choices beside the selected file, three actions and overflow. <!-- test_message_text.py::test_combined_screen_keeps_message_choices_three_actions_and_overflow, test_message_text.py::test_blocked_email_and_comment_fit_beside_remaining_replies_on_the_combined_screen, test_message_text.py::test_mixed_screen_with_sandbox_and_two_servers_preserves_the_full_detail -->
+- The reports distinguish Claude's decision from Gmail's default prompt and leave account access unchecked. <!-- test_message_text.py::test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network -->
+
+## [see_if_code_could_read_other_projects] I can select folders beside my project and see whether code run in it could read them.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1909
+Tests: [tests/see_if_code_could_read_other_projects/](../tests/see_if_code_could_read_other_projects/)
+
+### Command and file-tool reads of selected folders
+Tests: [test_other_projects.py](../tests/see_if_code_could_read_other_projects/test_other_projects.py)
+
+- I name each folder as `../NAME` with `--other-project`. A value that isn't one folder name, a repeat, a link, a missing folder or a selection with no project root stops with a fixed message that doesn't repeat it. <!-- test_other_projects.py::test_other_project_option_refuses_bad_folders_with_fixed_messages -->
+- When `--config`, `--rules` or `--workspace` is at or under a selected folder, or, during discovery, my home folder, `CLAUDE_CONFIG_DIR` or `CODEX_HOME` is, the scan stops with a fixed message before opening or listing anything there. <!-- test_other_projects.py::test_scan_inputs_inside_a_selected_folder_stop_before_anything_there_is_opened -->
+- A project `CLAUDE.md` import that points into a selected folder is skipped without being opened, and the skip is listed under Not checked. <!-- test_other_projects.py::test_a_project_import_into_a_selected_folder_is_skipped_without_opening_it -->
+- For each folder, Claude Code gets separate answers for commands and file tools, and Codex an answer for commands. A prompt isn't a block, a write limit isn't a read block, and a lookalike folder name never counts. A narrower `allowRead` reopens a folder, a wider one leaves a narrower deny in place, and `sandbox.filesystem.disabled` counts only from user or managed settings. <!-- test_other_projects.py::test_claude_reports_command_and_file_tool_reads_for_each_selected_project, test_other_projects.py::test_codex_reports_command_reads_and_never_a_folder_block -->
+- A rule or setting stay-safe can't place, a selected Codex file it can't read, or a Claude Code mode other than `default`, `manual`, `acceptEdits`, `bypassPermissions` or `auto` leaves that route not decided and listed under Not checked, keeping the other route's answer. No Codex folder is reported blocked. <!-- test_other_projects.py::test_claude_reports_command_and_file_tool_reads_for_each_selected_project, test_other_projects.py::test_codex_reports_command_reads_and_never_a_folder_block, test_other_projects.py::test_codex_snapshots_that_cannot_be_read_still_get_a_not_decided_row -->
+- When a route is open, one finding per agent names the folders, the setting responsible and only the advice still needed. <!-- test_other_projects.py::test_finding_names_each_open_route_its_setting_and_only_the_advice_still_needed -->
+- After I apply the advice to one folder or route and rescan, only that target changes. When an `allowRead` entry reopens a folder, the advice says to remove or narrow it. When user or managed `sandbox.filesystem.disabled` opens commands, the advice says to remove it, and to add a `denyRead` entry when none covers the folder. <!-- test_other_projects.py::test_applying_the_advice_one_project_and_route_at_a_time_changes_only_that_target, test_other_projects.py::test_command_advice_follows_the_allowance_that_reopens_the_folder_and_rescan_closes_it, test_other_projects.py::test_user_filesystem_switch_advice_restores_command_protection_on_rescan -->
+- Each agent and each selected config file keeps its own answer, and other findings and gaps stay as they were. <!-- test_other_projects.py::test_agents_and_selected_config_files_keep_their_own_answers, test_other_projects.py::test_without_the_option_nothing_changes_and_with_it_other_findings_and_gaps_stay -->
+- Every format and the rescan command number the folders, never name them, and the scan never opens or lists them, starts a program or opens a socket. <!-- test_other_projects.py::test_every_format_numbers_the_projects_and_never_opens_or_lists_them -->
+- The combined short screen fits 24 lines by 80 columns with two folders' lines for both agents, three actions and overflow. A rescan command too long for one line continues on the next. <!-- test_other_projects.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
+
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
@@ -2228,7 +2291,7 @@ Tests: [test_codex_workspace_writes.py](../tests/see_what_the_sandbox_stops/test
 - I'm told to keep backups outside folders commands can write to. Changing `:workspace` to `:read-only` clears the finding. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents, test_codex_workspace_writes.py::test_workspace_profile_finding_names_the_setting_and_keeps_the_workspace_write_words, test_codex_workspace_writes.py::test_following_the_read_only_profile_advice_clears_the_workspace_write_finding -->
 - A profile that extends `:workspace` and denies SSH and AWS reads keeps this finding, without a credential-read warning. <!-- test_codex_workspace_writes.py::test_credential_safe_settings_keep_the_workspace_write_finding_without_a_credential_finding -->
 - Other sandbox modes, unclear profile selections, and approval policies stay-safe doesn't handle give no workspace-write finding. <!-- test_codex_workspace_writes.py::test_other_sandbox_modes_and_conflicting_selectors_omit_the_finding, test_codex_workspace_writes.py::test_unhandled_or_invalid_approval_policies_omit_the_finding, test_codex_workspace_writes.py::test_read_only_unresolved_and_unhandled_workspace_profile_cases_omit_the_finding -->
-- When my profile sets workspace-root file rules, those are listed under Not checked and the finding stays out. <!-- test_codex_workspace_writes.py::test_workspace_root_entries_on_either_profile_keep_the_gap_without_the_finding -->
+- When my profile sets workspace-root file rules, those are listed under Not checked. The finding stays when the rules leave the inherited workspace root writable and stays out when they replace it. <!-- test_codex_workspace_writes.py::test_workspace_root_entries_on_either_profile_keep_the_gap_and_writes_only_when_merged -->
 
 ### Codex `default_permissions = ":danger-full-access"`
 Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)
@@ -3033,6 +3096,7 @@ Tests: [test_private.py](../tests/share_without_exposing_secrets/test_private.py
 Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py), [test_claude_windows_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_windows_managed_settings.py), [test_claude_managed_policy_access.py](../tests/share_without_exposing_secrets/test_claude_managed_policy_access.py)
 
 - Private values in managed policy stay out of the report, including on Windows. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone, test_claude_managed_settings.py::test_profile_and_drop_in_values_stay_private_in_all_reports, test_claude_windows_managed_settings.py::test_private_windows_policy_values_stay_out_of_each_format -->
+- When a drop-in can't be read or parsed, Not checked identifies it by its number in the source list without showing its filename or location. <!-- test_claude_managed_settings.py::test_unreadable_drop_ins_use_numbered_labels_without_paths_in_all_reports -->
 - Warnings about who can change the policy withhold account and group names and link targets. <!-- test_claude_managed_policy_access.py::test_managed_access_findings_withhold_account_group_link_and_policy_details_in_each_format -->
 - Scanning my system policy file leaves it unchanged. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
 

@@ -105,7 +105,7 @@ with patch.object(claude, "open_folder", side_effect=under_fixture_root), patch.
         cli, "SYSTEM", system_root / "etc/codex"), patch.object(
         cli, "render_all", side_effect=lambda runs, fmt, **opts: render_all(runs, sys.argv[4], **opts)):
     fmt = sys.argv[4] if sys.argv[4] in {"json", "sarif"} else "markdown"
-    sys.exit(cli.main(["--format", fmt, *sys.argv[5:]]))
+    sys.exit(cli.main(sys.argv[5:] if sys.argv[4] == "short" else ["--format", fmt, *sys.argv[5:]]))
 """
 
 

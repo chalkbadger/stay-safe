@@ -160,6 +160,13 @@ The warning is a static inference from one broad approval and ordinary project r
 
 Stay Safe compares literal host entries and the whole-domain wildcard, and checks simple command exclusions. Arbitrary pattern overlap, launch overrides and unresolved policy sources remain unverified. A selected file stands alone and its trusted-scope switches count as if supplied as user settings or with `--settings`. In discovery, project settings cannot enable those switches.
 
+## Selected file in message text
+
+The [selected-file checks](../contracts/claims.md#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command-or-message) check each supported named HTTP server. [Permission modes](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L14-L38) determine what happens without an explicit grant. Manual mode prompts, auto can use the [classifier](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L584-L598), and bypass skips ordinary prompts. [dontAsk](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L652-L663) denies calls that would prompt, including explicit ask rules. The selected-file check covers default, manual, acceptEdits, bypassPermissions and auto. Other modes, including dontAsk and plan, leave both steps undecided. Mods and session changes are unchecked. [Tool name wildcards](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L212-L226) match the full name. An allow glob needs a literal server prefix. The Claude decision concerns the configured tools once the project is trusted. Server approval can prompt separately. No live permissions are tested.
+
+- Google documentation checked 2026-12-31. The [Gmail toolset](https://developers.google.com/workspace/guides/mcp-server-tools) at `https://gmailmcp.googleapis.com/mcp/v1` asks for interactive confirmation by default. The self toolset omits these operations. [Send](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/send_message) accepts body text. [Reply](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/reply) requires a message ID, as does [forward](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/forward), which accepts new text in `forwardText`.
+- The [GitHub remote server](https://github.com/github/github-mcp-server/blob/df181e566bda578db905b26aeac2d43dd87a5061/docs/remote-server.md) at `https://api.githubcopilot.com/mcp/` can run in read-only mode or restrict toolsets. [add_issue_comment](https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/pkg/github/issues.go#L1400-L1444) accepts a body on an issue or pull request. [add_reply_to_pull_request_comment](https://github.com/github/github-mcp-server/blob/4bcdcdf8d7beee98c9448e73e257308280924cc4/pkg/github/pullrequests.go#L1277-L1321) accepts a body for an existing comment. Neither operation requires a new attachment.
+
 ## Native launcher version
 
 On macOS and Linux, the native installer manages `~/.local/bin/claude` as a
@@ -269,7 +276,8 @@ and plugin skills are outside this check. Scans with `--config` omit skill disco
 
 The [field reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L426)
 accepts space- or comma-separated strings and YAML lists for `allowed-tools`.
-[The grant lasts one turn](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L635-L639).
+The [pinned skill reference](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L635-L639) says the next message clears the approval.
+The [Claude Code documentation](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill) (checked 2026-12-31) specifies that in the main conversation, the approval clears when you send a message after the invoking turn ends.
 The short report lists recognized skill actions using the same labels as saved approvals.
 Stay Safe checks one skill at a time alongside the settings for the account-sharing warning.
 It applies the same ask and deny coverage as for saved approvals
