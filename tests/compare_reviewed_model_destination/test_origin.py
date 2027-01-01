@@ -43,6 +43,9 @@ class OriginTests(DestinationCase):
     def test_brackets_require_an_ipv6_host_and_do_not_change_a_path_comparison(self):
         self.check("https://[2001:db8::1]", "https://user@[2001:db8::1]:443/[path]", 0, comparison(SAME))
         self.check("https://gw-one.example.test", "https://gw-one.example.test/[path]", 0, comparison(SAME))
+        for host in ("gw-one.example.test[2001:db8::1]", "[2001:db8::1]gw-one.example.test:443"):
+            with self.subTest(host=host):
+                self.check("https://[2001:db8::1]", f"https://{host}", 2, comparison([VALUE]))
         for host in ("gw-one.example.test", "127.0.0.1", "v1.example"):
             with self.subTest(host=host):
                 self.check(f"https://{host}", f"https://user@[{host}]:443", 2, comparison([VALUE]))
