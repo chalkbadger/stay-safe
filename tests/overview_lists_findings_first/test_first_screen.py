@@ -96,3 +96,36 @@ class FirstScreen(FixCase):
                     self.assertIn("the project " + reason, text)
                     self.assertNotIn("you chose", text)
                     self.assertNotIn("fixture.invalid", text)
+
+    # Why: #1990
+    def test_project_command_events_show_the_source_without_the_command(self):
+        self.write(self.settings)
+        for event, kinds in claude.EVENT_TYPES.items():
+            if "command" not in kinds:
+                continue
+            with self.subTest(event=event):
+                handler = {"type": "command", "command": "fictional-guard"}
+                self.shared.write_text(json.dumps({"hooks": {event: [{"hooks": [handler]}]}}))
+                for args in ((), ("--agent", "claude", "--config", str(self.shared))):
+                    text = self.screen(*args)
+                    self.assertRegex(text, "Run a program +the project sets a hook")
+                    self.assertNotIn("fictional-guard", text)
+        self.shared.write_text('{"hooks":{"Stop":[{"hooks":[{"type":"prompt","prompt":"fictional"}]}]}}')
+        self.assertNotIn("Run a program", self.screen())
+
+    # Why: #1990
+    def test_first_finding_is_named_alongside_incomplete_checks(self):
+        self.settings.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(git status)"]},"env":{"LANG":"C"}}')
+        text = self.screen(status=2)
+        self.assertIn("Some checks are incomplete.", text)
+        self.assertIn("1 finding: commands covered by allow rule 1. See --full.", text)
+        self.assertIn("Not checked: 1.", text)
+        self.write(self.settings, "Bash(git status)", "Bash(ls *)")
+        text = self.screen(status=0)
+        self.assertIn("2 findings. First: commands covered by allow rule 1. See --full.", text)
+        self.assertNotIn("Also found", text)
+        self.settings.write_text('{"sandbox":{"enabled":true},"permissions":{"defaultMode":"default"}}')
+        text = self.screen(status=2)
+        self.assertIn("2 findings. First: run when the sandbox is unavailable. See --full.", text)
+        self.assertIn("Some checks are incomplete.", text)
+        self.assertIn("Not checked: 1.", text)

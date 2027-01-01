@@ -241,13 +241,15 @@ def claude_actions(risk, hooks, implicit, actors=None):
     if "from_plugin" in hooks:
         who = "a plugin"
     setter = "you set" if who == "you" else who + " sets"
-    if rule == "configured_program" and any(
-        handler["event"] == "PreToolUse" and handler["kind"] == "command" and not handler.get("monitor_permission")
-        for handler in hooks.get("handlers", ())
-    ):
-        yield 5, "Run a program", f"{setter} a hook before a tool call", []
-    if rule == "configured_program" and any(note.startswith("SessionStart:") for note in notes):
-        yield 5, "Run a program", f"{setter} a hook at startup", []
+    if rule == "configured_program":
+        events = [handler["event"] for handler in hooks.get("handlers", ())
+                  if handler["kind"] == "command" and not handler.get("monitor_permission") and claude.runs(handler)]
+        if "PreToolUse" in events:
+            yield 5, "Run a program", f"{setter} a hook before a tool call", []
+        elif "SessionStart" in events:
+            yield 5, "Run a program", f"{setter} a hook at startup", []
+        elif events and (who == "the project" or hooks.get("private")):
+            yield 5, "Run a program", f"{setter} a hook on {events[0]}", []
     if rule == "network_access" and "HTTP hook" in notes:
         prefix = "you configured" if who == "you" else who + " configures"
         yield 5, "Send hook data", prefix + " a web request", []
@@ -510,7 +512,8 @@ def action_list(runs):
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
                 if claude:
-                    if actors.get(source) == "the project" and field.startswith("permissions.allow.") and title != "Edit files":
+                    if actors.get(source) == "the project" and (title == "Run a program" or (
+                            field.startswith("permissions.allow.") and title != "Edit files")):
                         item["reason"] = reason
                     if report["_selection_count"] > 1 and field.startswith("permissions.allow."):
                         item.setdefault("snapshots", set()).add(source)
@@ -783,18 +786,20 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         position = len(counts)
     else:
         lines.extend(sharing)
-        if not lines and not summarized and not chrome:
+        if not summarized and not chrome and (not lines or total and not (startup or uncertain or read_failure(runs))):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
-            elif not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
+            if not flags and not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
                 findings = ordered([risk for report, _ in runs for risk in report["risks"]])
                 if findings and not startup:
                     first = findings[0]
                     label = overview_label(first, first.get("title") or first.get("_title") or "")
-                    prefix = "1 finding: " if total == 1 else ""
-                    lines.extend(screen_rows(f"{prefix}{label}. See --full."))
-                    total -= 1
-                else:
+                    if label.startswith(("Commands ", "Read ", "Run ", "Use ", "Line ", "Deny ", "Attempt ")):
+                        label = label[0].lower() + label[1:]
+                    prefix = "1 finding:" if total == 1 else f"{total} findings. First:"
+                    lines.extend(screen_rows(f"{prefix} {label}. See --full."))
+                    total = 0
+                elif not gaps and not lines:
                     lines.append("We didn't find anything risky that your agent can do without asking.")
     if warn_startup:
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")

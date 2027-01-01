@@ -623,7 +623,7 @@ class ShortReport(ConfigCase):
         (self.project / ".claude/settings.json").write_text(json.dumps({"permissions": {"deny": [rule]}}))
         text = self.scan().stdout
         self.assertTrue(text.startswith("Some checks are incomplete."), text)
-        self.assertIn("Also found: 1 finding in Claude Code settings.", text)
+        self.assertIn("1 finding: use matching MCP tools under rule 1. See --full.", text)
         self.assertIn("Not checked: 1.", text)
         self.assertNotRegex(text, r"(?m)^\d+\. ")
         self.assertIn("Merge a GitHub pull request  blocked by deny", text)
@@ -1104,7 +1104,7 @@ class ShortReport(ConfigCase):
         path.write_text('{"permissions":{"defaultMode":"default","allow":["Bash(other *)"],"ask":["Bash(other *)"]}}')
         result = self.scan()
         self.assertEqual(result.returncode, 2)
-        self.assertIn("Also found: 1 finding in Claude Code settings.", result.stdout)
+        self.assertIn("1 finding: commands covered by allow rule 1. See --full.", result.stdout)
         self.assertIn("Not checked: 1.", result.stdout)
 
     def backup_and_undo(self, text):
@@ -1494,7 +1494,7 @@ class ShortReport(ConfigCase):
                     self.assertEqual(bool(targets), key == "allow")
         quiet = {"permissions": {"defaultMode": "default", "allow": ["Bash(git status)", "Bash(ls *)"]}}
         text = self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout
-        self.assertIn("Commands covered by allow rule 1. See --full.", text)
+        self.assertIn("2 findings. First: commands covered by allow rule 1. See --full.", text)
         self.assertNotIn("risky", text)
 
     # Why: #1507
@@ -1759,7 +1759,7 @@ class ShortReport(ConfigCase):
         self.assertIn("We can't rate 5 broad approvals.", report(unknown))
         self.assertTrue(report([]).startswith(clear))
         controls = report(["Bash(git status)", "Bash(ls *)"])
-        self.assertTrue(controls.startswith("Commands covered by allow rule 1. See --full."))
+        self.assertTrue(controls.startswith("2 findings. First: commands covered by allow rule 1. See --full."))
         self.assertNotIn("risky", controls)
         mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
         self.assertIn("We can't rate 2 other broad approvals.", mixed)
@@ -2231,7 +2231,7 @@ class ShortReport(ConfigCase):
                 routing, marker, actions = after.stdout.partition("before you start Claude and Codex here.")
                 self.assertTrue(marker, after.stdout)
                 if args == ("--agent", "claude"):
-                    self.assertIn("1 finding: Line 2 of `Makefile`. See --full.", before.stdout)
+                    self.assertIn("1 finding: line 2 of `Makefile`. See --full.", before.stdout)
                     self.assertIn("Also found: 1 finding in Claude Code settings.", actions)
                     actions, before_text = actions.strip().partition("\n")[2], before.stdout.partition("\n")[2]
                 else:
