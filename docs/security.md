@@ -47,6 +47,25 @@ A terminal program can simulate typing. A parent link identifies the recorded
 launching session without proving who controlled it.
 Missing records cannot establish that nothing ran.
 
+## Saved destination reviews
+
+The [destination command](usage.md#compare-a-projects-model-destination-with-your-review)
+writes only when you run `destination save` or `destination delete`. It keeps
+one file per project folder in `~/.stay-safe-destinations`: a salted hash of
+the address's scheme, host and port, whether the settings file existed and a
+format version, never the address. The file name is a hash of the folder's
+path. Save creates the folder as 0700 and the file as 0600. The folder and
+file must be yours with no group or other access; the file must be a regular
+file with one link, opened relative to the folder's handle without following
+symlinks. Otherwise saving and deleting refuse and comparison is unavailable.
+For comparison it reads `settings.json` relative to the project's own `.claude`
+folder. When `.claude` is a link, comparison is unavailable and save refuses.
+The gateway warning comes from the ordinary scan's reading, which follows the
+folder link as [Symlinks](usage.md#symlinks) describes. Replacing a review
+renames a new file into place. Messages use fixed text: no address, path, file name or hash.
+Treat project settings as untrusted; the review only records what you saved.
+Someone who can write to your home folder can replace or delete reviews.
+
 ## Outside scope
 
 - Someone who already has write access to your home folder or managed policy

@@ -27,3 +27,4 @@
 - `--other-project ../NAME` checks folders beside the project without opening them. For each agent, reports say whether commands, and for Claude Code its file tools, could read each one, and how to close the routes still open.
 - With `--records`, Codex reports now flag when live search results could influence sending the selected file by command.
 - Claude Code reports show how to give sandboxed `npm install` a writable project cache and keep the tip on a rescan that finds npm use.
+- On Linux and macOS, `stay-safe destination save` saves a private review of the model address in this project's `.claude/settings.json`. Later, `stay-safe destination` says whether the project now sets one, changed its destination, kept it or removed it, and repeats the gateway warning. `stay-safe destination delete` deletes the review. The ordinary report is unchanged.

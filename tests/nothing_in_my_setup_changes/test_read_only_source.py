@@ -43,6 +43,9 @@ CREATE_FLAGS = "os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW"
 WRITER = "stay_safe/save.py"
 WRITER_MODULES = {"tempfile"}
 WRITER_OS_NAMES = {"replace", "unlink"}
+DESTINATION_STORE = "stay_safe/destination.py"
+DESTINATION_DIR_FD = {"mkdir": ("dir_fd",), "replace": ("src_dir_fd", "dst_dir_fd"), "unlink": ("dir_fd",)}
+DESTINATION_OS_NAMES = {*DESTINATION_DIR_FD, "fsync", "urandom"}
 PACKAGE = "stay_safe"
 
 
@@ -95,6 +98,8 @@ def violations(source, filename):
     if filename == SETTINGS_WRITER:
         modules = modules | {"ctypes", "time", "contextlib"}
         os_names = os_names | {"O_WRONLY", "O_CREAT", "O_EXCL", "getuid", "fsync", "mkdir"}
+    if filename == DESTINATION_STORE:
+        os_names = os_names | DESTINATION_OS_NAMES
     if filename == CLAUDE_READER:
         os_names = os_names | CLAUDE_METADATA_NAMES
     if windows:
@@ -222,6 +227,9 @@ def violations(source, filename):
             if filename == SETTINGS_WRITER and node.func.attr == "fdopen" and len(node.args) == 2 and (
                     isinstance(node.args[1], ast.Constant) and node.args[1].value == "wb"):
                 continue
+            if filename == DESTINATION_STORE and node.func.attr in DESTINATION_DIR_FD:
+                if not all(isinstance(argument(node, 99, name), ast.Name) for name in DESTINATION_DIR_FD[node.func.attr]):
+                    report(node, f"os.{node.func.attr} requires a store folder descriptor")
             if node.func.attr == "open" and not read_only_flags(argument(node, 1, "flags"), read_flags):
                 report(node, "os.open flags must be read-only")
             elif node.func.attr == "fdopen" and not writer:
