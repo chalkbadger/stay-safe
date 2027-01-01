@@ -38,6 +38,10 @@ class RouteDecisions(ConfigCase):
     def test_restricting_one_folder_leaves_other_routes_visible(self):
         sandbox = dict(AUTO)
         settings = {"sandbox": sandbox, "permissions": {"defaultMode": "default"}}
+        heading = "## What Claude can do without asking you"
+        approved = self.scan(settings, *BOTH[:2], "--full")
+        self.assertIn(heading, approved)
+        self.assertIn("[Read your other projects]", approved.split(heading, 1)[1].split("\n## ", 1)[0])
         open_route = "Commands in the sandbox: Already approved."
         for answer in (open_route, "Commands in the sandbox: Blocked."):
             output = " ".join(self.scan(settings, *BOTH).split())
@@ -46,8 +50,10 @@ class RouteDecisions(ConfigCase):
             sandbox["filesystem"] = {"denyRead": ["~/work/trading"]}
         self.assertIn(HINT, self.scan(settings))
         full = self.scan(settings, *BOTH[:2], "--full")
-        section = full.partition("## What Claude can do without asking you")[2].split("\n## ", 1)[0]
-        self.assertNotIn("Read your other projects", section)
+        mixed = "## What Claude can do and what needs approval"
+        self.assertNotIn(heading, full)
+        self.assertIn(mixed, full)
+        self.assertIn("[Read your other projects]", full.split(mixed, 1)[1].split("\n## ", 1)[0])
         self.assertIn("Read(//FOLDER/**)", full)
         settings["permissions"]["deny"] = ["Read(~/work/trading/**)"]
         sandbox.update(failIfUnavailable=True, allowUnsandboxedCommands=False)
