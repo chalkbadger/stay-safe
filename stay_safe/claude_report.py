@@ -346,18 +346,16 @@ def selected_file_place(selected, plugin_home):
 
 
 def selected_file_result(place, readers, scopes, resolution, hosted, discovered_files, gaps, sources_read,
-                         project_unread, may_not_load, entries, implicit_auto, uncertain_mode):
+                         project_unread, may_not_load, implicit_auto, uncertain_mode):
     layers, locked = selected_layers(readers, scopes, resolution)
     web = claude_web.context(readers, scopes, resolution, hosted)[3]
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
     unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
                   or (resolution and resolution.uncertain) or may_not_load)
-    hook = any(handler.get("event") in ("PreToolUse", "PermissionRequest")
-               for entry in entries if entry["kind"] == "hook" for handler in entry["facts"].get("handlers", ()))
+    permissions = claude_web.permission_layers(readers, scopes, resolution)[1]
+    approved = any(rule not in claude_web.FETCH and claude_decisions.limiting(rule, permissions) is None for rule in web)
     return disclosure.claude_result(layers, locked, *place, unread=unread, implicit_auto=implicit_auto,
-                                    uncertain_mode=uncertain_mode,
-                                    network_approved=any(rule not in claude_web.FETCH for rule in web),
-                                    unknown_hook=hook, placed=[])
+                                    uncertain_mode=uncertain_mode, network_approved=approved, placed=[])
 
 
 def other_project_items(others, place, readers, scopes, resolution, discovered_files, gaps, sources_read,
@@ -1457,7 +1455,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if selected_place is not None:
         item = selected_file_result(selected_place, permission_readers, source_scopes, resolution, hosted or cloud,
                                     discovered_files, gaps, sources_read, project_unread, settings_that_may_not_load,
-                                    entries, implicit_auto, uncertain_mode)
+                                    implicit_auto, uncertain_mode)
         gaps.extend(disclosure.gaps(item))
         if disclosure.discloses(item):
             risks.append(disclosure.finding(item, disclosure.entry_id()))
@@ -1638,6 +1636,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
     claude_decisions.label(report, discovered_files)
+    disclosure.settle_claude(report, discovered_files)
     return report
 
 

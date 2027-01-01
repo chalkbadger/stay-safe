@@ -174,6 +174,31 @@ class SelectedFileTests(ConfigCase, ReportRuns):
             ("auto mode", {}, {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", AI), True, []),
             ("ask rule is still a prompt", {"permissions": {"ask": ["Bash(curl:*)"]}}, DEFAULT,
              ("allowed", "allowed", YOU), True, []),
+            ("ask covering the whole approval", {"permissions": {"allow": ["Bash(curl:*)"], "ask": ["Bash(curl *)"]}},
+             DEFAULT, ("allowed", "allowed", YOU), True, []),
+            ("ask covering part of the approval", {"permissions": {"allow": ["Bash(curl:*)"],
+                                                                   "ask": ["Bash(curl https://x.example *)"]}},
+             DEFAULT, ("allowed", "allowed", APPROVED), True, []),
+            ("bypass mode with a whole-Bash ask", {"permissions": {"ask": ["Bash"]}},
+             {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", YOU), True, []),
+            ("bypass mode with an unrelated ask", {"permissions": {"ask": ["Write"]}},
+             {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", APPROVED), True, []),
+            ("auto mode with a whole-Bash ask", {"permissions": {"ask": ["Bash(*)"]}},
+             {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", YOU), True, []),
+            ("dontAsk mode", {}, {"permissions": {"defaultMode": "dontAsk"}},
+             ("not decided", "not decided", UNKNOWN), False, [READ_GAP, SEND_GAP]),
+            ("dontAsk mode with a whole-Bash ask", {"permissions": {"ask": ["Bash"]}},
+             {"permissions": {"defaultMode": "dontAsk"}}, ("not decided", "not decided", UNKNOWN), False,
+             [READ_GAP, SEND_GAP]),
+            ("sandboxed Bash may skip a whole-Bash ask", {"permissions": {"ask": ["Bash"]}, "sandbox": {"enabled": True}},
+             {"permissions": {"defaultMode": "bypassPermissions"}}, ("allowed", "allowed", UNKNOWN), True, []),
+            ("unread plugin hooks", {"enabledPlugins": {"demo@market": True}}, DEFAULT,
+             ("allowed", "allowed", UNKNOWN), True, []),
+            ("classifier reviews every shell command", {"permissions": {"allow": ["Bash(curl:*)"]}},
+             {"permissions": {"defaultMode": "auto"}, "autoMode": {"classifyAllShell": True}},
+             ("allowed", "allowed", AI), True, []),
+            ("auto mode with an approved network command", {"permissions": {"allow": ["Bash(curl:*)"]}},
+             {"permissions": {"defaultMode": "auto"}}, ("allowed", "allowed", APPROVED), True, []),
             ("hook decision unknown", {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
                 {"type": "command", "command": "true"}]}]}}, DEFAULT, ("allowed", "allowed", UNKNOWN), True, []),
         ]
@@ -403,7 +428,8 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                 self.assertNotIn("TRAPPED", run.stderr)
                 report = json.loads(run.stdout)
                 item, = report["selected_file"]
-                self.assertEqual(item["read"], "not decided")
+                decision = UNKNOWN if target == ".claude/settings.json" else BLOCKED
+                self.assertEqual((item["read"], item["decision"]), ("not decided", decision))
                 self.assertIn(skipped, report["inspection_gaps"])
                 self.assertEqual(self.findings(report), [])
         config = folder / "codex.toml"
