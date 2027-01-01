@@ -298,7 +298,10 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
 ### The default screen and the full report
-Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py)
+Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py)
+
+- When Codex commands can read tokens passed from my terminal, I see how to limit inheritance on the first screen or find the action in the overflow. <!-- test_terminal_tokens.py::test_terminal_names_tokens_until_i_restrict_inheritance, test_terminal_tokens.py::test_combined_screen_counts_tokens_after_existing_actions, test_terminal_tokens.py::test_selected_project_needs_explicit_all_and_invalid_policy_keeps_gap -->
+- Two selected Codex files with the same inheritance risk share a single action and keep separate sources in the details. <!-- test_terminal_tokens.py::test_filtered_and_default_snapshots_share_one_action_but_keep_both_sources -->
 
 - I can see who answers Codex sandbox requests alongside three actions and the overflow count on the combined screen. <!-- test_short.py::test_codex_reviewer_stays_visible_beside_three_actions_and_overflow -->
 - With the tested uvx cache layout, the private rerun uses uvx and the plain footer without a private file stays the same. <!-- test_short.py::test_uvx_inference_is_limited_to_the_private_rerun -->
