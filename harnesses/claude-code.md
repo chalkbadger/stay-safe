@@ -778,3 +778,15 @@ server policy or which command you ran.
 [Explicit asks across modes]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permission-modes.md#L30-L36
 [Sandboxed Bash calls]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/permissions.md#L774-L781
 [Bypass and unlisted hosts]: https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/sandboxing.md#L612-L623
+
+### Configured approvals and preferences
+
+[GitHub CLI](https://cli.github.com/manual/gh_auth_token) prints an account token with `gh auth token`.
+The scan checks Bash approvals for that command, including wider patterns, against ask and deny rules.
+[Scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks) identifies `CronCreate` as the prompt scheduler.
+Its bare name in [allow rules](https://code.claude.com/docs/en/permissions) identifies a configured approval. Its effective decision remains unchecked.
+
+The [settings reference](https://code.claude.com/docs/en/settings-reference) documents boolean `includeCoAuthoredBy`,
+the notification channel choices and `attribution` as false or an object with string commit and PR text and an optional
+boolean `sessionUrl`. An explicit true requests a session link for cloud and Remote Control sessions.
+The default is true, so omitting the field does not establish that links are disabled.

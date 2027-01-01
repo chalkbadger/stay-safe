@@ -11,7 +11,7 @@ from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, credential_note, managed_a
 from .claude_report_configuration import account_scope, managed_mode_words
 from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
-                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_FILTER, ENV_GAP, ENV_SET, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
                     HELPER_ENTRY, HELPER_ERROR, HELPER_NAMES, HELPER_REQUEST, HELPER_SOURCE,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -399,6 +399,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if path.name == "config.toml":
             bases.setdefault(path.absolute().parent, []).append(f"config-{index}")
     layers = {}
+    gap_notes = {}
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         if re.fullmatch(r"[a-zA-Z0-9_-]+\.config\.toml", path.name):
@@ -407,7 +408,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                 layers.setdefault(base, []).append(source)
         home_config = instruction_home is not None and index == 1
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace,
-                                   check_header_credentials=check_header_credentials, coverage=coverage,
+                                   check_header_credentials=check_header_credentials, coverage=coverage, gap_notes=gap_notes,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
                                    blocked_settings=blocked_settings,
                                    discovery_settings=discovery_settings if home_config else None,
@@ -653,6 +654,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
             "incident_links": links,
+            **({"gap_notes": gap_notes} if gap_notes else {}),
             "inspection_gaps": gaps}
 
 
@@ -2079,7 +2081,7 @@ def filter_location(message):
         return match[1] if match[1].endswith("(name withheld)") else f"`{match[1]}`"
 
 
-def gap(text, absent, files, contexts=None, profile_findings=None, config_name="Codex config"):
+def gap(text, absent, files, contexts=None, profile_findings=None, config_name="Codex config", note=None):
     if text.startswith(PROJECT_UNREAD_PREFIX):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
@@ -2137,11 +2139,16 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
             step = SANDBOX_CHOICE.format(first="read-only", second="workspace-write")
     if lead is None or step is None:
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
+    if note and message == ENV_GAP:
+        step = f"Review `set` and any filters. {ENV_FILTER}"
+        note = ENV_SET
+    if note:
+        lead += "\n\n" + note
     file = gap_file(source, message, files) if source else None
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{file}`*" if file else "")
 
 
-def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name):
+def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name, notes):
     filters = {}
     for text in gaps:
         source, _, message = text.partition(": ")
@@ -2150,7 +2157,7 @@ def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name):
     first = next(iter(filters), None)
     for text in gaps:
         if len(filters) < 2 or text not in filters:
-            yield gap(text, absent, files, contexts, profile_findings, config_name)
+            yield gap(text, absent, files, contexts, profile_findings, config_name, notes.get(text))
         elif text == first:
             lines = ["**Not checked: tool availability.** These MCP servers have invalid tool lists."]
             previous = None
@@ -3485,7 +3492,7 @@ def harness_markdown(report, files=None, *, launch_context=None, share_script_al
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
         lines += [NOT_CHECKED, ""]
-        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings, config_name)), ""]
+        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings, config_name, report.get("gap_notes", {}))), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:

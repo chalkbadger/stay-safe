@@ -200,7 +200,7 @@ GAPS = {
     "permissions.defaultMode is unsupported or invalid; its value was withheld.": (
         "**Not checked: `permissions.defaultMode`.** Its value isn't one stay-safe recognizes.",
         "Set it to one of the modes in Claude Code's permission docs."),
-    "permissions.allow contains rules for tools outside reader coverage; they were not evaluated.": (
+    claude.UNCHECKED_ALLOW: (
         "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash`, "
         "`WebFetch`, supported file rules and single MCP servers or tools. This includes `mcp__*` and partial MCP wildcards.",
         "Review `permissions.allow` yourself."),
@@ -950,6 +950,9 @@ def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None,
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GAPS.get(message)
+    if message == claude.UNCHECKED_ALLOW + " " + claude.CRON_NOTE:
+        lead, step = GAPS[claude.UNCHECKED_ALLOW]
+        lead_step = (lead + "\n" + claude.CRON_NOTE, step)
     startup_key = next((key for key in (*STARTUP_KEYS, *claude.REMOTE_SETTINGS)
                         if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:

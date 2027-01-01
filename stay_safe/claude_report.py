@@ -2044,6 +2044,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     session = []
     explanations = set()
     first_keychain = None
+    token_shown = set()
     keychain_fixes = set()
     shortcut = WHAT["saved_approval", None]
     shared_shortcut = sum(1 for risk in report["risks"] if risk["rule"] == "saved_approval"
@@ -2157,6 +2158,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             else:
                 change, check = approval_edit(position, path)
                 footer = f"{change}\n\n{check}\n\n{footer}"
+        if note := risk.get("_github_token"):
+            lead = lead.removesuffix(" " + note)
+            if source not in token_shown:
+                token_shown.add(source)
+                footer = f"{note}\n\n{footer}"
         if fix := risk.get("_keychain"):
             from .claude_web import ITEM_PROMPTS, KEYCHAIN, KEYCHAIN_NOTE
             note = KEYCHAIN_NOTE

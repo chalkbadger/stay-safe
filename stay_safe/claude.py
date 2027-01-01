@@ -1891,6 +1891,27 @@ PROJECT_TYPES_5e3e9063eb6d = {
 }
 
 
+NOTIFICATION_CHANNELS = {"auto", "terminal_bell", "iterm2", "iterm2_with_bell", "kitty", "ghostty", "notifications_disabled"}
+UNCHECKED_ALLOW = "permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
+CRON_NOTE = "CronCreate is listed in permissions.allow to schedule prompts."
+
+
+def attribution_text(value):
+    return not value.keys() - {"commit", "pr", "sessionUrl"} and all(
+        isinstance(value.get(field, ""), str) for field in ("commit", "pr"))
+
+
+def ordinary_preference(key, value):
+    if type(value) not in PROJECT_TYPES_5e3e9063eb6d[key]:
+        return False
+    if key == "preferredNotifChannel":
+        return value in NOTIFICATION_CHANNELS
+    if key == "attribution":
+        return value is False or (isinstance(value, dict) and attribution_text(value)
+                                  and value.get("sessionUrl", False) is False)
+    return True
+
+
 def setting_gap_prefix(source, field):
     name = f"`{field}`" if field in REMOTE_SETTINGS else field
     return f"{source}: {name} "
@@ -1973,6 +1994,9 @@ class SettingsReader(Reader):
                 and isinstance(data["sshConfigs"], list)):
             others.remove("sshConfigs")
             self.gap(SSH_CONFIG_SCOPE)
+        for key in others & {"attribution", "preferredNotifChannel", "includeCoAuthoredBy"}:
+            if ordinary_preference(key, data[key]):
+                others.remove(key)
         self.other_settings = others
         if not self.defer_permission_gaps:
             self.finish_usage_coverage(False)
@@ -1992,6 +2016,11 @@ class SettingsReader(Reader):
             others.discard("enableWorkflows")
         if others:
             names = sorted(others & NAMED)
+            attribution = self.web_settings.get("attribution")
+            if isinstance(attribution, dict) and attribution.get("sessionUrl") is True:
+                names.append("attribution.sessionUrl")
+                if attribution_text(attribution):
+                    others = others - {"attribution"}
             if others - NAMED:
                 names.append("other fields whose names were withheld")
             listed = series(names)
@@ -2309,6 +2338,7 @@ class SettingsReader(Reader):
             self.container_errors += ("permissions.allow",)
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
             rules = []
+        self.cron_approval = "CronCreate" in rules
         self.powershell_gap = None
         self.blanket_powershell = any(rule in POWERSHELL_ALL for rule in rules)
         for number, rule in enumerate(rules, 1):
@@ -2475,7 +2505,7 @@ class SettingsReader(Reader):
         elif found[2] is None and (allowed := mcp_rule(found[1])):
             self.mcp_allow(keys, number, allowed)
         else:
-            self.gap("permissions.allow contains rules for tools outside reader coverage; they were not evaluated.")
+            self.gap(UNCHECKED_ALLOW + (" " + CRON_NOTE if self.cron_approval else ""))
 
     def mcp_allow(self, keys, number, allowed):
         server, tool = allowed
