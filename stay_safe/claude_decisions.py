@@ -1,7 +1,7 @@
-from . import approval_decision as answers, claude
+from . import approval_decision as answers, claude, disclosure
 from .claude_report_context import LOCAL_GAPS
 from .claude_report_permissions import classifies_all_shell
-from .claude_web import approvals, permission_layers, strings, table
+from .claude_web import PSQL_RULES, approvals, excluded, permission_layers, sharing_gaps, strings, table
 
 
 def limiting(rule, permissions):
@@ -239,3 +239,65 @@ def merge(decisions):
 
 def unread_plugins(report, source, files):
     return unread_evidence(report, source, files)
+
+
+def database_client(report, risk, readers, scopes, resolution, files, unread, skipped):
+    source = risk["entry"].partition(":")[0]
+    snapshot = None if report["_discovered"] else source
+    layers, permissions, blocks = permission_layers(readers, scopes, resolution, snapshot)
+    envs = [table(data.get("env")) for _, data in reversed(layers)]
+    env = next((values for values in envs if "DATABASE_URL" in values), None)
+    if env is None or source not in readers:
+        return
+    routes = [(key, field, number) for field in ("allow", "ask", "deny") for key, reader in readers.items()
+              if any(data is reader.web_settings for data in permissions)
+              for number, rule in enumerate(claude.read_list(table(reader.web_settings.get("permissions")).get(field)), 1)
+              if rule in PSQL_RULES]
+    if not routes:
+        return
+    address = env["DATABASE_URL"]
+    scrub = next((values[claude.ENV_SCRUB] for values in envs if claude.ENV_SCRUB in values), "0")
+    inherited = (env is readers[source].web_settings.get("env") and scrub != "1"
+                 and isinstance(address, str) and bool(address.strip()))
+    uncertain = report["_settings_that_may_not_load"]
+    gap = (snapshot is None and (unread or skipped)) or sharing_gaps(
+        readers, scopes, snapshot, layers, False, resolution, (), uncertain)
+    if not inherited and readers[source].web_settings["env"].get(claude.ENV_SCRUB) != "1":
+        risk["_opening"] = "Check which value commands receive. Other settings can override this file."
+        risk["explanation"] = f"{risk['_title']} {risk['_opening']}"
+    if not inherited or source in uncertain:
+        return
+    key, field, number = routes[0]
+    limit = limiting(PSQL_RULES[0], permissions)
+    partial = any((match := claude.RULE.fullmatch(block)) and match[1] == "Bash" and match[2]
+                  and not covers(block, PSQL_RULES[0]) and (match[2] == "psql" or excluded(match[2], PSQL_RULES[0]))
+                  for block in blocks)
+    grants = {f"{origin}:permissions.allow.{position}" for origin, kind, position in routes if kind == "allow"}
+    matches = [item for item in report["risks"] if item["entry"] in grants and item["rule"] == "saved_approval"]
+    unsupported = disclosure.claude_mode(layers, report["_implicit_auto"], False) not in disclosure.ASK_MODES
+    if gap or partial or unsupported:
+        for grant in matches:
+            grant["_base_decision"] = grant["decision"] = answers.UNKNOWN
+    if unsupported:
+        answer, check = answers.UNKNOWN, ("the permission mode", "the permission mode")
+    elif matches and not limit:
+        answer, check = action_decision(matches[0], "Run psql", report)
+    else:
+        base = answers.UNKNOWN if gap or partial or not limit else base_answer({"rule": "saved_approval", "_limit": limit}, report)
+        answer, check = settle(base, ["Bash"], report["_deciding"].get(source, ()))
+    for grant in matches:
+        grant.pop("_unrated", None)
+    location = place(key, files)
+    note = f" Direct `psql` (rule {number} of `permissions.{field}` in {location}): {answer}"
+    if check:
+        note += f" Check {check[0]}."
+    if answer != answers.BLOCKED:
+        condition = "After approval, a" if answer == answers.YOU else "A"
+        note += f" {condition} command could pass `DATABASE_URL` to the client. Whether the database accepts changes is unknown."
+    if answer == answers.ALREADY_APPROVED:
+        change = "Ask your administrator to add" if scopes.get(key) == "managed" else "Add"
+        matches[0]["advice"] = (f"{change} `Bash(psql *)` to `permissions.ask` in {location} "
+                                "to ask before direct psql commands. Other programs can still use the address.")
+    risk["_database_client"] = answer
+    risk["explanation"] += note
+    risk["_opening"] += note

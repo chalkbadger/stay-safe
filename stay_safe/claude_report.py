@@ -1738,6 +1738,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     disclosure.settle_claude(report, discovered_files)
     if messages:
         message_text.settle_routes(report, messages, discovered_files)
+    for risk in risks:
+        if risk["rule"] == CREDENTIALS.id and "DATABASE_URL" in by_id[risk["entry"]]["facts"]["names"]:
+            claude_decisions.database_client(report, risk, permission_readers, source_scopes, resolution, files,
+                                             unread or unread_settings_source or local_unread, excluded)
     return report
 
 

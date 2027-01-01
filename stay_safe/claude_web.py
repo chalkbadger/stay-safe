@@ -403,10 +403,15 @@ def keychain_read(rule, blocks):
     return bool(reads)
 
 
+PSQL_RULES = ("Bash(psql *)", "Bash(psql:*)", "Bash(psql*)")
+
+
 def managed_path_rules(readers, scopes, resolution, hosted):
     layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
     supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
                     if keychain_read(rule, blocks)}
+    if any("DATABASE_URL" in table(data.get("env")) for scope, data in layers if scope != "managed"):
+        supplemental.update(PSQL_RULES)
     extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
              if not web_command(rule) and rule not in FETCH and steps(rule, ())}
     if not extra:
@@ -698,6 +703,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         for risk, rule in candidates:
             if rule in EDIT_RULES and steps(rule, blocks):
                 edit_tools.append(rule.partition("(")[0])
+            if risk and rule in PSQL_RULES and scopes.get(risk["entry"].partition(":")[0]) == "managed":
+                risk["_managed_advice"] = True
+                risk["advice"] = "Review the direct psql rule with your administrator."
             if risk and rule in FETCH:
                 risk["_fetch_open"] = rule in web
             if risk and "_github_action" in risk:
