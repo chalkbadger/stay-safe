@@ -1070,7 +1070,7 @@ Tests: [test_claude_load_restrictions.py](../tests/understand_inspection_limits/
 - The opening tells me which file and setting to fix before rescanning. <!-- test_claude_load_restrictions.py::test_the_opening_names_the_file_and_setting_until_repaired -->
 - I see the project warning once in each export and before the three actions on the combined screen. <!-- test_claude_load_restrictions.py::test_project_warning_once_in_each_export_and_before_three_combined_actions -->
 - When project settings may be skipped or cannot be read, I see why to check who wrote them. <!-- test_claude_load_restrictions.py::test_unreadable_malformed_and_private_project_files_prompt_an_author_check -->
-- I see “Blocked.” for a saved command only when a file that loads denies it. <!-- test_claude_load_restrictions.py::test_only_a_loaded_deny_establishes_that_the_command_is_blocked -->
+- I see `Blocked.` for a saved command only when a file that loads denies it. <!-- test_claude_load_restrictions.py::test_only_a_loaded_deny_establishes_that_the_command_is_blocked -->
 - A GitHub deny in a file that may be skipped leaves the answer open. <!-- test_claude_load_restrictions.py::test_a_skippable_github_deny_leaves_the_answer_open -->
 - I see separate answers for selected files under their numbered labels. <!-- test_claude_load_restrictions.py::test_selected_snapshots_keep_separate_answers_and_private_labels -->
 
