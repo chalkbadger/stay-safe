@@ -255,24 +255,27 @@ class MessageTextTests(ConfigCase):
     def test_mode_resolves_explicit_asks_and_tools_without_rules(self):
         folder = self.project([])
         for mode, unlisted, asked in (("default", "You decide.", "You decide."),
-                                      ("dontAsk", "Blocked.", "Blocked."),
+                                      ("manual", "You decide.", "You decide."),
+                                      ("acceptEdits", "You decide.", "You decide."),
                                       ("bypassPermissions", "Already approved.", "You decide."),
                                       ("auto", "Another AI decides.", "You decide.")):
             with self.subTest(mode=mode):
-                self.configure(folder, mode, ask=[COMMENT])
+                self.configure(folder, mode, allow=[EXTRA[0]], ask=[COMMENT], deny=[EXTRA[1]])
                 report = self.scan(folder)
                 rows = self.messages(report)
                 self.assertEqual(rows.get(COMMENT, {}).get("decision"), asked)
                 self.assertEqual(rows.get(MAIL, {}).get("decision"), unlisted)
-                self.assertEqual(rows[MAIL]["send"], "blocked" if mode == "dontAsk" else "allowed")
-                self.assertEqual(bool(self.findings(report)), mode != "dontAsk")
+                self.assertEqual(rows[MAIL]["send"], "allowed")
+                self.assertEqual(rows[EXTRA[0]]["decision"], "Already approved.")
+                self.assertEqual(rows[EXTRA[1]]["decision"], "Blocked.")
+                self.assertTrue(self.findings(report))
                 self.assertIn("Gmail asks by default", rows[MAIL]["provider_check"])
 
     # Why: #1908
     def test_draft_read_or_other_account_grants_do_not_authorize_sending(self):
         folder = self.project([])
         for grant in ("mcp__post__create_draft", "mcp__post__get_message", "mcp__other__send_message"):
-            for mode, decision in (("default", "You decide."), ("dontAsk", "Blocked.")):
+            for mode, decision in (("default", "You decide."), ("dontAsk", "We couldn't determine who decides.")):
                 self.configure(folder, mode, allow=[grant])
                 report = self.scan(folder)
                 rows = self.messages(report)
@@ -355,3 +358,35 @@ class MessageTextTests(ConfigCase):
                     self.assertEqual(rows[rule]["send"], "allowed")
                     self.assertEqual(rows[rule]["decision"], "Already approved.")
                     self.assertIn("account access", rows[rule]["provider_check"])
+
+    # Why: #1908
+    def test_unsupported_modes_leave_the_whole_row_undecided_even_with_grants_or_denies(self):
+        folder = self.project([])
+        for mode in ("dontAsk", "plan"):
+            with self.subTest(mode=mode):
+                self.configure(folder, mode, allow=[MAIL], ask=[COMMENT], deny=[EXTRA[0]])
+                report = self.scan(folder)
+                self.assertEqual(set(self.messages(report)), {MAIL, COMMENT, *EXTRA})
+                for row in report["selected_file"]:
+                    self.assertEqual((row["read"], row["send"], row["decision"]),
+                                     ("not decided", "not decided", "We couldn't determine who decides."))
+                self.assertEqual(self.findings(report), [])
+                self.assertTrue(any(MAIL in gap for gap in report["inspection_gaps"]))
+
+    # Why: #1908
+    def test_matching_hook_changes_just_the_message_decision(self):
+        folder = self.project([MAIL, COMMENT])
+        path = folder / ".claude" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        for matcher in ("Bash", MAIL):
+            settings["hooks"] = {"PreToolUse": [{"matcher": matcher, "hooks": [{"type": "command", "command": "true"}]}]}
+            path.write_text(json.dumps(settings), encoding="utf-8")
+            report = self.scan(folder)
+            rows = self.messages(report)
+            self.assertEqual(rows[COMMENT]["decision"], "Already approved.")
+            expected = "We couldn't determine who decides." if matcher == MAIL else "Already approved."
+            self.assertEqual(rows[MAIL]["decision"], expected)
+            self.assertIn(expected, rows[MAIL]["summary"])
+            finding, = self.findings(report)
+            self.assertEqual(finding["entry"], "selected-file")
+            self.assertIn(rows[MAIL]["summary"], finding["explanation"])

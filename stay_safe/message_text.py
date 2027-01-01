@@ -1,4 +1,4 @@
-from . import claude, claude_web, disclosure
+from . import claude, claude_decisions, claude_web, disclosure
 
 TOOLS = {
     "Gmail": {"send_message": "email", "reply": "reply to an existing message",
@@ -38,25 +38,17 @@ def matches(key, parts, text, server, tool):
     return start <= end
 
 
-def permission(keys, mode, pending, uncertain, hook):
-    ask = "ask" in keys
-    approved = "allow" in keys and not ask
-    if uncertain:
+def permission(keys, mode, pending, uncertain):
+    if uncertain or mode not in disclosure.ASK_MODES:
         send = disclosure.UNDECIDED
     elif "deny" in keys:
         send = disclosure.BLOCKED
-    elif mode == "dontAsk" and not approved:
-        send = disclosure.UNDECIDED if hook else disclosure.BLOCKED
-    elif not approved and mode not in ("default", "manual", "acceptEdits", "auto", "bypassPermissions"):
-        send = disclosure.UNDECIDED
     else:
         send = disclosure.ALLOWED
-    prompt = pending or ask
-    decision = disclosure.stand_in_network_decision(send, "default" if prompt else mode, approved and not prompt, hook)
-    return send, decision
+    return send, disclosure.network_base(send, mode, "allow" in keys, False, pending or "ask" in keys)
 
 
-def routes(entries, eligible, coverage, settings, read, mode, uncertain, hook, gaps):
+def routes(entries, eligible, coverage, settings, read, mode, uncertain, gaps):
     servers = {}
     for entry in entries:
         if entry["kind"] == "MCP server":
@@ -92,10 +84,9 @@ def routes(entries, eligible, coverage, settings, read, mode, uncertain, hook, g
             unchecked = any(not parts and key != "allow" and text.startswith(f"mcp__{server}__")
                             and ("*" not in text or "(" in text) for key, parts, text in configured)
             unsure = coverage.duplicate_keys or coverage.reason(server) or uncertain or unchecked
-            send, decision = permission(keys, mode, pending, unsure, hook)
+            send, decision = permission(keys, mode, pending, unsure)
             name = f"{provider} {label} ({server})"
-            summary = f"{name} in Claude Code: {decision}"
-            yield {"agent": "Claude Code", "read": read, "send": send, "decision": decision, "summary": summary,
+            yield {"agent": "Claude Code", "read": read, "send": send, "decision": decision,
                    "provider": provider, "provider_check": POLICY if provider == "Gmail" else AUTHORITY,
                    "server": server, "tool": tool, "name": name, "rule": f"mcp__{server}__{tool}"}
 
@@ -105,6 +96,19 @@ def notes(items):
     return [note for provider, note in (("Gmail", POLICY), ("GitHub", AUTHORITY)) if provider in providers]
 
 
+def settle_routes(report, items, files):
+    hooks = claude_decisions.deciding_hooks(report, None, files) + claude_decisions.unread_evidence(report, None, files)
+    for item in items:
+        tool = ("mcp", claude.name_digest(item["rule"]))
+        item["decision"], _ = claude_decisions.settle(item["decision"], tool, hooks)
+        item["summary"] = f"{item['name']} in Claude Code: {item['decision']}"
+    report["selected_file"].extend(items)
+    for risk in report["risks"]:
+        if risk.get("_message_text"):
+            possible = [item for item in items if disclosure.discloses(item)]
+            risk["_export_notes"] = [*(item["summary"] for item in possible), *notes(possible)]
+
+
 def finding(items, entry):
     names = ", ".join(item["name"] for item in items)
     blocks = ", ".join(f"`{item['rule']}`" for item in items)
@@ -112,7 +116,7 @@ def finding(items, entry):
             "title": "Claude Code could send the selected file as text.",
             "explanation": f"File tools or commands can read it. No attachment is needed for {names}.",
             "configured_evidence": ["read allowed", *(item["rule"] for item in items)],
-            "_export_notes": [*(item["summary"] for item in items), *notes(items)],
+            "_footer": disclosure.NAME, "_message_text": True,
             "incidents": list(disclosure.SELECTED_FILE.incidents),
             "advice": f"To block these tools, add their rules to `permissions.deny`: {blocks}."}
 

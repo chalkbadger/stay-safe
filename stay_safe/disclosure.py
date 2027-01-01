@@ -5,6 +5,7 @@ from .rules import SELECTED_FILE
 from .selected_file import NAME, SKIPPED, WILDCARDS, covers
 
 ALLOWED, BLOCKED, UNDECIDED = "allowed", "blocked", "not decided"
+SOURCE = "selected-file"
 READ_GAP = "Reading the selected file wasn't decided."
 SEND_GAP = "Sending the selected file by command wasn't decided."
 NO_WORKSPACE = "Codex: the selected file needs --workspace DIR and wasn't checked."
@@ -29,11 +30,15 @@ def result(agent, read, send, decision, source=None, how=None):
             "decision": decision, "summary": line, **({"_how": how} if how else {})}
 
 
+def entry_id(snapshot=None):
+    return f"{SOURCE}:{snapshot}" if snapshot else SOURCE
+
+
 def finding(item, entry):
     agent = item["agent"]
     explanation = f"{READS[agent]} {SENDS[item['_how']]}. Command send: {item['decision']}"
     return {"rule": SELECTED_FILE.id, "entry": entry, "title": TITLE, "explanation": explanation,
-            "configured_evidence": [f"read {item['read']}", f"send {item['send']}"],
+            "configured_evidence": [f"read {item['read']}", f"send {item['send']}"], "_footer": NAME,
             "incidents": list(SELECTED_FILE.incidents),
             "advice": CLAUDE_ADVICE if agent == "Claude Code" else CODEX_ADVICE}
 
@@ -70,9 +75,9 @@ def read_rules(layers, key, tool, base, target, home, placed):
     return covered, unsure
 
 
-def whole_bash_denied(layers):
+def whole_bash_denied(layers, key="deny"):
     return any(isinstance(rule, str) and rule.strip() in ("Bash", "Bash(*)")
-               for _, data in layers for rule in strings(table(data.get("permissions")).get("deny")) or [])
+               for _, data in layers for rule in strings(table(data.get("permissions")).get(key)) or [])
 
 
 def sandbox_switches(layers):
@@ -144,18 +149,36 @@ def claude_mode(layers, implicit_auto, uncertain):
     return mode
 
 
-def stand_in_network_decision(send, mode, network_approved, unknown):
+ASK_MODES = ("default", "manual", "acceptEdits", "bypassPermissions", "auto")
+
+
+def network_base(send, mode, network_approved, unknown, asked=None):
     if send == BLOCKED:
         return approval_decision.BLOCKED
-    if send == UNDECIDED or unknown:
+    if send == UNDECIDED or unknown or asked == "sandbox":
         return approval_decision.UNKNOWN
+    if asked:
+        return approval_decision.YOU
     if mode == "bypassPermissions" or network_approved:
         return approval_decision.ALREADY_APPROVED
-    if mode == "auto":
-        return approval_decision.AI
-    if mode in ("default", "manual", "acceptEdits"):
-        return approval_decision.YOU
-    return approval_decision.UNKNOWN
+    return approval_decision.AI if mode == "auto" else approval_decision.YOU
+
+
+def settle_claude(report, files):
+    from .claude_decisions import deciding_hooks, settle, unread_evidence
+    hooks = deciding_hooks(report, None, files) + unread_evidence(report, None, files)
+    for index, item in enumerate(report.get("selected_file", ())):
+        base = item["decision"]
+        if item.pop("_approved", False) and report.get("_classified"):
+            base = approval_decision.AI
+        decision, _ = settle(base, ["Bash"], hooks)
+        if decision == item["decision"]:
+            continue
+        report["selected_file"][index] = result(item["agent"], item["read"], item["send"], decision)
+        for risk in report["risks"]:
+            if risk["rule"] == SELECTED_FILE.id:
+                risk["explanation"] = risk["explanation"].replace(f"Command send: {item['decision']}",
+                                                                  f"Command send: {decision}")
 
 
 def bases(cwd, user_base):
@@ -172,8 +195,11 @@ def placed_read_rules(layers, locked, target, cwd, user_base, home):
 
 
 def claude_result(layers, locked, target, cwd, user_base, home, *, unread, implicit_auto, uncertain_mode,
-                  network_approved, unknown_hook, placed):
+                  network_approved, placed):
     if target is None:
+        return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
+    mode = claude_mode(layers, implicit_auto, uncertain_mode)
+    if mode not in ASK_MODES:
         return result("Claude Code", UNDECIDED, UNDECIDED, approval_decision.UNKNOWN, how="network")
     rule_layers = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
     base = bases(cwd, user_base)
@@ -186,9 +212,12 @@ def claude_result(layers, locked, target, cwd, user_base, home, *, unread, impli
     send = BLOCKED if bash_denied else (network_closed(layers) if sandbox_on else None) or ALLOWED
     if unread:
         read = UNDECIDED
-    mode = claude_mode(layers, implicit_auto, uncertain_mode)
-    decision = stand_in_network_decision(send, mode, network_approved, unread or unknown_hook)
-    return result("Claude Code", read, send, decision, how="network")
+    asked = ("sandbox" if sandbox_on else "ask") if whole_bash_denied(rule_layers, "ask") else None
+    decision = network_base(send, mode, network_approved, unread, asked)
+    item = result("Claude Code", read, send, decision, how="network")
+    if decision == approval_decision.ALREADY_APPROVED and mode != "bypassPermissions":
+        item["_approved"] = True
+    return item
 
 
 
@@ -287,6 +316,8 @@ __all__ = ["NAME"]
 def skip(report):
     report["risks"] = [risk for risk in report["risks"] if risk["rule"] != SELECTED_FILE.id]
     gaps = report["inspection_gaps"]
+    if not report["selected_file"]:
+        report["selected_file"].append(result(report["harness"], UNDECIDED, UNDECIDED, approval_decision.UNKNOWN))
     for index, item in enumerate(report["selected_file"]):
         source = item.get("source")
         prefix = f"{source}: " if source else ""

@@ -331,9 +331,6 @@ def login_warnings(risks, paths, files):
     return total, lines, short
 
 
-SELECTED_ENTRY = "selected-file:selected_file"
-
-
 def selected_layers(readers, scopes, resolution):
     layers = claude_web.permission_layers(readers, scopes, resolution)[0]
     locked = bool(resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
@@ -349,20 +346,17 @@ def selected_file_place(selected, plugin_home):
 
 
 def selected_file_result(place, readers, scopes, resolution, hosted, discovered_files, gaps, sources_read,
-                         project_unread, may_not_load, entries, implicit_auto, uncertain_mode):
+                         project_unread, may_not_load, implicit_auto, uncertain_mode):
     layers, locked = selected_layers(readers, scopes, resolution)
     web = claude_web.context(readers, scopes, resolution, hosted)[3]
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
     unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
                   or (resolution and resolution.uncertain) or may_not_load)
-    hook = any(handler.get("event") in ("PreToolUse", "PermissionRequest")
-               for entry in entries if entry["kind"] == "hook" for handler in entry["facts"].get("handlers", ()))
+    permissions = claude_web.permission_layers(readers, scopes, resolution)[1]
+    approved = any(rule not in claude_web.FETCH and claude_decisions.limiting(rule, permissions) is None for rule in web)
     item = disclosure.claude_result(layers, locked, *place, unread=unread, implicit_auto=implicit_auto,
-                                    uncertain_mode=uncertain_mode,
-                                    network_approved=any(rule not in claude_web.FETCH for rule in web),
-                                    unknown_hook=hook, placed=[])
-    mode = disclosure.claude_mode(layers, implicit_auto, uncertain_mode)
-    return item, None if hosted and mode == "dontAsk" else mode, unread, hook
+                                    uncertain_mode=uncertain_mode, network_approved=approved, placed=[])
+    return item, disclosure.claude_mode(layers, implicit_auto, uncertain_mode), unread, permissions
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -1437,28 +1431,23 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                           or (not discovered and mode_omissions)
                           or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
                           or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps)))
-    selected_results = []
+    selected_results, messages = [], []
     if selected_place is not None:
-        item, mode, uncertain, hook = selected_file_result(
+        item, mode, uncertain, permissions = selected_file_result(
             selected_place, permission_readers, source_scopes, resolution, hosted or cloud, discovered_files,
-            gaps, sources_read, project_unread, settings_that_may_not_load, entries, implicit_auto, uncertain_mode)
+            gaps, sources_read, project_unread, settings_that_may_not_load, implicit_auto, uncertain_mode)
         gaps.extend(disclosure.gaps(item))
-        permissions = permission_layers(permission_readers, source_scopes, resolution)[1]
-        messages = list(message_text.routes(entries, eligible, coverage, permissions, item["read"],
-                                            mode, uncertain, hook, gaps))
+        if disclosure.discloses(item):
+            risks.append(disclosure.finding(item, disclosure.entry_id()))
+        item.pop("_how", None)
+        selected_results.append(item)
+        messages = list(message_text.routes(entries, eligible, coverage, permissions, item["read"], mode, uncertain, gaps))
         for route in messages:
             if route["send"] == disclosure.UNDECIDED:
                 gaps.append(f"Check the server and permission rules for {route['rule']}.")
         possible = [route for route in messages if disclosure.discloses(route)]
-        if disclosure.discloses(item) or possible:
-            entries.append({"id": SELECTED_ENTRY, "source": SELECTED_ENTRY.partition(":")[0], "name": "selected file",
-                            "kind": "selected file", "observations": [], "facts": {}})
-        if disclosure.discloses(item):
-            risks.append(disclosure.finding(item, SELECTED_ENTRY))
         if possible:
-            risks.append(message_text.finding(possible, SELECTED_ENTRY))
-        item.pop("_how", None)
-        selected_results.extend([item, *messages])
+            risks.append(message_text.finding(possible, disclosure.entry_id()))
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     prompted, edit_tools, skill_actions, skill_details, skill_commands = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
@@ -1624,6 +1613,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
     claude_decisions.label(report, discovered_files)
+    disclosure.settle_claude(report, discovered_files)
+    if messages:
+        message_text.settle_routes(report, messages, discovered_files)
     return report
 
 
