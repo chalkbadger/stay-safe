@@ -337,3 +337,37 @@ class FirstScreen(FixCase):
         self.assertEqual(after.splitlines().count(warning), 1, after)
         for line in before.splitlines():
             self.assertIn(line, after)
+
+    # Why: #1989
+    def test_configured_risks_keep_the_skill_and_mcp_warnings_and_three_actions_at_24_by_80(self):
+        agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"\n'
+                                    '[mcp_servers.notes]\ncommand="notes"\n[shell_environment_policy]\n'
+                                    'inherit="core"\nset={PRIVATE_NAME="private-value"}\n'
+                                    f'[projects.{json.dumps(str(self.home / "Downloads"))}]\ntrust_level="trusted"\n')
+        self.write(self.settings, "Bash(printf fixture)", "Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)",
+                   "WebFetch", "Bash(gh auth token --user private-example)", "CronCreate")
+        (self.home / ".claude.json").write_text('{"autoConnectIde":true,"remoteControlAtStartup":true,'
+                                               '"claudeInChromeDefaultEnabled":true}')
+        skill = self.shared.parent / "skills/violet/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("!`printf fixture`")
+        screen = self.screen(status=2)
+        for part in ("1. Claude: Run any code", "2. Claude: Delete files", "3. Claude: Install packages",
+                     "A skill has an approved command", "Codex may use tools without asking", "Back up once",
+                     "Edit ~/.claude/settings.json", "Rescan:", "Undo:", "signed-in Chrome", "more like these"):
+            self.assertIn(part, screen)
+        for args in (("--full",), ("--format", "json"), ("--format", "sarif")):
+            text = self.screen(*args, status=2)
+            for part in ("gh auth token", "CronCreate", "shell_environment_policy.set", "Downloads is marked trusted"):
+                self.assertIn(part, text)
+            self.assertNotIn("private-example", text)
+            self.assertNotIn("private-value", text)
+
+    # Why: #1989
+    def test_recognized_preferences_alone_exit_zero_and_another_gap_still_exits_two(self):
+        data = {"permissions": {"defaultMode": "default"}, "attribution": False, "includeCoAuthoredBy": False,
+                "preferredNotifChannel": "auto"}
+        for addition, code in (({}, 0), ({"private-marker": True}, 2), ({"attribution": {"sessionUrl": True}}, 2)):
+            self.settings.write_text(json.dumps({**data, **addition}))
+            text = self.screen("--agent", "claude", "--config", str(self.settings), "--format", "json", status=code)
+            self.assertEqual(bool(json.loads(text)["inspection_gaps"]), bool(code))

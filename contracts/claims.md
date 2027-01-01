@@ -400,6 +400,8 @@ Tests: [test_first_screen.py](../tests/overview_lists_findings_first/test_first_
 - With just inspection gaps, I see the unchecked count and the first affected settings file when known. <!-- test_first_screen.py::test_gap_alone_names_the_unchecked_setting -->
 - A domain-specific web approval says it covers approved sites only. <!-- test_first_screen.py::test_domain_rule_is_limited_unless_a_broad_grant_is_open -->
 - The first finding tells me when a skill's guard hook may not run. <!-- test_first_screen.py::test_forked_skill_names_the_guard_that_may_be_skipped -->
+- The crowded first screen keeps the skill and MCP warnings beside the three actions. <!-- test_first_screen.py::test_configured_risks_keep_the_skill_and_mcp_warnings_and_three_actions_at_24_by_80 -->
+- Recognized Claude preferences alone no longer cause exit 2. <!-- test_first_screen.py::test_recognized_preferences_alone_exit_zero_and_another_gap_still_exits_two -->
 - I see one warning when an approved command may run as a skill loads. <!-- test_first_screen.py::test_approved_inline_skill_command_gets_one_private_row_even_on_a_mixed_screen, test_first_screen.py::test_skill_warning_keeps_the_steps_on_a_full_screen, test_first_screen.py::test_approved_skill_and_mcp_label_keep_the_crowded_two_agent_screen -->
 - For approvals of unknown risk, I see that they run without asking. <!-- test_first_screen.py::test_broad_unrated_approvals_say_they_run_without_asking -->
 - I see when the scan found no Claude Code or Codex setup. <!-- test_first_screen.py::test_missing_setup_is_distinct_from_an_empty_codex_file -->
@@ -1140,6 +1142,13 @@ Tests: [test_claude_managed_settings_mode.py](../tests/findings_say_what_to_do/t
 Issue: https://github.com/chalkbadger/stay-safe/issues/97
 Tests: [tests/understand_inspection_limits/](../tests/understand_inspection_limits/)
 
+### Configured settings and unchecked behavior
+Tests: [test_configured_limits.py](../tests/understand_inspection_limits/test_configured_limits.py)
+
+- The unchecked approval names CronCreate as a tool to schedule prompts. <!-- test_configured_limits.py::test_only_bare_croncreate_names_scheduling_under_unchecked_approvals -->
+- Documented preferences clear the gap while session links remain flagged. <!-- test_configured_limits.py::test_only_documented_preferences_clear_the_gap_and_session_links_stay_unchecked -->
+- I see when the trusted projects include my Downloads folder. <!-- test_configured_limits.py::test_only_trust_for_this_homes_downloads_is_named_and_project_settings_stay_unchecked -->
+
 ### Skill approvals
 Tests: [test_skill_grants.py](../tests/understand_inspection_limits/test_skill_grants.py)
 
@@ -1504,6 +1513,7 @@ Tests: [test_saved_credentials.py](../tests/see_where_commands_reach_credentials
 ### Keychain reads
 Tests: [test_keychain.py](../tests/see_where_commands_reach_credentials/test_keychain.py)
 
+- I see the GitHub token risk on the matching approval. <!-- test_keychain.py::test_github_token_approval_names_the_risk_at_the_rule_without_its_arguments, test_keychain.py::test_github_token_approval_respects_competing_rules_and_separate_snapshots -->
 - When a Bash approval covers a Keychain read, I see a warning on that rule, including broad rules such as `Bash(*)`. <!-- test_keychain.py::test_direct_reads_and_wider_approvals_warn_at_their_positions -->
 - An ask or deny rule that covers the read clears it, including one in my project file. One covering part of it leaves the warning. <!-- test_keychain.py::test_ask_and_deny_leave_only_uncovered_reads, test_keychain.py::test_discovery_combines_rules_and_managed_policy_but_selected_files_stand_alone -->
 - For a managed approval, I'm told to ask my administrator to change it. <!-- test_keychain.py::test_managed_keychain_changes_go_to_the_administrator -->
@@ -1544,6 +1554,7 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 ### Codex environment variables passed to commands
 Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_credentials/test_codex_environment_risks.py), [test_what_to_do.py](../tests/see_where_commands_reach_credentials/test_what_to_do.py)
 
+- I see when configured values can reach commands even with core inheritance. <!-- test_codex_environment_risks.py::test_set_can_pass_values_even_with_core_but_filters_remain_unchecked -->
 - The inheritance check explains that a Codex helper can outlast my session and when to restart it. <!-- test_codex_environment_risks.py::test_daemon_restart_stays_in_the_inheritance_check -->
 - I see whether Codex passes environment variables to commands by default or by my setting, and what a command could do with `GITHUB_TOKEN`. <!-- test_codex_environment_risks.py::test_each_file_names_the_source_of_inheritance_in_the_overview_and_finding -->
 - I'm told to run `--check-env` in my Codex session. The usage guide also has a manual command that prints names without values. <!-- test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session, test_what_to_do.py::test_environment_check_lists_variable_names_without_values -->
