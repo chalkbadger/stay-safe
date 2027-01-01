@@ -107,8 +107,9 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                          [("Codex", "blocked"), ("Claude Code", "allowed")])
         self.assertNotIn(INPUT, run.stdout)
 
-    # Why: #1908
+    # Why: #1908, #1956
     def test_claude_modes_leave_only_the_codex_influence_warning(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
         (self.root / ".codex").mkdir()
         (self.root / ".codex/config.toml").write_text(LIVE + "\n" + OPEN, encoding="utf-8")
         settings = self.root / ".claude/settings.json"
@@ -121,9 +122,16 @@ class OutsideInputTests(ConfigCase, ReportRuns):
                                FILE, "--format", "json", cwd=self.workspace)
                 codex, claude = json.loads(run.stdout)["reports"]
                 (row,) = claude["selected_file"]
-                self.assertEqual((row["read"], row["send"], row["decision"]), ("not decided", "not decided", UNKNOWN))
-                self.assertTrue(all(any(gap in line for line in claude["inspection_gaps"]) for gap in (READ_GAP, SEND_GAP)))
-                self.assertFalse(any(risk["rule"] == RULE for risk in claude["risks"]))
+                if mode == "dontAsk":
+                    self.assertEqual((row["read"], row["send"], row["decision"]),
+                                     ("allowed", "allowed", "Already approved."), docs)
+                    finding, = [risk for risk in claude["risks"] if risk["rule"] == RULE]
+                    self.assertNotIn(INPUT, finding["explanation"])
+                    self.assertFalse(any(gap in line for line in claude["inspection_gaps"] for gap in (READ_GAP, SEND_GAP)))
+                else:
+                    self.assertEqual((row["read"], row["send"], row["decision"]), ("not decided", "not decided", UNKNOWN))
+                    self.assertTrue(all(any(gap in line for line in claude["inspection_gaps"]) for gap in (READ_GAP, SEND_GAP)))
+                    self.assertFalse(any(risk["rule"] == RULE for risk in claude["risks"]))
                 (risk,) = [risk for risk in codex["risks"] if risk["rule"] == RULE]
                 self.assertIn(INPUT, risk["explanation"])
 
