@@ -2435,7 +2435,7 @@ def ordered(risks):
 def overview_risks(report):
     risks = report["risks"]
     if report.get("harness") != "Claude Code":
-        affected = {risk["entry"] for risk in risks if risk.get("_local_mitigation")}
+        affected = {risk["entry"] for risk in risks if risk.get("_local_mitigation") or risk.get("_server_warnings")}
         if affected:
             risks = [dict(risk, _overview_rule=MCP_PACKAGE_ADVISORY.id)
                      if risk["rule"] == "configured_program" and risk["entry"] in affected else risk
@@ -2452,6 +2452,20 @@ def group_mcp_warnings(risks):
         else:
             visible.append(risk)
     return visible, grouped
+
+
+def server_warning(risk, lead, step):
+    warnings = risk["_server_warnings"]
+    parts = []
+    for warning in warnings:
+        title = chalkbadger_data.markdown_text(warning["title"])
+        scope = chalkbadger_data.markdown_text(warning["scope"])
+        action = chalkbadger_data.markdown_text(warning["action"])
+        parts.append(f"**{title}.** {action} Scope: {scope}.")
+    for advice in ("Keep it if you use tools from this server.", "Keep it if you use its tools and trust what it runs.",
+                   "Keep it only if needed, trusted and mitigated.", "Keep it only if needed and mitigated."):
+        step = step.replace(advice + " ", "").replace(" " + advice, "")
+    return "\n\n".join([*parts, lead]), step
 
 
 def mcp_warning_details(warnings, report, step):
@@ -2536,6 +2550,8 @@ OVERVIEW_LABELS = {
 
 
 def overview_label(risk, title, *, cloud=False, separate=False):
+    if warnings := risk.get("_server_warnings"):
+        return chalkbadger_data.markdown_text(warnings[0]["title"])
     if risk.get("_possible_import"):
         return "Possible external import"
     if separate and (risk.get("_alias_repair") or risk.get("_compact_bypass")):
@@ -3379,6 +3395,8 @@ def harness_markdown(report, files=None, *, launch_context=None, share_script_al
             lead += launch_links.get(risk["entry"], "")
         warnings = mcp_warnings.get(risk["entry"], ()) if risk["rule"] == "configured_program" else ()
         details, step = mcp_warning_details(warnings, report, step)
+        if "_server_warnings" in risk:
+            lead, step = server_warning(risk, lead, step)
         headline = re.search(r"^\*\*(.+?)\*\*(?: |$)", lead)
         compact_launch = (compact_scheduled_launch(risk, number, first_launch)
                           or (separate and number != first_launch and risk.get("_alias_repair")))
