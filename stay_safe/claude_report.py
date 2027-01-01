@@ -63,7 +63,7 @@ from .claude_report_opening import (
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
-    read_tool_risks, UNREAD_LAUNCHES,
+    read_tool_risks, SPENDING, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     write_limit_notes, saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice, helper_decisions,
 )
@@ -73,7 +73,7 @@ from .claude_report_sandbox import (
     socket_risks, unread_settings, whole_bash_deny,
 )
 from .claude_report_configuration import (
-    auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
+    auto_continue, AUTO_CONTINUE_ON, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, INSTRUCTION_GAP, managed_access_risk,
     managed_path_label, MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
@@ -2291,6 +2291,12 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines += [f"## {HARNESS} findings", "",
                   "None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
+    continuing = any(AUTO_CONTINUE_ON in entry["observations"] for entry in report["catalog"])
+    reminder = ('On a claude.ai subscription, an open interactive session can resume your task automatically '
+                'after a usage limit resets unless you set `"autoContinueAtUsageLimit": false`.')
+    with_spending = continuing and any(SPENDING in gap for gap in gaps)
+    if continuing and not with_spending and any(entry["kind"] == "allow rule" for entry in report["catalog"]):
+        lines += [reminder, ""]
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
@@ -2298,8 +2304,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         gap_details = gap_blocks(gaps, gap_files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits,
                                  first_unread=report.get("_first_unread_instruction"), load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
-        lines += [NOT_CHECKED, ""]
-        lines += ["\n\n---\n\n".join(gap_details), ""]
+        details = "\n\n---\n\n".join(gap_details)
+        if with_spending:
+            details = details.replace(SPENDING, f"{SPENDING} {reminder}", 1)
+        lines += [NOT_CHECKED, "", details, ""]
         if (advice := report.get("_local_copy_advice")) and advice["link"]:
             lines += [advice["link"], ""]
     elif not script_scope:
