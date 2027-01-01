@@ -340,9 +340,12 @@ def action_list(runs):
         issues = report.get("_github_issues", {})
         prompts = {risk["entry"]: risk["decision"] for risk in report["risks"]
                    if risk["rule"] == "destructive_tools" and "decision" in risk}
+        search_prompts = report.get("_search_posting_prompts", {})
         for entry, state in issues.items():
             if state:
-                if state.startswith("prompt") and entry in prompts:
+                if entry in search_prompts:
+                    state = f"prompt. {search_prompts[entry]}"
+                elif state.startswith("prompt") and entry in prompts:
                     state = prompts[entry]
                 qualified[prefix + OPEN_ISSUE, state] = None
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
@@ -598,6 +601,13 @@ def short_content(runs, startup="", crowded=False):
     counts = lines
     skill = next((report for report, _ in runs if report.get("_skill_actions")), None)
     sharing = [] if startup else sharing_lines(runs)
+    for report, _ in runs:
+        if posting := report.get("search_posting"):
+            for line in posting:
+                sharing.extend(screen_rows(line))
+        elif live := report.get("_live_search"):
+            label = " in " + ", ".join(live) if len(report["top_level_settings"]) > 1 else ""
+            sharing.extend(screen_rows(f"Live web search configured{label}."))
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])

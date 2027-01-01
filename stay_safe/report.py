@@ -279,6 +279,34 @@ def sandbox_decisions(entry, entries, rejected, conflict):
     return approval_decision.ALREADY_APPROVED, lines
 
 
+def search_posting(entries, risks, separate, rejected, requirements):
+    live = [entry["source"] for entry in entries.values() if entry["name"] == "web_search"
+            and entry["observations"] == ["live"]]
+    if not live:
+        return {}
+    prompts = {}
+    for entry in entries.values():
+        facts = entry["facts"]
+        if (entry["source"] in live and entry["source"] not in rejected
+                and facts.get("github_issue", "").startswith("prompt")):
+            decision = app_decision(facts, "destructive_tools", requirements)
+            if decision:
+                prompts[entry["id"]] = decision
+    prompt_rows = {"_search_posting_prompts": prompts} if prompts else {}
+    approved = {entry["source"] for risk in risks if risk["rule"] == "automatic_tools"
+                and (entry := entries[risk["entry"]])["facts"].get("github_issue") == ""}
+    paired = [source for source in live if source in approved]
+    if not paired:
+        return {"_live_search": live, **prompt_rows}
+    lines = ["Live web results could influence what Codex posts through your GitHub account.",
+             'Set apps.github.tools.create_issue.approval_mode = "prompt" for review.',
+             'A reviewer can allow the post. Restore "approve" to undo.',
+             "Sign-in and posting were not checked."]
+    if separate:
+        lines.insert(0, "Live search and issue approval in " + ", ".join(paired) + ":")
+    return {"search_posting": lines, **prompt_rows}
+
+
 def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, selected, workspace):
     if selected is None:
         return []
@@ -573,6 +601,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
             "_project_files": project_files,
+            **search_posting(by_id, risks, len(paths) > 1, rejected_sources, system_requirements),
             **({"selected_file": selected_results} if selected is not None else {}),
             **({"other_projects": other_results} if others is not None else {}),
             **({"sandbox_decisions": {source: lines for source, (_, lines) in decisions.items()}} if decisions else {}),
@@ -3254,6 +3283,8 @@ def harness_markdown(report, files=None, *, launch_context=None, share_script_al
     problem_count = count(len(report["inspection_gaps"]) - len(gaps), "config problem", "config problems") + ", " if problems else ""
     lines = ["# Codex configuration diagnostic", "",
              f"{problem_count}{count(finding_count, 'finding', 'findings')}, {count(len(gaps), 'thing', 'things')} not checked.", ""]
+    if summary is None and report.get("search_posting"):
+        lines += [" ".join(report["search_posting"]), ""]
     visible, grouped_launches = group_markdown_launches(risks)
     separate = separate_launch_rows(visible)
     config_name = "Codex user config" if report.get("_project_files") else "Codex config"
@@ -3677,6 +3708,8 @@ def sarif_run(report):
         notifications.append({"level": "note", "message": {"text": advice["text"]}})
     if note := report.get("project_settings_note"):
         notifications.append({"level": "note", "message": {"text": note["message"]}})
+    if posting := report.get("search_posting"):
+        notifications.append({"level": "note", "message": {"text": " ".join(posting)}})
     bash_asks = {}
     for entry in report["catalog"]:
         if entry["kind"] == "setup note" and entry.get("name") == "bash-ask":
@@ -3778,7 +3811,8 @@ def render_all(runs, format_name="markdown"):
                                  share_mcp_notice=share_notice,
                                  share_script_allowance=format_name == "markdown"))
     notice = "".join(advice["opening"] for report, _ in runs if (advice := report.get("_local_copy_advice")))
-    text = notice + combined_opening(summary) + "\n".join(sections)
+    posting = "".join(" ".join(report["search_posting"]) + "\n\n" for report, _ in runs if report.get("search_posting"))
+    text = notice + combined_opening(summary) + posting + "\n".join(sections)
     if format_name == "html":
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)
                     + " configuration diagnostic")
