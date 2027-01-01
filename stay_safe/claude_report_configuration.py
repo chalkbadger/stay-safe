@@ -783,7 +783,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                 if (web_command(rule) or rule in FETCH or rule in claude.POWERSHELL_ALL
                         or rule in supplemental and rule.startswith("Bash(")
                         or match and match[1] == "Bash" and (claude.destructive_approval(match[2])
-                            or claude.code_approval(rule) in claude.ADDITIONAL_RUNNERS)
+                            or claude.code_approval(rule) in (*claude.ADDITIONAL_RUNNERS, claude.PROJECT_PYTHON))
                         or match and match[1] == "Read" and claude.read_home(match[2], True)):
                     reader.allow(position, rule)
             raw_sandbox = document.data.get("sandbox", {})

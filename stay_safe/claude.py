@@ -1263,8 +1263,9 @@ PROCESS_COMMANDS = ("pkill", "killall")
 INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
 POWERSHELL_ALL = ("PowerShell", "PowerShell(*)")
 SHELL_INTERPRETERS = ("cmd", "cmd.exe", "powershell.exe", "pwsh", "php")
-VIRTUAL_PYTHON = (".venv/bin/python", ".venv/Scripts/python.exe")
-ADDITIONAL_RUNNERS = (*SHELL_INTERPRETERS, *VIRTUAL_PYTHON, "xargs", "sudo", "py")
+VIRTUAL_PYTHON = re.compile(r"(?:\./)?\.?venv/(?:bin|Scripts)/python(?:3|\.exe)?")
+PROJECT_PYTHON = "project Python"
+ADDITIONAL_RUNNERS = (*SHELL_INTERPRETERS, "xargs", "sudo", "py")
 CODE_PREFIXES = (*INTERPRETERS, *ADDITIONAL_RUNNERS,
                  "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
                  "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx",
@@ -1663,13 +1664,14 @@ def instruction_marker(tool, spec, scope):
 def destructive_approval(spec):
     if not spec or not spec.startswith(("git ", "rsync ", "rsync:*")):
         return ()
-    if spec.endswith((" *", ":*")):
+    wildcard = spec.endswith((" *", ":*"))
+    if wildcard:
         prefix = spec[:-2]
         if prefix in ("git reset", "git reset --hard", "git clean"):
             return ("delete",)
         if prefix == "rsync":
             return ("delete", "send")
-        if not prefix.startswith("git push "):
+        if not prefix.startswith(("git push ", "rsync ")):
             return ()
         spec = prefix
     if not re.fullmatch(r"[A-Za-z0-9._:/~+-]+(?: [A-Za-z0-9._:/~+-]+)*", spec):
@@ -1686,13 +1688,16 @@ def destructive_approval(spec):
         flags = [arg for arg in args if arg.startswith("-")]
         if len(flags) == 1 and flags[0] in ("-f", "--force", "--force-with-lease"):
             return ("git push",)
-    if words[0] == "rsync" and len(words) >= 3:
-        options, source, destination = words[1:-2], words[-2], words[-1]
-        if source.startswith("-") or destination.startswith("-") or any(
-                not re.fullmatch(r"-[avrz]+|--delete", arg) for arg in options):
+    if words[0] == "rsync":
+        options = words[1:] if wildcard else words[1:-2]
+        if any(not re.fullmatch(r"-[avrz]+|--delete", arg) for arg in options):
             return ()
-        effects = ["delete"] if "--delete" in options and any("a" in arg or "r" in arg for arg in options) else []
-        if ":" not in source and re.fullmatch(r"[A-Za-z0-9._-]+:.*", destination):
+        effects = ["delete"] if "--delete" in options else []
+        if wildcard:
+            return effects
+        if len(words) < 3 or any(arg.startswith("-") for arg in words[-2:]):
+            return ()
+        if ":" not in words[-2] and re.fullmatch(r"[A-Za-z0-9._-]+:.*", words[-1]):
             effects.append("send")
         return effects
     return ()
@@ -1707,9 +1712,11 @@ def code_approval(rule):
         prefix = rule[5:-3]
         if prefix in CODE_PREFIXES:
             return prefix
-        for name in VIRTUAL_PYTHON:
-            if prefix.endswith("/" + name) and re.fullmatch(r"[a-zA-Z0-9_./-]+", prefix):
-                return name
+        if VIRTUAL_PYTHON.fullmatch(prefix):
+            return PROJECT_PYTHON
+        if prefix.startswith("/") and re.fullmatch(r"[a-zA-Z0-9_./-]+", prefix) and VIRTUAL_PYTHON.fullmatch(
+                "/".join(prefix.rsplit("/", 3)[-3:])):
+            return PROJECT_PYTHON
     return None
 
 

@@ -149,7 +149,7 @@ HURT = "A hijacked agent could hurt you."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
 PUBLISH_NEAR = "Publishing is one approval away."
-RUN = ("Bash", "PowerShell", *claude.CODE_PREFIXES)
+RUN = ("Bash", "PowerShell", claude.PROJECT_PYTHON, *claude.CODE_PREFIXES)
 NPM_INSTALL = ("npm install", "npm i")
 NPM_WAIT = (" In npm 11.10.0 or newer, set a seven-day wait with `npm config set min-release-age 7`. "
             "Check with `npm config get min-release-age`. A project's `.npmrc` or one install can override the wait.")
@@ -157,7 +157,7 @@ INSTALL = (*NPM_INSTALL, "pip install", "pip3 install", "yarn add", "pnpm add")
 SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
 EDIT = ("Edit", "Write")
 EDIT_RULES = {"Edit", "Write", "Edit(*)", "Write(*)"}
-LABELS = {f"Bash({name}{suffix})" for name in (*RUN, *INSTALL, *SHARED, "git", "gh pr", "npm", "pip")
+LABELS = {f"Bash({name}{suffix})" for name in ("Bash", *claude.CODE_PREFIXES, *INSTALL, *SHARED, "git", "gh pr", "npm", "pip")
           for suffix in ("", ":*", " *")} | EDIT_RULES | {"Bash", "Bash(*)", *claude.POWERSHELL_ALL}
 
 
@@ -293,7 +293,8 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
             members.append((risk, rule))
         if (risk, rule) in active:
             continue
-        label = rule if rule in LABELS else " / ".join(sorted(names)) + " (arguments withheld)"
+        project_python = claude.PROJECT_PYTHON in names and claude.VIRTUAL_PYTHON.fullmatch(rule[5:-3])
+        label = rule if rule in LABELS or project_python else " / ".join(sorted(names)) + " (arguments withheld)"
         notes.append(f"`{label}`" + (f" at `{risk['entry']}`" if risk and risk is not members[0][0] else ""))
     grants, prompts, uncertain = github_steps(candidates, blocks, servers)
     for risk, rule in grants:
@@ -583,7 +584,7 @@ def approval_effects(risk, rule, blocks, web=None):
     code = claude.code_approval(rule)
     if code:
         if code in names:
-            risk["_approved_commands"] = {code: None if code in claude.ADDITIONAL_RUNNERS else rule}
+            risk["_approved_commands"] = {code: None if code in (*claude.ADDITIONAL_RUNNERS, claude.PROJECT_PYTHON) else rule}
         return
     if not match[2]:
         return
