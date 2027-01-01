@@ -469,7 +469,16 @@ def action_list(runs):
     return ranked, total, flags, gaps, local, unrated, scripts, routes, list(sandboxes.values()), qualified, list(checks)
 
 
-def read_failure(report):
+def read_failure(runs):
+    for report, _ in runs:
+        if warning := report.get("_load_warning"):
+            return [row for sentence in warning for row in screen_rows(sentence)]
+    if failure := next((name for report, _ in runs if (name := unread_file(report))), None):
+        return [f"Couldn't read {failure},", "so this can't tell what your agent can do without asking."]
+    return []
+
+
+def unread_file(report):
     if report.get("_selection_count") and any(
         f"settings-{number}" not in report["sources_read"] for number in range(1, report["_selection_count"] + 1)
     ):
@@ -548,10 +557,7 @@ def short_content(runs, startup="", crowded=False):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
-    failure = next((name for report, _ in runs if (name := read_failure(report))), None)
-    if failure:
-        lines.extend([f"Couldn't read {failure},",
-                      "so this can't tell what your agent can do without asking."])
+    lines.extend(read_failure(runs))
     uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
     if uncertain:
         lines.append("We can't tell which mode Claude Code will use.")
