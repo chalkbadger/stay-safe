@@ -474,6 +474,19 @@ Tests: [test_project_startup.py](../tests/overview_lists_findings_first/test_pro
 - Each successive edit block identifies its selected file and tells me how to restore its first backup. <!-- test_short.py::test_each_selected_block_names_its_file_and_preserves_the_first_backup -->
 - The local prompt and both plugin check skills offer the full report on request. <!-- test_short.py::test_local_prompt_and_both_plugin_skills_offer_full_only_on_request -->
 
+### GitHub file deletion
+Tests: [test_github_delete.py](../tests/overview_lists_findings_first/test_github_delete.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py)
+
+- I can restrict local and GitHub file deletion independently and still see which is approved. <!-- test_github_delete.py::test_local_and_repository_deletion_close_independently -->
+- When I move GitHub deletion to ask or deny, my local approvals and a separately supported push warning remain visible. <!-- test_github_delete.py::test_moving_one_rule_keeps_other_approvals_and_independent_sharing -->
+- I see which GitHub deletion route asks or blocks while a separate approval still counts once. <!-- test_github_delete.py::test_deletion_controls_identify_the_restricted_route -->
+- I see uncertainty when a deletion control depends on settings that may fail to load. <!-- test_short.py::test_github_deletion_does_not_rely_on_unchecked_settings -->
+- I see the configured GitHub deletion control in the details without private command arguments. <!-- test_github_delete.py::test_configured_control_reaches_details_without_private_arguments -->
+- In plan and dontAsk modes, I see the GitHub deletion setting with its decision left open. <!-- test_github_delete.py::test_deletion_decision_is_undetermined_in_dontask_and_plan -->
+- I can distinguish approved GitHub deletion from read and merge approvals and see when a rule requires a prompt. <!-- test_github_delete.py::test_only_recognized_exact_writable_deletion_is_ranked -->
+- I can locate a moved GitHub deletion rule in shared or included private project settings. <!-- test_short.py::test_moved_project_deletion_keeps_its_identity_and_rule_position -->
+- With both agents I can place GitHub deletion among three ranked actions and see the overflow in 24 rows of 80 columns. <!-- test_short.py::test_github_deletion_keeps_agent_scope_overflow_and_gaps -->
+
 ### How the full report opens
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
 

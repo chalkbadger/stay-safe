@@ -338,6 +338,8 @@ def action_list(runs):
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
         prefix = f"{agent}: " if len(runs) > 1 else ""
+        for title, state in report.get("_github_controls", ()):
+            qualified[prefix + title, state] = None
         for state in report.get("_connector_issues", ()):
             qualified[prefix + "github.create_issue", f"{state}, service identity not checked"] = None
         issues = report.get("_github_issues", {})
