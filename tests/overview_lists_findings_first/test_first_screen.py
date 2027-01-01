@@ -201,3 +201,12 @@ class FirstScreen(FixCase):
         self.write(self.settings, "WebFetch")
         self.write(self.shared, "WebFetch(domain:docs.python.org)")
         self.assertNotIn("approved sites only", self.screen())
+
+    # Why: #1990
+    def test_forked_skill_names_the_guard_that_may_be_skipped(self):
+        self.write(self.settings)
+        skill = self.project / ".claude/skills/demo/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\ncontext: fork\nhooks:\n  PreToolUse:\n    - hooks:\n        - type: command\n"
+                         "          command: fictional-guard\n---\n")
+        self.assertIn("A skill's guard hook may not run", self.screen())

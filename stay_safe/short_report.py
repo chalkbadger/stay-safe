@@ -821,6 +821,8 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 if findings and not startup:
                     first = findings[0]
                     label = overview_label(first, first.get("title") or first.get("_title") or "")
+                    if first["rule"] == "forked_skill_hooks":
+                        label = "A skill's guard hook may not run"
                     if label.startswith(("Commands ", "Read ", "Run ", "Use ", "Line ", "Deny ", "Attempt ")):
                         label = label[0].lower() + label[1:]
                     prefix = "1 finding:" if total == 1 else f"{total} findings. First:"
