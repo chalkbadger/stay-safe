@@ -2302,7 +2302,8 @@ class SettingsReader(Reader):
                                 f"{label} blocks some of these tools" if key == "deny" else
                                 f"{label} asks before some of these tools")
             competing.append((key, position, f" (`{text}`)" if shown else "", reach))
-        self.add(keys, "allow rule", observations, {"approved_mcp_tools": True, "mcp_allow_name": server, "mcp_allow": {
+        self.add(keys, "allow rule", observations, {"approved_mcp_tools": True, "mcp_allow_name": server,
+                         "mcp_delete": tool == "delete_file", "mcp_allow": {
             "number": number, "server": server if named else None, "tool": tool if named else None,
             "every": tool is None, "competing": competing}})
 

@@ -31,6 +31,24 @@ and the running Python version. This relies on uv’s `archive-v*` cache layout,
 with uvx 0.8.22. A different layout may show `stay-safe` instead. If you used a local
 wheel or Git URL, add `--include-private` to your original command to keep that source.
 
+## Check the repository you meant to open
+
+Before you trust a project's startup hook, name the GitHub repository you meant to open:
+
+```sh
+python3 -m stay_safe --expect-repo OWNER/REPO
+```
+
+stay-safe reads the checkout's Git configuration files, without running Git or a hook and without a network request, and compares your name with the checkout's one `origin` URL of the form `https://github.com/OWNER/REPO`. Case doesn't matter, and a trailing `.git` or `/` on the origin is accepted. Other remotes, such as `upstream`, don't count. From a submodule, or a linked worktree whose main checkout keeps its Git folder in `.git`, stay-safe reads the configuration its `.git` file points to. The report shows one line, apart from what the project can start or resume, and repeats neither name:
+
+- `Expected repository: the configured origin matches.` The exit status is unchanged. A match doesn't make a startup or resume hook safe, and its warning stays as it was.
+- `Expected repository: the configured origin differs.` The exit status is `3`.
+- `Expected repository: not compared.` The reason is under Not checked, and the exit status is `2`.
+
+stay-safe reads the checkout's `config`, `~/.gitconfig`, `$XDG_CONFIG_HOME/git/config` (by default `~/.config/git/config`) and `/etc/gitconfig`. The [Not compared evidence](../contracts/claims.md#not-compared) lists the origins, files, settings and environment variables that give that result.
+
+The line describes the configured origin. It doesn't prove who owns the repository or where Git fetches from. JSON gives `expected_repository` (`match`, `mismatch` or `unknown`) in its first report, and SARIF gives the first run an `expectedRepository` property. `--config`, `--rules`, `--workspace` and `--startup-summary` refuse `--expect-repo`, since they don't scan this checkout alone. See the [expected repository claim](../contracts/claims.md#check_the_repository_i_expected-when-i-name-the-github-repository-i-meant-to-open-i-see-whether-this-checkouts-configured-origin-matches-it) for the checked cases.
+
 ## Review Claude Code shell prompts
 
 Run `stay-safe fix` (in a checkout, `python3 -m stay_safe fix`) yourself in
@@ -730,7 +748,7 @@ and sandbox guidance.
 
 ## Exit status
 
-Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The short report counts gaps under **Not checked**. Detailed formats also summarize incomplete checks on stderr.
+Use `--fail-on-findings` to exit `3` when any report has a finding. This takes precedence over `2`. With [`--expect-repo`](#check-the-repository-you-meant-to-open), a configured origin that differs also exits `3`. Claude Code start-up flags listed separately in Markdown do not trigger exit status `3` in any output format. The short report counts gaps under **Not checked**. Detailed formats also summarize incomplete checks on stderr.
 
 Without the option or when there are no findings, the usual statuses apply.
 

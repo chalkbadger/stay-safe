@@ -11,6 +11,7 @@
 - [Compare a project's model destination with your saved review](#compare_reviewed_model_destination-i-can-save-a-private-review-of-a-projects-model-destination-and-later-see-whether-it-was-added-changed-removed-or-stayed-the-same)
 - [Scan without changing your settings](#nothing_in_my_setup_changes-i-can-scan-without-changing-my-settings)
 - [Confirm and undo Claude Code changes](#confirm_claude_changes-i-can-confirm-and-undo-claude-code-shell-rules-in-my-terminal)
+- [Check the repository you meant to open](#check_the_repository_i_expected-when-i-name-the-github-repository-i-meant-to-open-i-see-whether-this-checkouts-configured-origin-matches-it)
 
 ### Read the report
 
@@ -323,6 +324,56 @@ Tests: [test_groups.py](../tests/confirm_claude_changes/test_groups.py), [test_t
 - After my answers, one rescan shows the remaining risks and inspection gaps. <!-- test_terminal.py::test_user_and_project_rescan_show_remaining_delete_and_gap, test_terminal.py::test_all_questions_and_mixed_answers_include_hidden_and_local_rules -->
 - After I save exact wrapper and deletion prompts, the action lines clear while the remaining inspection gap still gives exit 2. <!-- test_terminal.py::test_exact_wrapper_and_delete_save_clear_actions_but_keep_the_scanner_gap -->
 
+## [check_the_repository_i_expected] When I name the GitHub repository I meant to open, I see whether this checkout's configured origin matches it.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1913
+Tests: [tests/check_the_repository_i_expected/](../tests/check_the_repository_i_expected/)
+
+### Match and mismatch
+Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py), [test_git_files.py](../tests/check_the_repository_i_expected/test_git_files.py)
+
+- With `--expect-repo north/demo`, the `north` copy shows "Expected repository: the configured origin matches." and the `northh` copy shows "Expected repository: the configured origin differs." and exits 3. <!-- test_result.py::test_the_north_copy_matches_and_the_northh_copy_differs_and_exits_3 -->
+- A different letter case, or a trailing `.git` or `/` on the origin, still matches. <!-- test_result.py::test_owner_and_name_case_and_a_trailing_git_or_slash_on_origin_still_match -->
+- Section and key case, old-style sections, quoted values, comments, other remotes, a byte order mark and continuation lines are read as Git reads them, and a differently cased `Origin` remote isn't `origin`. <!-- test_git_files.py::test_git_config_syntax_variants_read_the_origin_url_as_git_does -->
+- From a submodule, or a linked worktree whose main checkout keeps its Git folder in `.git`, I see the result for the configuration its `.git` file points to. <!-- test_git_files.py::test_a_linked_worktree_and_a_submodule_read_the_config_their_git_file_points_to -->
+- With a `git` program on my path and Git hooks in the checkout, comparing runs neither. <!-- test_result.py::test_comparing_runs_no_git_command_or_hook -->
+
+### Startup and resume hooks
+Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py)
+
+- With a match, a difference or no comparison, in the default, `dontAsk` or `plan` mode, the startup hook's finding in Markdown and its line on the short screen are the same as without `--expect-repo`. <!-- test_result.py::test_the_startup_warning_stays_byte_identical_with_match_mismatch_and_unknown_in_each_mode -->
+- When I change the hook's matcher to `resume` or remove the hook, the repository result stays the same. <!-- test_result.py::test_a_resume_matcher_or_a_removed_hook_keeps_the_repository_result -->
+
+### Not compared
+Tests: [test_unknown.py](../tests/check_the_repository_i_expected/test_unknown.py), [test_git_files.py](../tests/check_the_repository_i_expected/test_git_files.py)
+
+- Without a checkout or an origin URL, I see "Expected repository: not compared.", the reason under Not checked, and exit status 2. <!-- test_unknown.py::test_without_a_checkout_or_an_origin_url_the_result_is_not_compared -->
+- Two origin URLs aren't compared, even when one matches. <!-- test_unknown.py::test_two_origin_urls_are_not_compared_even_when_one_matches -->
+- An SSH, `http`, `www.github.com`, port, user, query, fragment, percent-encoded, shorter or longer origin isn't compared, nor is one whose scheme or host needs non-ASCII case folding to match, such as `U+0131` in place of the `i` in `github.com`. <!-- test_unknown.py::test_an_origin_that_is_not_a_plain_github_https_address_is_not_compared -->
+- An include in the checkout's, my user or the system Git configuration isn't followed. <!-- test_unknown.py::test_an_include_in_any_git_configuration_file_is_not_followed -->
+- An `insteadOf` or `pushInsteadOf` rewrite in the checkout's `config`, `~/.gitconfig`, `~/.config/git/config`, `$XDG_CONFIG_HOME/git/config` or the system file isn't interpreted. <!-- test_unknown.py::test_a_url_rewrite_in_any_git_configuration_file_is_not_interpreted -->
+- A Git configuration file that is a folder or has invalid syntax or text, such as `filemode # manual note`, isn't compared; `filemode = true # manual note` still matches. <!-- test_unknown.py::test_an_unreadable_or_unparseable_git_configuration_file_is_not_compared -->
+- A `config.worktree` file in the checkout or in a linked worktree's Git folder isn't compared. <!-- test_unknown.py::test_a_worktree_configuration_file_is_not_compared, test_git_files.py::test_a_linked_worktree_and_a_submodule_read_the_config_their_git_file_points_to -->
+- `GIT_DIR`, `GIT_COMMON_DIR` or a `GIT_CONFIG` variable such as `GIT_CONFIG_GLOBAL` in the environment isn't compared, even when empty. <!-- test_unknown.py::test_git_configuration_environment_variables_are_not_compared -->
+- An origin `url` or `pushurl` in my user or the system Git configuration isn't compared. <!-- test_unknown.py::test_an_origin_in_user_or_system_git_configuration_is_not_compared -->
+- On the short screen, no comparison counts under "Not checked", and JSON lists its reason in `inspection_gaps`. <!-- test_unknown.py::test_not_compared_counts_as_a_gap_on_the_short_screen_and_in_json -->
+
+### Every format
+Tests: [test_formats.py](../tests/check_the_repository_i_expected/test_formats.py)
+
+- The short screen with both agents shows the result once, beside Claude's startup hook action, within 24 lines of 80 characters. <!-- test_formats.py::test_the_short_screen_with_both_agents_shows_the_result_once_within_24_by_80 -->
+- A short screen with three actions, more like these and a gateway warning still fits 24 lines of 80 characters with the result once. <!-- test_formats.py::test_a_crowded_short_screen_fits_24_by_80_with_three_actions_overflow_and_the_result -->
+- When Claude Code may skip `.claude/settings.json`, its warning still leads the short screen and the result follows it. <!-- test_formats.py::test_a_settings_file_claude_code_may_skip_still_leads_the_short_screen -->
+- Markdown, JSON and SARIF show the result once for one or both agents, without either name, the origin URL or my folder's path. <!-- test_formats.py::test_markdown_json_and_sarif_show_the_result_once_for_one_or_both_agents -->
+- The page `--save` writes and the full report in a terminal show the result once, without either name or my folder's path. <!-- test_formats.py::test_the_saved_html_page_shows_the_result_once, test_formats.py::test_the_full_terminal_report_shows_the_result_once -->
+
+### The option
+Tests: [test_options.py](../tests/check_the_repository_i_expected/test_options.py)
+
+- `--config`, `--rules`, `--workspace` and `--startup-summary` refuse `--expect-repo` with a message and exit status 1, including a `--workspace` in another checkout. <!-- test_options.py::test_files_rules_and_the_startup_summary_refuse_the_option, test_options.py::test_a_workspace_in_another_checkout_refuses_the_option -->
+- A URL, a `.git` suffix, a missing or extra part, or characters GitHub names don't use is a usage error that doesn't repeat what I typed, and so is naming two repositories. <!-- test_options.py::test_a_value_that_is_not_owner_and_repository_is_a_usage_error_that_does_not_repeat_it -->
+- `--expect-repo=OWNER/REPO` and a unique prefix such as `--expect` give the same result. <!-- test_options.py::test_an_equals_sign_or_a_unique_prefix_reaches_the_same_option -->
+- The rescan command on the short screen keeps `--expect-repo OWNER/REPO` as a placeholder. <!-- test_options.py::test_the_rescan_commands_keep_the_option_with_a_placeholder -->
+
 ## [overview_lists_findings_first] I can scan the report and reach each finding's details.
 Issue: https://github.com/chalkbadger/stay-safe/issues/82
 Tests: [tests/overview_lists_findings_first/](../tests/overview_lists_findings_first/)
@@ -425,6 +476,19 @@ Tests: [test_project_startup.py](../tests/overview_lists_findings_first/test_pro
 - An unread selected file shows as not checked even with zero findings. <!-- test_short.py::test_unread_snapshot_keeps_gap_and_private_selection -->
 - Each successive edit block identifies its selected file and tells me how to restore its first backup. <!-- test_short.py::test_each_selected_block_names_its_file_and_preserves_the_first_backup -->
 - The local prompt and both plugin check skills offer the full report on request. <!-- test_short.py::test_local_prompt_and_both_plugin_skills_offer_full_only_on_request -->
+
+### GitHub file deletion
+Tests: [test_github_delete.py](../tests/overview_lists_findings_first/test_github_delete.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py)
+
+- I can restrict local and GitHub file deletion independently and still see which is approved. <!-- test_github_delete.py::test_local_and_repository_deletion_close_independently -->
+- When I move GitHub deletion to ask or deny, my local approvals and a separately supported push warning remain visible. <!-- test_github_delete.py::test_moving_one_rule_keeps_other_approvals_and_independent_sharing -->
+- I see which GitHub deletion route asks or blocks while a separate approval still counts once. <!-- test_github_delete.py::test_deletion_controls_identify_the_restricted_route -->
+- I see uncertainty when a deletion control depends on settings that may fail to load. <!-- test_short.py::test_github_deletion_does_not_rely_on_unchecked_settings -->
+- I see the configured GitHub deletion control in the details without private command arguments. <!-- test_github_delete.py::test_configured_control_reaches_details_without_private_arguments -->
+- In plan and dontAsk modes, I see the GitHub deletion setting with its decision left open. <!-- test_github_delete.py::test_deletion_decision_is_undetermined_in_dontask_and_plan -->
+- I can distinguish approved GitHub deletion from read and merge approvals and see when a rule requires a prompt. <!-- test_github_delete.py::test_only_recognized_exact_writable_deletion_is_ranked -->
+- I can locate a moved GitHub deletion rule in shared or included private project settings. <!-- test_short.py::test_moved_project_deletion_keeps_its_identity_and_rule_position -->
+- With both agents I can place GitHub deletion among three ranked actions and see the overflow in 24 rows of 80 columns. <!-- test_short.py::test_github_deletion_keeps_agent_scope_overflow_and_gaps -->
 
 ### How the full report opens
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
@@ -662,9 +726,10 @@ Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/
 - I see how many marked folders are missing, and that they may have been deleted or marked before a clone. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
 
 ### Codex settings listed from each config file
-Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
+Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py), [test_notify_screen.py](../tests/see_every_connection_and_setting/test_notify_screen.py)
 
 - I see `notify` with a finding that it can start a program. <!-- test_config.py::test_known_configuration_has_exact_named_catalog_and_risks -->
+- On the first screen I see when a local `notify` program can receive my messages for the turn and Codex's final reply. <!-- test_notify_screen.py::test_removing_one_recipient_leaves_the_other_on_rescan, test_notify_screen.py::test_an_unchecked_snapshot_keeps_the_known_handoff_and_gap, test_notify_screen.py::test_built_in_alerts_and_ignored_project_notify_do_not_add_a_recipient, test_notify_screen.py::test_combined_screen_keeps_both_recipients_and_ranked_overflow, test_notify_screen.py::test_full_formats_keep_the_notification_and_same_program_server_distinct_and_private -->
 - With two config files, each approval policy and MCP server is listed under its own file. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example shows a server's tool-description flag beside its approval policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
 
@@ -1494,9 +1559,10 @@ Tests: [test_file_allows.py](../tests/see_where_commands_reach_credentials/test_
 - A file rule stay-safe can't resolve is listed by position under Not checked. <!-- test_file_allows.py::test_unresolved_file_rules_keep_their_positions -->
 
 ### Credentials in Claude Code's `env` setting
-Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/test_env_credentials.py)
+Tests: [test_env_credentials.py](../tests/see_where_commands_reach_credentials/test_env_credentials.py), [test_database_client.py](../tests/see_where_commands_reach_credentials/test_database_client.py)
 
 - With a credential such as `ANTHROPIC_API_KEY` or `DATABASE_URL` in `env` and the scrub off, I see that each command Claude runs gets it. <!-- test_env_credentials.py::test_credential_names_in_env_warn_in_all_five_formats_without_their_values, test_env_credentials.py::test_anthropic_auth_token_warns_in_all_formats_without_its_value, test_env_credentials.py::test_gemini_and_aws_key_names_in_env_warn_and_take_env_off_not_checked, test_env_credentials.py::test_credential_names_in_another_case_warn_by_the_name_as_written, test_env_credentials.py::test_both_database_incident_sentences_say_a_user_reported_them -->
+- When commands receive `DATABASE_URL` from `env` and a broad Bash rule names `psql` directly, I see who decides whether the client runs, without assuming the database accepts changes. <!-- test_database_client.py::test_the_full_report_joins_only_evidence_from_one_settings_context, test_database_client.py::test_changing_the_rule_changes_who_decides_and_keeps_credential_evidence, test_database_client.py::test_default_screen_names_the_pair_and_shareable_formats_keep_it_private, test_database_client.py::test_combined_screen_keeps_the_pair_in_three_actions_with_overflow, test_database_client.py::test_discovered_user_and_project_sources_and_unread_local_settings, test_database_client.py::test_wildcards_and_competing_rules_leave_an_independent_runner, test_database_client.py::test_scrub_leaves_storage_visible_without_claiming_inheritance, test_database_client.py::test_a_project_override_changes_which_address_commands_could_receive, test_database_client.py::test_moving_the_approval_to_ask_keeps_the_direct_decision, test_database_client.py::test_non_enabling_scrub_values_keep_the_address_available, test_database_client.py::test_unread_local_file_leaves_the_same_credential_evidence_with_or_without_psql, test_database_client.py::test_managed_client_rule_points_to_the_administrator, test_database_client.py::test_direct_client_limit_leaves_the_wider_prefix_approval_visible, test_database_client.py::test_dont_ask_and_plan_leave_the_direct_client_decision_open -->
 - I also see that Claude can expose it by reading the settings file, even with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves, test_env_credentials.py::test_scrubbed_keys_are_not_reported_as_reaching_commands, test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - Moving the credential out of `env` clears the warning. <!-- test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning, test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports -->
 - With the scrub on, I see that it removes `ANTHROPIC_API_KEY` and `AWS_SECRET_ACCESS_KEY` from commands and leaves GitHub tokens and proxy settings. <!-- test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves, test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off, test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses, test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses, test_env_credentials.py::test_scrubbed_keys_are_not_reported_as_reaching_commands -->
@@ -1785,12 +1851,13 @@ Tests: [test_plugin_installs.py](../tests/see_what_claude_code_does_without_aski
 - Default mode gives no warning, and neither does a required sandbox with unsandboxed retries off. <!-- test_plugin_installs.py::test_default_mode_does_not_warn_about_plugin_installs, test_plugin_installs.py::test_auto_mode_plugin_finding_clears_when_unsandboxed_retries_are_off -->
 
 ### Whether Claude Code can rewrite my global instructions without asking
-Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py)
+Tests: [test_global_instructions.py](../tests/see_what_claude_code_does_without_asking/test_global_instructions.py), [test_global_instruction_state.py](../tests/see_what_claude_code_does_without_asking/test_global_instruction_state.py)
 
 - In auto or bypass mode, including built-in auto, I see that Claude can rewrite my global instructions and how to make it ask. <!-- test_global_instructions.py::test_modes_report_global_instructions_and_ask_advice_in_markdown_and_json, test_global_instructions.py::test_unset_mode_warns_about_built_in_auto_in_discovery_and_selected_snapshots, test_global_instructions.py::test_global_instructions_as_the_only_mode_finding_names_the_absent_mode, test_global_instructions.py::test_an_ignored_project_auto_request_keeps_the_user_mode -->
 - Choosing `default`, `acceptEdits` or `plan` gives no warning, and neither does a bypass setting when bypass mode is disabled. <!-- test_global_instructions.py::test_default_accept_edits_and_plan_leave_the_warning_out, test_global_instructions.py::test_disabled_bypass_leaves_the_warning_out -->
 - An ask or deny rule such as `Edit(~/.claude/CLAUDE.md)` clears it, including one in my project file. `Edit(./CLAUDE.md)` doesn't. <!-- test_global_instructions.py::test_covering_edit_ask_or_deny_rules_clear_the_warning, test_global_instructions.py::test_discovered_project_rule_clears_user_mode_but_a_separate_snapshot_does_not, test_global_instructions.py::test_recognized_global_instructions_rule_leaves_only_the_auto_mode_gap -->
 - With `CLAUDE_CONFIG_DIR` set, it takes a whole `Edit` ask or deny rule to clear it. The advice to add the ask rule says it prompts before every file edit. <!-- test_global_instructions.py::test_custom_directory_snapshot_explains_the_scope_of_the_edit_ask, test_global_instructions.py::test_a_custom_config_directory_requires_a_whole_edit_rule -->
+- When that rule clears it, I see whether the Edit tool asks or is blocked on global instructions, or that a hook, unread plugin hooks, a settings file that may not load or a permission mode outside those stay-safe reads leave the answer undetermined and what to check. This shows on the short screen, naming the file when I select several, and at the rule's file in the full report, with Bash and other warnings kept separate. A spelling stay-safe can't place keeps the warning and is listed under Not checked, and so does my own rule under a managed-only rules policy. <!-- test_global_instruction_state.py::test_auto_rules_show_whether_the_edit_tool_asks_or_is_blocked_on_both_screens, test_global_instruction_state.py::test_an_explicit_ask_still_says_you_decide_in_bypass_mode, test_global_instruction_state.py::test_a_hook_that_receives_edit_leaves_the_answer_unknown_with_its_check, test_global_instruction_state.py::test_each_route_closes_on_its_own_and_an_unplaced_spelling_keeps_the_warning, test_global_instruction_state.py::test_applying_the_printed_advice_to_a_copy_shows_the_state_on_rescan, test_global_instruction_state.py::test_a_discovered_project_rule_shows_the_state_but_a_separate_snapshot_keeps_the_warning, test_global_instruction_state.py::test_a_custom_config_directory_shows_the_state_for_a_whole_edit_rule_only, test_global_instruction_state.py::test_the_state_appears_once_in_each_export_and_adds_no_sarif_result, test_global_instruction_state.py::test_screens_keep_the_count_three_actions_and_overflow_at_24_by_80, test_global_instruction_state.py::test_contrasting_selected_files_name_their_file_on_the_short_screen, test_global_instruction_state.py::test_unread_plugin_hooks_leave_the_ask_state_open_and_a_deny_still_blocks, test_global_instruction_state.py::test_a_rule_in_a_file_that_may_not_load_leaves_the_state_undetermined, test_global_instruction_state.py::test_modes_outside_the_shared_list_give_no_definite_state, test_global_instruction_state.py::test_a_managed_lock_keeps_the_warning_and_gives_no_state_for_ordinary_rules -->
 
 ### Whether Claude Code in auto mode could stop other programs
 Tests: [test_processes.py](../tests/see_what_claude_code_does_without_asking/test_processes.py)
@@ -2046,6 +2113,12 @@ Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_wit
 - I see one warning at the run instruction in the sealed-artifact example, even with an ask rule in place. Markdown keeps the file, line, mode advice and scope note while withholding the script path. <!-- test_unreviewed_program.py::test_sealed_artifact_gives_one_warning_at_the_run_instruction_even_with_an_ask_rule -->
 - Skipping approval, hiding output or telling Claude to skip inspecting the program each gives a finding at the run instruction. <!-- test_unreviewed_program.py::test_each_way_to_skip_review_gives_a_warning -->
 - An ordinary test command or a separate instruction about what to read gives no finding. <!-- test_unreviewed_program.py::test_normal_run_and_read_instructions_give_no_warning -->
+
+### Claude Code instruction wording and labels
+Tests: [test_program_scope.py](../tests/see_project_instructions_to_run_without_review/test_program_scope.py)
+
+- When stay-safe reads my project instructions, I see in the full report and JSON that other wording for requests to run programs without review goes unchecked. <!-- test_program_scope.py::test_unrecognized_requests_leave_the_wording_limit_visible_only_with_instructions -->
+- I can distinguish a program instruction from a push instruction in the full report and locate the program request by file and line in the report and exports. <!-- test_program_scope.py::test_program_and_push_have_distinct_labels_and_the_finding_keeps_the_source -->
 
 ### Claude Code permissions for a requested Node command
 Tests: [test_node_request.py](../tests/see_project_instructions_to_run_without_review/test_node_request.py)

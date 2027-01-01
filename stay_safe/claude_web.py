@@ -1,6 +1,6 @@
 import re
 
-from . import claude, disclosure
+from . import approval_decision, claude, disclosure
 from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
@@ -221,7 +221,9 @@ def path_steps(candidates, active, blocks, layers):
     return entries, open_steps, covered, blanket, interpreter
 
 
+GITHUB_DELETE = "Delete a GitHub repository file"
 GITHUB_ACTIONS = {
+    "delete_file": (2, GITHUB_DELETE),
     "get_file_contents": (7, "Read a GitHub repository file"),
     "add_issue_comment": (3, "Post a GitHub issue comment"),
     "merge_pull_request": (1, "Merge a GitHub pull request"),
@@ -403,10 +405,15 @@ def keychain_read(rule, blocks):
     return bool(reads)
 
 
+PSQL_RULES = ("Bash(psql *)", "Bash(psql:*)", "Bash(psql*)")
+
+
 def managed_path_rules(readers, scopes, resolution, hosted):
     layers, permissions, blocks, web, _, _ = context(readers, scopes, resolution, hosted)
     supplemental = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
                     if keychain_read(rule, blocks)}
+    if any("DATABASE_URL" in table(data.get("env")) for scope, data in layers if scope != "managed"):
+        supplemental.update(PSQL_RULES)
     extra = {rule for scope, data in layers if scope == "managed" for _, rule in approvals(data)
              if not web_command(rule) and rule not in FETCH and steps(rule, ())}
     if not extra:
@@ -487,7 +494,65 @@ def github_limits(risk, rule, permissions, servers, resolution):
     if allowed[0] not in servers:
         limits.append("server off" if risk.get("state_note") in (claude.MCP_OFF, claude.MCP_REJECTED_NOTE)
                       else "server state unknown" if risk.get("state_note") else "check server limits")
-    return ", ".join(limits)
+    state = ", ".join(limits)
+    route = risk.get("_github_route")
+    return f"via {route}: {state}" if route and state else state
+
+
+def deletion_route(server, recognized, private, entry):
+    if len(recognized) > 1:
+        if not private and claude.public_name(server) and len(server) <= 24:
+            return server
+        return entry
+
+
+def deletion_controls(readers, recognized, may_not_load):
+    controls = []
+    for reader in readers:
+        if reader.source in may_not_load:
+            continue
+        for key in ("deny", "ask"):
+            rules = table(reader.web_settings.get("permissions")).get(key)
+            if not isinstance(rules, list):
+                continue
+            for position, rule in enumerate(rules, 1):
+                parts = claude.mcp_rule(rule) if isinstance(rule, str) else None
+                if parts and parts[0] in recognized and parts[1] == "delete_file":
+                    reader.checked_rules.add((key, position))
+                    controls.append((reader, f"permissions.{key}.{position}", rule))
+    return controls
+
+
+def deletion_limit(risk, rule, permissions, layers, all_permissions, all_layers, servers, resolution):
+    mode = disclosure.claude_mode(layers, False, False)
+    if mode not in disclosure.ASK_MODES or disclosure.claude_mode(all_layers, False, False) != mode:
+        route = risk.get("_github_route")
+        return f"via {route}: {approval_decision.UNKNOWN}" if route else approval_decision.UNKNOWN
+    state = github_limits(risk, rule, permissions, servers, resolution)
+    if state != github_limits(risk, rule, all_permissions, servers, resolution):
+        return github_limits(dict(risk, _unchecked_rule=True), rule, permissions, servers, resolution)
+    return state
+
+
+def describe_deletion_controls(controls, permissions, layers, all_permissions, all_layers,
+                               recognized, eligible, resolution, entries, local_unread):
+    granting = local_unread or any(granting_hook(entry) for entry in entries)
+    states = []
+    server_notes = {claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"]): entry.get("state_note")
+                    for entry in entries if entry["kind"] == "MCP server"}
+    for reader, name, rule in controls:
+        unchecked = any(parts is None for _, _, _, parts in reader.mcp_competing)
+        server = claude.mcp_rule(rule)[0]
+        context = {"_granting_hook": granting, "_unchecked_rule": unchecked,
+                   "_github_route": deletion_route(server, recognized, reader.private, f"{reader.source}:{name}"),
+                   "state_note": server_notes.get(server)}
+        state = deletion_limit(context, rule, permissions, layers, all_permissions, all_layers, eligible, resolution)
+        ending = "" if state.endswith(".") else "."
+        note = f"`{name}` names `delete_file`. {GITHUB_DELETE}: {state}{ending}"
+        entries.append({"id": f"{reader.source}:{name}", "source": reader.source, "name": name,
+                        "kind": "setup note", "observations": [note], "facts": {}})
+        states.append((GITHUB_DELETE, state))
+    return states
 
 
 def unrated_scope(spec):
@@ -693,15 +758,30 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         groups.setdefault(None, [])
     for source, candidates in groups.items():
         layers, permissions, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
-        reliable = permission_layers(readers, scopes, resolution, source, may_not_load)[1] if may_not_load else permissions
+        reliable_layers, reliable, _ = (
+            permission_layers(readers, scopes, resolution, source, may_not_load)
+            if may_not_load else (layers, permissions, blocks)
+        )
         auto = auto_mode(layers)
         for risk, rule in candidates:
             if rule in EDIT_RULES and steps(rule, blocks):
                 edit_tools.append(rule.partition("(")[0])
+            if risk and rule in PSQL_RULES and scopes.get(risk["entry"].partition(":")[0]) == "managed":
+                risk["_managed_advice"] = True
+                risk["advice"] = "Review the direct psql rule with your administrator."
             if risk and rule in FETCH:
                 risk["_fetch_open"] = rule in web
             if risk and "_github_action" in risk:
-                risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution)
+                if risk["_github_action"][1] == GITHUB_DELETE:
+                    state = deletion_limit(risk, rule, reliable, reliable_layers, permissions, layers, servers, resolution)
+                    risk["_github_limits"] = state
+                    if approval_decision.UNKNOWN in state:
+                        risk["explanation"] = "An allow rule names the GitHub file deletion tool (`delete_file`)."
+                        risk["advice"] = "To withdraw this approval, remove the rule from `permissions.allow`."
+                    elif state:
+                        risk["explanation"] += f" {GITHUB_DELETE} (`delete_file`): {state}."
+                else:
+                    risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution)
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program

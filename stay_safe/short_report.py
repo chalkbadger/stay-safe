@@ -6,10 +6,12 @@ import sys
 
 from . import approval_decision, claude, claude_startup, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
+from .claude_instruction_state import TITLE as INSTRUCTION_STATE
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
+from .expected_repo import short_lines as short_lines_for_repository
 from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
@@ -52,7 +54,8 @@ def options(args):
         parts.extend(["--config", "FILE" if len(args.config) == 1 else f"FILE{number + 1}"])
     for value, option, label in ((args.rules, "--rules", "RULES"), (args.workspace, "--workspace", "DIR"),
                                  (args.records, selected_file.OPTION, selected_file.PLACEHOLDER),
-                                 (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA")):
+                                 (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA"),
+                                 (args.expect_repo, "--expect-repo", "OWNER/REPO")):
         if value is not None:
             parts.extend([option, label])
     others = args.other_project or ()
@@ -335,6 +338,8 @@ def action_list(runs):
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
         prefix = f"{agent}: " if len(runs) > 1 else ""
+        for title, state in report.get("_github_controls", ()):
+            qualified[prefix + title, state] = None
         for state in report.get("_connector_issues", ()):
             qualified[prefix + "github.create_issue", f"{state}, service identity not checked"] = None
         issues = report.get("_github_issues", {})
@@ -350,6 +355,11 @@ def action_list(runs):
                 qualified[prefix + OPEN_ISSUE, state] = None
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
         local += len(LOCAL_COPY_GAPS.intersection(report["inspection_gaps"]))
+        for source, state, check in report.get("_instruction_states", ()):
+            snapshot = source.replace("settings-", "file ") + ": " if report["_selection_count"] > 1 else ""
+            qualified[prefix + snapshot + INSTRUCTION_STATE, state] = check and check[1]
+            if check:
+                checks[check[1]] = None
         if claude and report.get("_edit_tools"):
             title = "Claude: Edit files" if len(runs) > 1 else "Edit files"
             decision, check = report.get("_edit_decision", (None, None))
@@ -415,7 +425,13 @@ def action_list(runs):
                     scripts += 1
                 if scope := risk.get("_unrated"):
                     unrated[scope] += 1
-                if "_github_limits" in risk:
+                if answer := risk.get("_database_client"):
+                    title = "Run psql"
+                    if answer != approval_decision.ALREADY_APPROVED:
+                        qualified[prefix + title + " (DATABASE_URL)", answer] = None
+                        continue
+                    choices = [(2, title, "a command could pass DATABASE_URL", [])]
+                elif "_github_limits" in risk:
                     rank, title = risk["_github_action"]
                     if state := risk["_github_limits"]:
                         qualified[prefix + title, state] = None
@@ -565,6 +581,13 @@ def short_content(runs, startup="", crowded=False):
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
+    notifications = [risk for report, _ in runs if report["harness"] == "Codex"
+                     for risk in report["risks"]
+                     if risk["rule"] == "configured_program" and risk["entry"].endswith(":notify")]
+    if notifications:
+        lines.extend(["When a turn ends, the local `notify` program can receive your messages for",
+                      "that turn and Codex’s final reply. We can’t tell if it forwards them."])
+        total -= len(notifications)
     uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
     if uncertain:
         lines.append("We can't tell which mode Claude Code will use.")
@@ -701,9 +724,11 @@ def short_content(runs, startup="", crowded=False):
         lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
     if qualified and lines and lines[-1]:
         lines.append("")
-    for title, state in qualified:
+    for (title, state), check in qualified.items():
         line = f"{title}  {state}"
         lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
+        if crowded and check:
+            lines.extend(screen_rows(f"Check {check}."))
     if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
         lines.extend(screen_rows(f"Check {checks[0]}."))
     if skill:
@@ -807,6 +832,9 @@ def can_read_logins(runs):
 def short_report(runs, args, crowded=False):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded)
+    lead = read_failure(runs)
+    start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
+    lines[start:start] = short_lines_for_repository(runs)
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
@@ -835,8 +863,10 @@ def short_report(runs, args, crowded=False):
     if fix:
         lines.append(f"Fix these:    {command_without_options()} fix")
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
-    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1 or args.other_project):
+    if len(full) > 80 and (notice or args.expect_repo or sandbox and len(args.config or ()) > 1 or args.other_project):
         full = f"Full: {rescan} --full"
+    if len(full) > 80 and args.expect_repo and not args.other_project:
+        full = "See it all: run the same command with --full."
     lines.extend(continued(full) if args.other_project else [full])
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":
