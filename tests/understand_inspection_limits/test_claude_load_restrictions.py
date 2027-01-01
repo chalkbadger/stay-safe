@@ -51,7 +51,7 @@ class LoadRestrictionTests(ConfigCase):
                     for sentence in (CAUTION, AUTHOR):
                         self.assertEqual(text.count(sentence), int(path == self.shared))
             path.write_text('{"permissions":{"defaultMode":"default"}}' if path == self.user else '{}', encoding="utf-8")
-            self.assertNotIn(LIMIT, self.scan(status=0 if path == self.user else 2))
+            self.assertNotIn(LIMIT, self.scan(status=0))
 
     # Why: #1947
     def test_project_warning_once_in_each_export_and_before_three_combined_actions(self):
