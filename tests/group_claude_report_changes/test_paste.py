@@ -71,7 +71,7 @@ class Paste(ConfigCase):
 
     # Why: #1933
     def test_npm_cache_uses_one_loadable_snapshot(self):
-        npm = {"permissions": {"allow": ["Bash(npm i:*)"]}}
+        npm = {"permissions": {"defaultMode": "default", "allow": ["Bash(npm i:*)"]}}
         on = {"sandbox": ENABLED}
         uncertain = {"sandbox": {**ENABLED, "network": {"socksProxyPort": None}}}
         for files, expected in (([on, npm], 0), ([{**npm, **on}, on], 1),
@@ -80,6 +80,30 @@ class Paste(ConfigCase):
                 paths = [self.config(json.dumps(data), f"{i}.json") for i, data in enumerate(files)]
                 text = render(inspect(paths))
                 self.assertEqual(text.count("cache=.npm-cache"), expected)
+
+    # Why: #1933
+    def test_npm_cache_follows_loadable_project_override(self):
+        home = agent_home(self.root, claude="{}")
+        project = home / "project"
+        (project / ".claude").mkdir(parents=True)
+        (project / "package.json").write_text("{}", encoding="utf-8")
+
+        def settings(enabled, uncertain=False):
+            sandbox = {**ENABLED, "enabled": enabled}
+            if uncertain:
+                sandbox["network"] = {"socksProxyPort": None}
+            return json.dumps({"permissions": {"defaultMode": "default"}, "sandbox": sandbox})
+
+        for enabled in (True, False):
+            (home / ".claude/settings.json").write_text(settings(not enabled), encoding="utf-8")
+            for uncertain in (False, True):
+                with self.subTest(enabled=enabled, uncertain=uncertain):
+                    path = project / ".claude/settings.json"
+                    path.write_text(settings(enabled, uncertain), encoding="utf-8")
+                    text = run_home(home, "--agent", "claude", cwd=project).stdout
+                    self.assertEqual("may not load" in text, uncertain)
+                    expected = not enabled if uncertain else enabled
+                    self.assertEqual(text.count("cache=.npm-cache"), int(expected))
 
     # Why: #1718
     def test_merge_auto_and_rescan(self):
