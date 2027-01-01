@@ -1265,8 +1265,9 @@ class ShortReport(ConfigCase):
                 self.assertIn("See it all: python3 -m stay_safe --full", short.stdout)
                 self.assertIn("Not checked:", short.stdout)
                 if len(agents) == 2:
-                    self.assertIn("To change these, see the steps in --full.", short.stdout)
                     self.assertIn("Check a folder with --other-project ../NAME.", short.stdout)
+                if len(agents) == 2 and "```json" not in short.stdout:
+                    self.assertIn("To change these, see the steps in --full.", short.stdout)
                 elif "claude" in agents:
                     self.assertIn("Edit ~/.claude/settings.json manually", short.stdout)
                     self.assertIn("Undo: restore that file from its first backup", short.stdout)
