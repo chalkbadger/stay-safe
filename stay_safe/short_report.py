@@ -815,10 +815,10 @@ def short_content(runs, startup="", crowded=False, helpers=True, labels=()):
         position = len(counts)
     else:
         lines.extend(sharing)
-        if not summarized and not chrome and (total or not labels) and (not lines or total and not (startup or uncertain or read_failure(runs))):
+        if not summarized and not chrome and (not lines or (total or labels) and not (startup or uncertain or read_failure(runs))):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
-            if gaps and not (total or qualified or routes or flags or local or startup):
+            if gaps and not (labels or total or qualified or routes or flags or local or startup):
                 lines.extend(screen_rows(gap_summary(runs, gaps)))
                 gaps = 0
             if not flags and not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
@@ -834,7 +834,7 @@ def short_content(runs, startup="", crowded=False, helpers=True, labels=()):
                     prefix = "1 finding:" if total == 1 else f"{total} findings. First:"
                     lines.extend(screen_rows(f"{prefix} {label}. See --full."))
                     total = 0
-                elif not total and not gaps and not lines:
+                elif not labels and not total and not gaps and not lines:
                     lines.append("We didn't find anything risky that your agent can do without asking.")
     if warn_startup:
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
@@ -971,17 +971,56 @@ def can_read_logins(runs):
     return False
 
 
+def make_room_for_labels(screen, helpers):
+    if "" in screen:
+        screen.remove("")
+        return True
+    for i, line in enumerate(screen):
+        if not re.match(r"\d+ more like these\.|Also found: \d+ more\.|Not checked: \d+\.", line):
+            continue
+        if i and len(screen[i - 1]) + len(line) < 80 and not re.match(r"\d+\. ", screen[i - 1]):
+            screen[i - 1:i + 1] = [screen[i - 1] + " " + line]
+            return True
+        summary, _, gap = line.partition(" Not checked: ")
+        for j, target in enumerate(screen):
+            if target not in helpers and not target.startswith(("See it all:", "Full:")):
+                continue
+            if len(summary) + len(target) >= 80:
+                continue
+            if gap:
+                check = " Not checked: " + gap
+                slot = next((k for k, row in enumerate(screen) if k != j and len(row + check) <= 80
+                             and (row in helpers or re.match(r"\d+ approvals? runs? without asking", row))), None)
+                if slot is None:
+                    continue
+                screen[slot] += check
+            screen[j] = summary + " " + target
+            del screen[i]
+            return True
+    return False
+
+
 def short_report(runs, args):
-    auto = [risk for report, _ in runs if report["harness"] == "Codex" for risk in report["risks"] if mcp_auto(risk)]
-    labels = [risk for risk in auto if len(parts(risk["entry"].partition(":")[2])) == 2] or auto
-    plain = short_screen(runs, args, helpers=False, labels=labels)
+    baseline = short_screen(runs, args, helpers=False)
     extra = set(helper_lines(runs))
-    if not extra:
-        return plain
-    shown = short_screen(runs, args, labels=labels)
-    rows = shown.splitlines()
-    unchanged = [line for line in rows if line and line not in extra] == list(filter(None, plain.splitlines()))
-    return shown if len(rows) <= 24 and unchanged else plain
+    helpers = False
+    if extra:
+        shown = short_screen(runs, args)
+        rows = shown.splitlines()
+        unchanged = [line for line in rows if line and line not in extra] == list(filter(None, baseline.splitlines()))
+        if len(rows) <= 24 and unchanged:
+            baseline = shown
+            helpers = True
+    labels = [risk for report, _ in runs if report["harness"] == "Codex" for risk in report["risks"] if mcp_auto(risk)]
+    if not labels:
+        return baseline
+    screen = short_screen(runs, args, helpers=helpers, labels=labels).splitlines()
+    position = next((i for i, line in enumerate(screen) if line.startswith(("Also found:", "Not checked:", "See it all:", "Full:"))
+                     or "more like these." in line), len(screen))
+    if len(screen) > 24 or (len(screen) == 24 and not make_room_for_labels(screen, extra)):
+        return baseline
+    screen.insert(position, "Codex may use tools without asking if their server calls them safe. See --full.")
+    return "\n".join([*screen, ""])
 
 
 def short_screen(runs, args, crowded=False, helpers=True, labels=()):
@@ -1072,13 +1111,4 @@ def short_screen(runs, args, crowded=False, helpers=True, labels=()):
     if placeholder_note in screen and not any(rescan in row or other_projects.OPTION in row
                                               for row in screen[screen.index(placeholder_note) + 1:]):
         screen.remove(placeholder_note)
-    if labels:
-        if len(screen) == 24 and "" in screen:
-            screen.remove("")
-        if len(screen) >= 24:
-            return short_screen(runs, args, helpers=helpers)
-        field = "approval_mode" if len(parts(labels[0]["entry"].partition(":")[2])) == 4 else "default_tools_approval_mode"
-        position = next((i for i, line in enumerate(screen) if line.startswith(("Also found:", "Not checked:", "See it all:", "Full:"))
-                         or "more like these." in line), len(screen))
-        screen.insert(position, f'MCP labels may bypass Codex prompts. Set {field} = "prompt"')
     return "\n".join([*screen, ""])

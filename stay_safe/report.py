@@ -1043,8 +1043,8 @@ ADVICE = {
                 "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
         "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
-        "check": ENVIRONMENT_CHECK + " If you use the Codex app-server daemon, run `codex app-server daemon restart` "
-                 "after removing a token or changing `inherit`."},
+        "check": ENVIRONMENT_CHECK + " Codex can keep a helper running after you close it. After you remove a token or "
+                 "change this setting, run `codex app-server daemon restart`."},
     ("saved_approval", "prefix_rule", 2): {
         "what": "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. "
                 "To narrow it, add words to its `pattern`, for example `[\"git\", \"status\"]` instead of `[\"git\"]`. "

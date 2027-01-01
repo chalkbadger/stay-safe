@@ -196,8 +196,8 @@ class EnvironmentInheritanceTests(ConfigCase):
                     if shown:
                         line = next(line for line in text.splitlines() if restart in line)
                         self.assertIn("--check-env", line)
-                        self.assertIn("If you use the Codex app-server daemon", line)
-                        self.assertIn("after removing a token or changing", line)
+                        self.assertIn("Codex can keep a helper running after you close it.", line)
+                        self.assertIn("After you remove a token or change this setting, run", line)
                         if fmt == "markdown":
                             self.assertTrue(line.startswith("*Check:*"))
                             self.assertLessEqual(len(line.split("that command.")[1]), 150)

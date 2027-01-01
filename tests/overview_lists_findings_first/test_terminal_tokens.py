@@ -117,15 +117,14 @@ class TerminalTokens(ConfigCase):
                 self.assertIn("final environment not checked", detail)
 
     # Why: #1975
-    def test_mcp_labels_show_the_edit_for_the_remaining_auto_setting(self):
+    def test_mcp_labels_point_to_full_until_the_last_auto_setting_clears(self):
         server = ('approval_policy = "on-request"\n' + STORY + '[mcp_servers.jotter]\n'
                   'command = "python3"\nargs = ["~/jotter-mcp/server.py"]\n')
         prompt = 'default_tools_approval_mode = "prompt"\n'
         tool = '[mcp_servers.jotter.tools.delete_note]\napproval_mode = "auto"\n'
-        for suffix, field, count in (("", "default_tools_approval_mode", 1), (prompt, None, 1),
-                                     (prompt + tool, "approval_mode", 1), (tool, "default_tools_approval_mode", 2),
-                                     (prompt + tool.replace("auto", "prompt"), None, 1),
-                                     ('default_tools_approval_mode = "writes"', None, 2)):
+        for suffix, shown, count in (("", True, 1), (prompt, False, 1), (prompt + tool, True, 1),
+                                     (tool, True, 1), (prompt + tool.replace("auto", "prompt"), False, 1),
+                                     ('default_tools_approval_mode = "writes"', False, 2)):
             self.config(server + suffix, self.user)
             for args in ((), ("--include-private",), ("--config", str(self.user))):
                 with self.subTest(suffix=suffix, args=args):
@@ -133,8 +132,8 @@ class TerminalTokens(ConfigCase):
                     self.assertIn(f"Also found: {count} more.", text)
                     self.assertIn(ACTION, text)
                     self.assertNotIn("daemon restart", text)
-                    rows = [line for line in text.splitlines() if "MCP labels" in line]
-                    self.assertEqual(rows, [f'MCP labels may bypass Codex prompts. Set {field} = "prompt"'] if field else [])
+                    self.assertNotIn("approval_mode", text)
+                    self.assertEqual(text.splitlines().count("Codex may use tools without asking if their server calls them safe. See --full."), int(shown))
 
     # Why: #1975
     def test_shared_mcp_row_keeps_the_two_agent_actions_and_remaining_counts(self):
@@ -149,7 +148,18 @@ class TerminalTokens(ConfigCase):
         self.config(servers, self.user)
         text = self.scan(*args)
         self.assertEqual(text, single)
-        self.assertEqual(text.count('MCP labels may bypass Codex prompts. Set default_tools_approval_mode = "prompt"'), 1)
+        self.assertEqual(text.count('Codex may use tools without asking if their server calls them safe. See --full.'), 1)
         for part in ("1. Claude: Run any code", "2. Claude: Publish code", "3. Claude: Delete files",
                      "1 more like these. 2 other findings.", "Back up once", "Undo:", "--full"):
             self.assertIn(part, text)
+
+    # Why: #1975
+    def test_mcp_labels_as_the_only_finding_keep_the_incomplete_notice(self):
+        self.config('approval_policy = "on-request"\n' + STORY + '[mcp_servers.jotter]\n'
+                    'url = "https://notes.example.invalid/mcp"\n[shell_environment_policy]\ninherit = "core"\n', self.user)
+        text = self.scan()
+        self.assertIn("Some checks are incomplete.", text)
+        self.assertIn("Not checked: 1.", text)
+        self.assertIn("Codex may use tools without asking if their server calls them safe. See --full.", text)
+        self.assertNotIn("Also found", text)
+        self.assertNotIn("didn't find anything risky", text)
