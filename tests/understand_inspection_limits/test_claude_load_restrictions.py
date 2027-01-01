@@ -196,7 +196,8 @@ class LoadRestrictionTests(ConfigCase):
 
     # Why: #1954
     def test_individual_errors_and_nonproject_containers_do_not_warn_about_file_loading(self):
-        for data in ({"permissions": {"ask": [False]}}, {"hooks": {"UnknownEvent": []}},
+        for data in ({"permissions": {"ask": [False]}}, {"permissions": {"ask": ["Bash("]}},
+                     {"hooks": {"UnknownEvent": []}},
                      {"enabledPlugins": {"sample": []}}):
             with self.subTest(data=data):
                 self.shared.write_text(json.dumps(data), encoding="utf-8")
