@@ -1720,6 +1720,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    and tuple(start["serverCommand"]) in blocked_commands],
             "_blockable": claude.blockable_servers(entries, coverage, private_starts),
             "_duplicate_mcp_notes": duplicate_mcp_notes(definitions),
+            "_uncertain_mcp_disables": [
+                entry["id"] for entry in entries if (disables := entry.get("facts", {}).get("mcp_disables"))
+                and settings_that_may_not_load.issuperset(disables) and not entry["facts"].get("mcp_disabled")
+                and entry["facts"]["mcp_toggle_name"] not in (claude.COMPUTER_USE, *claude.OTHER_RESERVED_MCP_NAMES)],
             "_uncertain_mcp_approvals": [
                 entry["id"] for entry in entries if (facts := entry.get("facts", {})).get("mcp_approval")
                 and settings_that_may_not_load.intersection(facts.get("settings_dependencies", ()))],

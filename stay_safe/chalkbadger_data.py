@@ -414,6 +414,9 @@ def check(runs, *, selected=None, download=False):
             if entry["id"] in eligible and (warning := block_warning(entry)):
                 warning["block"] = BLOCK
                 offers[entry["id"]] = warning["id"]
+        if uncertain := report.get("_uncertain_mcp_disables"):
+            report["_possible_warnings"] = [item for key in uncertain if key not in report["_configured_blocks"]
+                                            for item in affected.get(key, ()) if item["status"] == "Open"]
         for risk in report["risks"]:
             if risk["rule"] != "configured_program":
                 continue
