@@ -162,6 +162,9 @@ class LoadRestrictionTests(ConfigCase):
                 text = " ".join(self.scan().split())
                 self.assertTrue(text.startswith(f"Claude Code may skip .claude/settings.json, {LIMIT}"), text)
                 self.assertIn(f"Fix or remove `{field}`, then rescan.", text)
+                report = json.loads(self.scan("--format", "json"))
+                gap, = [item for item in report["inspection_gaps"] if item.startswith(f"settings-2: {field} ")]
+                self.assertIn(f"Fix or remove `{field}`, then rescan.", report.get("gap_notes", {}).get(gap, ""))
         self.shared.write_text('{"enabledPlugins":{}}', encoding="utf-8")
         self.assertNotIn(LIMIT, " ".join(self.scan(status=0).split()))
 
