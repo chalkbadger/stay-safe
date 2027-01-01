@@ -23,6 +23,11 @@ class UnknownResultTests(ExpectedRepoCase):
         self.assert_once(report, UNKNOWN)
         self.assertEqual(gap_lines(report), [not_checked(reason)])
         self.assert_private(report)
+        if reason in (NO_CHECKOUT, NO_ORIGIN, MANY):
+            short = self.scan("--agent", "claude", "--expect-repo", "north/demo", cwd=cwd or self.northh, status=2)
+            self.assert_once(short.stdout, UNKNOWN)
+            self.assertNotIn("https://github.com", short.stdout)
+            self.assert_private(short.stdout)
         return report
 
     def origin(self, *urls):

@@ -523,6 +523,27 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                     self.assertEqual([(r["level"], r["properties"]["read"]) for r in notes], [("note", "not decided")])
 
     # Why: #1966
+    def test_short_screen_says_when_reads_are_blocked_or_uncertain_and_who_decides_about_sending(self):
+        denied = {"permissions": {"deny": [READ_DENY, "Bash"]}, "sandbox": {**CLOSED, "autoAllowBashIfSandboxed": False}}
+        uncertain = {"permissions": {"deny": [f"Read(./{FOLDER}/*.csv)", "Bash"]}, "sandbox": CLOSED}
+        for name, project, mode, status, expected in (
+                ("blocked", denied, "default", 0,
+                 "Claude can't read the selected file. Sending by command is blocked."),
+                ("auto", {}, "auto", 2,
+                 "Claude can read the selected file. Another AI decides if a command can send it."),
+                ("uncertain", uncertain, "default", 2,
+                 "We couldn't tell if Claude can read the selected file. Sending by command is blocked."),
+                ("unknown", {}, "dontAsk", 2,
+                 "Claude can read the selected file. We couldn't tell who decides about sending it by command.")):
+            with self.subTest(name=name):
+                home, folder = self.claude_case(project, {"permissions": {"defaultMode": mode}}, name)
+                run = self.trapped(folder, home, folder / FILE, "--agent", "claude", "--records", FILE)
+                self.assertEqual(run.returncode, status, run.stderr)
+                self.assertNotIn("TRAPPED", run.stderr)
+                self.assertIn(expected, plain(run.stdout))
+                self.assertNotIn(FILE, run.stdout)
+
+    # Why: #1966
     def test_short_screen_distinguishes_a_prompt_from_a_block_in_separate_files(self):
         first, workspace = self.codex_case(NEVER + WORKSPACE.format("false"))
         second = self.config(NEVER.replace("never", "on-request") + 'approvals_reviewer = "user"\n'

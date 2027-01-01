@@ -968,7 +968,8 @@ class ShortReport(ConfigCase):
                 heading = f"Your agent can do {actions} risky things without asking you:"
                 self.assertIn(heading, text)
                 self.assertIn(f"{actions - 3} more like these.", text)
-                self.assertIn(f"{other} other finding" + ("s" if other != 1 else "") + ".", text)
+                noun = "finding" if other == 1 else "findings"
+                self.assertRegex(text, rf"(?m)^{actions - 3} more like these\. {other} other {noun}\.")
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                 self.assertEqual(text.count("Hook matches a known worm command"), 1)
                 self.assertIn(f"\n1. {worm_line(prefix)}\n", text)

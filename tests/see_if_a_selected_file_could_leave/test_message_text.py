@@ -336,6 +336,23 @@ class MessageTextTests(ConfigCase):
                          "GitHub PR reply to an existing comment (repo) in Claude Code: You decide."):
             self.assertIn(expected, plain(full.stdout))
 
+    # Why: #1966
+    def test_crowded_screen_points_to_message_decisions_and_gmail_policy_stays_in_full(self):
+        servers = {**SERVERS, **{f"other{n}": SERVERS["post"] for n in range(12)}}
+        folder = self.project([], servers)
+        self.configure(folder, "default", [MAIL, COMMENT, "Bash(git push:*)", "Bash(rm:*)", "Edit"],
+                       ask=["mcp__post__reply"], deny=["mcp__post__forward"])
+        screen = self.combined(folder).stdout
+        pointer = "Claude: Gmail, GitHub text permissions and decisions in --full."
+        self.assertEqual(screen.splitlines().count(pointer), 1)
+        self.assertNotIn("Gmail asks by default", screen)
+        self.assertNotIn("Actual policy and account access are unchecked.", screen)
+        full = run_home(folder.parent, "--workspace", ".", "--records", FILE, "--full", cwd=folder)
+        self.assertIn(full.returncode, (0, 2), full.stderr)
+        self.assertIn("Gmail asks by default. Actual policy and account access are unchecked.", plain(full.stdout))
+        self.assertIn("Gmail forward an existing message with new text (post) in Claude Code: Blocked.", plain(full.stdout))
+        self.assertIn("GitHub PR reply to an existing comment (repo) in Claude Code: You decide.", plain(full.stdout))
+
     # Why: #1908
     def test_skipped_input_retains_message_identity_and_send_decision_in_json_and_sarif(self):
         folder = self.project([MAIL, COMMENT])
