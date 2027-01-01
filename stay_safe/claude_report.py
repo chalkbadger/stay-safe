@@ -2217,6 +2217,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 step = step.removeprefix(f"*What to do:* {shortcut}\n\n").replace(" " + shortcut, "")
             shortcut_shown = True
         lead = titled_lead(title, lead)
+        if note := risk.get("_github_token"):
+            lead = lead.replace(" " + note, "", 1)
         if "_server_warnings" in risk:
             lead, step = server_warning(risk, lead, step)
             title = overview_label(risk, title)
