@@ -338,3 +338,22 @@ class InterpreterSharing(SharingCase):
                     self.assertEqual("Run any code" in "\n".join(short_lines([(report, {})])[0]), mode != "auto")
                     self.assertEqual("Claude Code drops allow rule 1" in render(report), mode == "auto")
                     self.assertNotIn("every Bash command", render(report))
+
+    # Why: #1973, #1986
+    def test_runner_hooks_and_narrow_blocks_leave_the_other_tool_alone(self):
+        for rule, tool in (("PowerShell", "PowerShell"), ("Bash(xargs *)", "Bash")):
+            for matcher in ("PowerShell", "Bash"):
+                data = settings(rule)
+                data["hooks"] = {"PreToolUse": [{"matcher": matcher, "hooks": [{"type": "command", "command": "fictional-hook"}]}]}
+                report = self.scan(data)
+                with self.subTest(rule=rule, matcher=matcher):
+                    grant, = [risk for risk in report["risks"] if risk["rule"] == "saved_approval"]
+                    answer = "We couldn't determine who decides." if matcher == tool else "Already approved."
+                    self.assertEqual(grant["decision"], answer)
+        for key in ("ask", "deny"):
+            for spec, title in (("git clean", "Delete files"), ("git push -f", "Publish code"), ("rsync", "Send your files out")):
+                data = settings(f"Bash({spec} *)", **{key: [f"Bash({spec})"]})
+                with self.subTest(spec=spec, key=key):
+                    self.assertIn(title, "\n".join(short_lines([(self.scan(data), {})])[0]))
+        report = self.scan(settings("Bash(rsync *)"), settings())
+        self.assertIn("file 1: rsync", "\n".join(short_lines([(report, {})])[0]))
