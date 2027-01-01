@@ -5,3 +5,4 @@
 
 - The first screen warns when MCP tool labels may let Codex skip prompts. The inherited-variables check now tells app-server daemon users when to restart it. (#1975)
 - The first screen warns when an approved command may run as a Claude Code skill loads. (#1986)
+- Beside spending advice or after findings for saved allowances, the full Claude Code report shows how to stop a task from resuming after a usage limit resets.
