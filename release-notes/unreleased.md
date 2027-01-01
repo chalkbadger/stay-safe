@@ -22,6 +22,7 @@
 - The short report counts a Codex app tool as preapproved only when its approval policy supports that. The full report still flags enabled tools that can change or delete data.
 
 - Claude Code’s short report names the remaining ways to send files through curl, wget or the GitHub CLI when you restrict one approval.
+- Claude Code’s full report explains that the scan checks only certain phrases for requests to run programs without review. It labels recognized requests as program instructions.
 - Claude Code findings and actions now say who decides each approval: already approved, another AI (auto mode), blocked by a deny rule, you (an ask rule), or that a hook before the tool call leaves it open, naming the hook. With `autoMode.classifyAllShell` on, the warning about messages from other sessions stays and says the classifier checks those commands. Named Codex app tools report the answer for `approve` and for prompts from the tool, app, `apps._default` or top-level reviewer.
 - When a Codex permission profile still lets commands read `~/.ssh` or `~/.aws`, the first screen names which folder.
 - `--other-project ../NAME` checks folders beside the project without opening them. For each agent, reports say whether commands, and for Claude Code its file tools, could read each one, and how to close the routes still open.
