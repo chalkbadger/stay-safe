@@ -133,7 +133,7 @@ class ShortReport(ConfigCase):
                 self.assertIn(f"{1 if status else 2} more like these", text)
                 self.assertIn(expected, text)
                 self.assertNotIn("didn't find anything risky", text)
-                self.assertIn("Codex CLI", text)
+                self.assertIn("This session may differ: check /status in Codex.", text.splitlines())
                 self.assertIn("/status", text)
                 self.assertEqual("Not checked:" in text, status == 2)
                 lines = (text + result.stderr).splitlines()

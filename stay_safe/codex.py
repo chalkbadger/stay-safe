@@ -16,6 +16,8 @@ from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
 SELECTED_KIND = "selected file"
+UNHANDLED_POLICY = "approval_policy has a known but unhandled value; its behavior is not evaluated."
+INVALID_POLICY = "approval_policy is unsupported or invalid; its value was withheld."
 MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
 CONFIG_READ_ACTION = "Check its permissions and that it is a readable regular file."
 DEFAULT_CONFIG_UNREADABLE = "Default config file could not be read. " + CONFIG_READ_ACTION
@@ -490,9 +492,9 @@ class Reader:
                      {"commands_without_prompts": value == "never"})
         elif (isinstance(value, str) and value in {"untrusted", "on-failure"}
               or isinstance(value, dict) and set(value) == {"granular"}):
-            self.gap("approval_policy has a known but unhandled value; its behavior is not evaluated.")
+            self.gap(UNHANDLED_POLICY)
         else:
-            self.gap("approval_policy is unsupported or invalid; its value was withheld.")
+            self.gap(INVALID_POLICY)
 
     def reviewer_default_may_use_ai(self, data):
         return ("default_permissions" in data

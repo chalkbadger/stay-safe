@@ -13,7 +13,7 @@ from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
-from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
+from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -562,7 +562,7 @@ def credential_line(risk, files, combined):
 
 PROJECT_SCRIPT_WARNING = "Claude can run project scripts it may be able to change."
 UNRATED_PREFIX = "We can't rate"
-SESSION = "Check /status in Codex CLI. The host or session may override settings."
+SESSION = "This session may differ: check /status in Codex."
 
 
 def helper_lines(runs):
@@ -612,14 +612,13 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 lines.extend(screen_rows(credential_line(risk, files, len(runs) > 1)))
                 total -= 1
     for report, _ in runs:
-        decisions = report.get("sandbox_decisions", {})
+        decisions = report.get("_sandbox_screen")
         if not decisions:
             continue
-        for source, answers in decisions.items():
-            label = f"Codex {source}" if len(report["top_level_settings"]) > 1 else "Codex file"
-            lines.extend(screen_rows(f"{label}: {answers[0]}"))
-            for answer in answers[1:]:
-                lines.extend(screen_rows(answer))
+        for source, answer in decisions.items():
+            if len(report["top_level_settings"]) > 1:
+                answer = f"{source}: {answer.removeprefix('Codex sandbox: ').removeprefix('Codex: ')}"
+            lines.extend(screen_rows(answer))
         lines.append(SESSION)
     for report, _ in runs:
         selected = report.get("selected_file", ())
@@ -913,16 +912,10 @@ def short_screen(runs, args, crowded=False, helpers=True):
         del lines[lines.index(edit_start) - 1]
         footer -= 1
         screen = gateway_screen(routes, lines)
-    if len(screen) > 24 and any(report.get("sandbox_decisions") for report, _ in runs):
+    if len(screen) > 24 and SESSION in screen:
         screen = list(filter(bool, screen))
-        if len(screen) > 24 and SESSION in screen:
-            index = screen.index(SESSION)
-            if index and screen[index - 1] == ORDINARY_READS:
-                screen[index - 1:index + 1] = [
-                    f"Ordinary project reads (no rule): {approval_decision.ALREADY_APPROVED} Check Codex CLI /status."
-                ]
-            elif index and screen[index - 1] == f"Codex file: {ORDINARY_READS}":
-                screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, f"Codex file: {ORDINARY_READS}")])
+        if len(screen) > 24 and FULL_ACCESS_SCREEN in screen:
+            screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, FULL_ACCESS_SCREEN)])
     if notice and len(screen) == 25 and not routes and "" in screen:
         screen.remove("")
     if before_edit is not None and len(screen) > 24:

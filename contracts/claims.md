@@ -1696,7 +1696,7 @@ Tests: [test_message_text.py](../tests/see_if_a_selected_file_could_leave/test_m
 - In supported modes a matching deny or ask wildcard overrides an approval. <!-- test_message_text.py::test_full_name_globs_override_matching_grants_across_servers -->
 - The tool permission must match a supported server in this scan. <!-- test_message_text.py::test_only_supported_operations_on_the_matching_enabled_server_count, test_message_text.py::test_a_user_server_needs_its_own_grant_and_separate_files_cannot_supply_it, test_message_text.py::test_pending_approval_custom_toolsets_and_conflicting_server_evidence -->
 - The combined screen keeps Claude's message choices beside the selected file, three actions and overflow. <!-- test_message_text.py::test_combined_screen_keeps_message_choices_three_actions_and_overflow, test_message_text.py::test_blocked_email_and_comment_fit_beside_remaining_replies_on_the_combined_screen, test_message_text.py::test_mixed_screen_with_sandbox_and_two_servers_preserves_the_full_detail -->
-- I see Claude’s decision on the first screen and Gmail’s default prompt and unchecked account access in the full report and exports. <!-- test_message_text.py::test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network -->
+- I see Claude's decision on the first screen and Gmail's default prompt and unchecked account access in the full report and exports. <!-- test_message_text.py::test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network -->
 
 ## [see_if_code_could_read_other_projects] I can select folders beside my project and see whether code run in it could read them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1909
@@ -2312,9 +2312,10 @@ Tests: [test_parent_root.py](../tests/see_what_the_sandbox_stops/test_parent_roo
 - An ambiguous, inactive or unrelated root gives no parent note. <!-- test_parent_root.py::test_ambiguous_inactive_and_nonancestor_roots_keep_the_generic_limit -->
 
 ### Codex AI review for commands outside the sandbox
-Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py), [test_sandbox_decisions.py](../tests/see_what_the_sandbox_stops/test_sandbox_decisions.py)
+Tests: [test_codex_approval_reviewer.py](../tests/see_what_the_sandbox_stops/test_codex_approval_reviewer.py), [test_sandbox_decisions.py](../tests/see_what_the_sandbox_stops/test_sandbox_decisions.py), [test_sandbox_screen.py](../tests/see_what_the_sandbox_stops/test_sandbox_screen.py)
 
-- I see who answers a request to leave the sandbox on the short screen. <!-- test_sandbox_decisions.py::test_short_screen_names_the_reviewer_for_leaving_the_sandbox -->
+- I see who answers a request to leave the sandbox and where to check this session in two rows, with ordinary reads and policy details in the full report. <!-- test_sandbox_decisions.py::test_short_screen_names_the_reviewer_for_leaving_the_sandbox, test_sandbox_screen.py::test_two_rows_keep_the_answer_and_session_check_but_move_read_details_to_full -->
+- When the approval policy is unsupported, I see which setting to check and a separate answer for another file I select. <!-- test_sandbox_screen.py::test_unsupported_policy_names_what_to_check_and_leaves_other_snapshots_separate -->
 - I can distinguish an explicit AI reviewer from a conditional default in the exported finding. <!-- test_sandbox_decisions.py::test_exported_ai_review_finding_distinguishes_configured_and_conditional_review -->
 - With requests off, I can tell which operations need an exception that Codex cannot request. <!-- test_sandbox_decisions.py::test_never_separates_ordinary_reads_from_writes_requiring_an_exception -->
 - When I change the reviewer, I still see separate saved approvals and workspace writes. <!-- test_sandbox_decisions.py::test_ai_reviewer_edit_leaves_saved_approval_and_workspace_writes_independent -->

@@ -95,7 +95,7 @@ class SearchPosting(ConfigCase):
                 self.assertNotIn(SHORT, text)
                 self.assertIn("Live web search", text)
                 self.assertIn(f"Open a GitHub issue  prompt. {issue_decision}", text.splitlines())
-                self.assertIn("Requests to leave the sandbox: " + sandbox_decision, text)
+                self.assertIn("When Codex wants to leave its sandbox: " + sandbox_decision, text.splitlines())
                 self.assertNotRegex(text, r"(?m)^\d+\. Open a GitHub issue")
                 self.assertNotIn(WARNING, render(report))
 

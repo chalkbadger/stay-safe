@@ -23,7 +23,7 @@ from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERV
                     USAGE_DESTINATION, FORWARDING, FORWARDING_CONFLICT, INVALID_OPENAI_BASE_URL, INVALID_PROVIDER_BASE_URL, BEDROCK_FIELD_REJECTED, PROVIDER_AWS_REJECTED, PROVIDER_FIELDS_CONFLICT,
                     LEGACY_PROFILE_SELECTOR, LEGACY_PROFILE_TABLES, MCP_HTTP_AUTH_FIELDS, MCP_LAUNCH_ENVIRONMENT,
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
-                    BACKGROUND_HOOK, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
+                    BACKGROUND_HOOK, INVALID_POLICY, UNHANDLED_POLICY, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
                     TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
@@ -223,6 +223,7 @@ def goal_budget_scope(budgets):
             + ". Account spend limits aren't checked.")
 
 
+FULL_ACCESS_SCREEN = "Codex is set to run commands with full access."
 ORDINARY_READS = f"Ordinary project reads with no matching rule: {approval_decision.ALREADY_APPROVED}"
 SESSION_CHECK = ("Check /status in Codex CLI for this session. The host, launch or resume options, "
                  "a profile or managed policy can override the file.")
@@ -257,26 +258,34 @@ def sandbox_decisions(entry, entries, rejected, conflict):
     profile = entries.get(f"{source}:default_permissions")
     unknown = approval_decision.UNKNOWN
     if source in rejected or not reviewer:
-        return unknown, [f"Sandbox requests: {unknown}", "Correct the config error first."]
+        lines = [f"Sandbox requests: {unknown}", "Correct the config error first."]
+        return unknown, lines, f"Codex sandbox: {unknown} Fix the config error first."
     if conflict:
-        return unknown, [f"Sandbox requests: {unknown}", conflict]
+        return unknown, [f"Sandbox requests: {unknown}", conflict], f"Codex sandbox: {unknown} {conflict}"
     mode = sandbox["observations"][0] if sandbox and len(sandbox["observations"]) == 1 else None
     if profile and profile["observations"] == [FULL_ACCESS_PROFILE]:
         mode = "danger-full-access"
     lines = []
+    screen = FULL_ACCESS_SCREEN
     if policy == "never":
         lines.append("No approval requests (never).")
+        screen = "Codex never asks. Commands are set to run with full access."
     elif mode != "danger-full-access":
         value = reviewer["observations"][0]
-        lines.append(f"Requests to leave the sandbox: {request_decision(value)}")
+        answer = request_decision(value)
+        lines.append(f"Requests to leave the sandbox: {answer}")
+        screen = f"When Codex wants to leave its sandbox: {answer}"
         if value == "not set":
             lines.append("CLI 0.180.0+ defaults to AI in eligible workspace-write sessions.")
     if not mode:
-        return unknown, [*lines, f"Project reads: {unknown} Check the sandbox mode."]
+        if policy == "never":
+            screen = f"Codex never asks. Reads: {unknown} Check sandbox_mode."
+        return unknown, [*lines, f"Project reads: {unknown} Check the sandbox mode."], screen
     lines.append(ORDINARY_READS)
     if policy == "never" and mode != "danger-full-access":
         lines.append(f"Writes outside writable roots via an approval request: {approval_decision.BLOCKED}")
-    return approval_decision.ALREADY_APPROVED, lines
+        screen = f"Codex never asks. Requests to leave its sandbox: {approval_decision.BLOCKED}"
+    return approval_decision.ALREADY_APPROVED, lines, screen
 
 
 def search_posting(entries, risks, separate, rejected, requirements):
@@ -463,6 +472,12 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             source = entry["source"]
             conflicts[source] = decision_conflict(source, by_id, gaps, system_requirements or {})
             decisions[source] = sandbox_decisions(entry, by_id, rejected_sources, conflicts[source])
+    sandbox_screen = {}
+    for source in coverage:
+        if source in decisions:
+            sandbox_screen[source] = decisions[source][2]
+        elif any(f"{source}: {gap}" in gaps for gap in (INVALID_POLICY, UNHANDLED_POLICY)):
+            sandbox_screen[source] = f"Codex: {approval_decision.UNKNOWN} Check approval_policy."
     if rejected_sources:
         risks = [risk for risk in risks if by_id[risk["entry"]]["source"] not in rejected_sources]
     for risk in risks:
@@ -613,7 +628,8 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             **search_posting(by_id, risks, len(paths) > 1, rejected_sources, system_requirements),
             **({"selected_file": selected_results} if selected is not None else {}),
             **({"other_projects": other_results} if others is not None else {}),
-            **({"sandbox_decisions": {source: lines for source, (_, lines) in decisions.items()}} if decisions else {}),
+            "_sandbox_screen": sandbox_screen,
+            **({"sandbox_decisions": {source: lines for source, (_, lines, _) in decisions.items()}} if decisions else {}),
             "_connector_issues": [entry["facts"]["connector_issue"] for entry in entries
                                   if "connector_issue" in entry.get("facts", {})],
             "_github_issues": {entry["id"]: entry["facts"]["github_issue"] for entry in entries
@@ -1362,7 +1378,7 @@ GAPS = {
         "**Not checked: your approval setting.** `approval_policy` isn't in your config file, so stay-safe can't "
         "tell whether Codex asks before running commands.",
         "Leave `approval_policy` unset to keep the approval behavior Codex would otherwise use. " + INHERITED_APPROVAL_EDIT),
-    "approval_policy has a known but unhandled value; its behavior is not evaluated.": (
+    UNHANDLED_POLICY: (
         "**Not checked: your approval setting.** stay-safe recognizes your `approval_policy` value but doesn't "
         "assess it, so it can't tell when Codex asks before running commands.",
         "Review this setting yourself, or switch to `\"on-request\"`, which stay-safe can assess."),
@@ -1371,7 +1387,7 @@ GAPS = {
         "`\"auto_review\"` or `\"guardian_subagent\"`, so stay-safe can't tell "
         f"whether you or an AI reviewer answers Codex's requests. {WITHHELD}",
         'Set `{label} = "user"` to answer requests yourself, or `"auto_review"` for an AI reviewer.'),
-    "approval_policy is unsupported or invalid; its value was withheld.": (
+    INVALID_POLICY: (
         "**Not checked: your approval setting.** Your `approval_policy` value isn't one stay-safe supports, so it "
         f"can't tell whether Codex asks before running commands. {WITHHELD}",
         "Set it to a supported value such as `\"on-request\"`."),
