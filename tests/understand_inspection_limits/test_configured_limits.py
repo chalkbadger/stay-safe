@@ -47,3 +47,20 @@ class ConfiguredLimits(ScopeCase):
                     else:
                         self.absent(report, "Downloads")
                     self.absent(report, "private-marker")
+
+    # Why: #1989
+    def test_configured_gaps_explain_the_edit_without_promising_a_prompt(self):
+        cron = self.selected({"permissions": {"allow": ["CronCreate"], "defaultMode": "bypassPermissions"}})
+        home = self.root / "private-marker"
+        with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home)):
+            config = inspect([self.config(f'projects.{json.dumps(str(home / "Downloads"))}.trust_level="trusted"\n'
+                                         'shell_environment_policy.set={PRIVATE_NAME="private-marker"}')])
+        for fmt in ("markdown", "json", "sarif"):
+            scheduling = render(cron, fmt)
+            self.assertIn("without asking", scheduling)
+            self.assertIn("Remove it from permissions.allow", scheduling)
+            self.assertNotIn("to be asked", scheduling)
+            text = render(config, fmt)
+            self.assertIn("Keep logins out of it.", text)
+            self.assertIn("Remove that entry from projects", text)
+            self.assertNotIn("private-marker", text)

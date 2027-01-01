@@ -218,6 +218,8 @@ def claude_actions(risk, hooks, implicit, actors=None):
     who = actors.get(source, "the file")
     mode = "you chose " if who == "you" else who + " sets "
     yield from approval_actions(risk, actors)
+    if risk.get("_token_action"):
+        yield 5, "Read your GitHub login", approval_prefix(who) + "gh", []
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
     if risk.get("_install_grant") or risk.get("_sharing_install"):

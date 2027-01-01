@@ -204,17 +204,19 @@ class EnvironmentInheritanceTests(ConfigCase):
 
     # Why: #1989
     def test_set_can_pass_values_even_with_core_but_filters_remain_unchecked(self):
+        note = ('Commands Codex runs can receive the values under [shell_environment_policy.set], '
+                'even with inherit = "core".')
         for policy in ('[shell_environment_policy]\ninherit="core"\ninclude_only=["OTHER"]\nset={PRIVATE_NAME="private-value"}',
                        'shell_environment_policy.inherit="core"\n[shell_environment_policy.set]\nPRIVATE_NAME="private-value"'):
             report = inspect([self.config(BASE + policy)])
             for fmt in ("markdown", "json", "sarif"):
                 text = render(report, fmt)
                 self.assertIn("shell_environment_policy.set", text)
-                self.assertIn("can pass values to commands even with core", text)
+                self.assertIn(note, " ".join(text.replace(r'\"', '"').split()))
                 self.assertIn("include_only", text)
                 self.assertNotIn("PRIVATE_NAME", text)
                 self.assertNotIn("private-value", text)
                 self.assertNotIn("OTHER", text)
         for value in ("{}", "false", '{X="a", Y=2}'):
             report = inspect([self.config(BASE + 'shell_environment_policy.set=' + value)])
-            self.assertNotIn("can pass values to commands even with core", render(report))
+            self.assertNotIn("Commands Codex runs can receive", render(report))

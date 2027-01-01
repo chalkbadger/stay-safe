@@ -850,6 +850,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                         risk["_fix_rules"].append(risk["_delete_grant"])
             if risk and github_token_read(rule, blocks):
                 risk["_github_token"] = TOKEN_NOTE
+                if rule not in ("Bash", "Bash(*)"):
+                    risk["_token_action"] = True
+                    risk.pop("_unrated", None)
                 if scopes.get(risk["entry"].partition(":")[0]) == "managed":
                     risk["_managed_advice"] = True
                     risk["advice"] = MANAGED_KEYCHAIN_FIX

@@ -1893,7 +1893,8 @@ PROJECT_TYPES_5e3e9063eb6d = {
 
 NOTIFICATION_CHANNELS = {"auto", "terminal_bell", "iterm2", "iterm2_with_bell", "kitty", "ghostty", "notifications_disabled"}
 UNCHECKED_ALLOW = "permissions.allow contains rules for tools outside reader coverage; they were not evaluated."
-CRON_NOTE = "CronCreate is listed in permissions.allow to schedule prompts."
+CRON_NOTE = "If this approval applies, CronCreate can schedule prompts without asking."
+CRON_EDIT = "Remove it from permissions.allow to withdraw this approval."
 
 
 def attribution_text(value):
@@ -2505,7 +2506,7 @@ class SettingsReader(Reader):
         elif found[2] is None and (allowed := mcp_rule(found[1])):
             self.mcp_allow(keys, number, allowed)
         else:
-            self.gap(UNCHECKED_ALLOW + (" " + CRON_NOTE if self.cron_approval else ""))
+            self.gap(UNCHECKED_ALLOW + (f" {CRON_NOTE} {CRON_EDIT}" if self.cron_approval else ""))
 
     def mcp_allow(self, keys, number, allowed):
         server, tool = allowed

@@ -356,8 +356,11 @@ def unresolved_home_alias(target, home):
 
 IGNORED_PROJECT_KEYS = "Codex ignores these project settings: "
 PROJECT_INHERIT_UNSET = "inherit: unset in this project file (effective value unknown)"
-ENV_SET = "shell_environment_policy.set can pass values to commands even with core."
-ENV_FILTER = "include_only can filter them out."
+ENV_SET = ('Commands Codex runs can receive the values under [shell_environment_policy.set], '
+           'even with inherit = "core".')
+ENV_FILTER = "Keep logins out of it. The include_only filter can remove values."
+DOWNLOADS = "Downloads is marked trusted in projects."
+DOWNLOADS_EDIT = "Remove that entry from projects if you open other people's files there."
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
 APPS_SERVER_OFF = "disabled by mcp_servers.codex_apps.enabled = false"
@@ -429,12 +432,10 @@ class Reader:
         self.named_by = {}
         self.gap_notes = {}
 
-    def gap(self, message, *settings, note=None):
+    def gap(self, message, *settings):
         text = f"{self.source}: {message}"
         self.gaps.add(text)
         self.named_by.setdefault(text, set()).update(settings or self.settings)
-        if note:
-            self.gap_notes[text] = note
 
     def top_level(self, data, known=TOP_LEVEL):
         return {key: (key in known, {text for text, keys in self.named_by.items() if key in keys}) for key in data}
@@ -665,7 +666,9 @@ class Reader:
         if unchecked:
             values = policy.get("set")
             configured = isinstance(values, dict) and values and all(isinstance(v, str) for v in values.values())
-            self.gap(ENV_GAP, note=f"{ENV_SET} {ENV_FILTER}" if configured else None)
+            self.gap(ENV_GAP)
+            if configured:
+                self.gap_notes[f"{self.source}: {ENV_GAP}"] = f"{ENV_SET} {ENV_FILTER}"
         inherit = policy.get("inherit", None if self.project_only_config else "all")
         ignore = policy.get("ignore_default_excludes", True)
         inherit_valid = inherit is None or (isinstance(inherit, str) and inherit in {"all", "core", "none"})
@@ -1049,8 +1052,10 @@ class Reader:
             home = user_home()
             downloads = projects.get(str(home / "Downloads")) if home and home.is_absolute() else None
             trusted = isinstance(downloads, dict) and downloads.get("trust_level") == "trusted"
-            self.gap(f"projects contains {count} recognized trusted declarations; project settings were not inspected.",
-                     note="Downloads is marked trusted in projects." if trusted else None)
+            message = f"projects contains {count} recognized trusted declarations; project settings were not inspected."
+            self.gap(message)
+            if trusted:
+                self.gap_notes[f"{self.source}: {message}"] = f"{DOWNLOADS} {DOWNLOADS_EDIT}"
         if incomplete:
             self.gap("projects contains malformed or unsupported data; its declarations could not be fully assessed.")
 

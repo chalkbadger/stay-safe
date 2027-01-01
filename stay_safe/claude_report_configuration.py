@@ -950,9 +950,8 @@ def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None,
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GAPS.get(message)
-    if message == claude.UNCHECKED_ALLOW + " " + claude.CRON_NOTE:
-        lead, step = GAPS[claude.UNCHECKED_ALLOW]
-        lead_step = (lead + "\n" + claude.CRON_NOTE, step)
+    if message == f"{claude.UNCHECKED_ALLOW} {claude.CRON_NOTE} {claude.CRON_EDIT}":
+        lead_step = (GAPS[claude.UNCHECKED_ALLOW][0] + "\n" + claude.CRON_NOTE, claude.CRON_EDIT)
     startup_key = next((key for key in (*STARTUP_KEYS, *claude.REMOTE_SETTINGS)
                         if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:

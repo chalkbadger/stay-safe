@@ -371,3 +371,20 @@ class FirstScreen(FixCase):
             self.settings.write_text(json.dumps({**data, **addition}))
             text = self.screen("--agent", "claude", "--config", str(self.settings), "--format", "json", status=code)
             self.assertEqual(bool(json.loads(text)["inspection_gaps"]), bool(code))
+
+    # Why: #1989
+    def test_github_login_replaces_unrated_and_respects_covering_rules(self):
+        for rule in ("Bash(gh *)", "Bash(gh auth token:*)", "Bash(gh auth token --user private-marker)"):
+            self.write(self.settings, rule)
+            for args in ((), ("--agent", "claude")):
+                text = self.screen(*args)
+                self.assertEqual(text.count("Read your GitHub login  you approved gh"), 1, text)
+                self.assertNotIn("how risky", text)
+                self.assertNotIn("private-marker", text)
+            for field in ("ask", "deny"):
+                self.shared.write_text(json.dumps({"permissions": {field: ["Bash(gh auth *)"]}}))
+                self.assertNotIn("Read your GitHub login", self.screen())
+            self.shared.unlink()
+        self.write(self.settings, "Bash(gh pr list)")
+        self.assertNotIn("Read your GitHub login", self.screen())
+        self.assertIn("how risky", self.screen())

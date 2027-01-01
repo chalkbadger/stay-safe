@@ -11,7 +11,7 @@ from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, credential_note, managed_a
 from .claude_report_configuration import account_scope, managed_mode_words
 from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
-                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_FILTER, ENV_GAP, ENV_SET, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, DOWNLOADS, DOWNLOADS_EDIT, EMPTY_PROFILES, ENV_FILTER, ENV_GAP, ENV_SET, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
                     HELPER_ENTRY, HELPER_ERROR, HELPER_NAMES, HELPER_REQUEST, HELPER_SOURCE,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -2140,8 +2140,11 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
     if lead is None or step is None:
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
     if note and message == ENV_GAP:
-        step = f"Review `set` and any filters. {ENV_FILTER}"
-        note = ENV_SET
+        step = ENV_FILTER
+        note = ENV_SET.replace(", even", ",\neven")
+    elif note and message.startswith("projects contains "):
+        step = DOWNLOADS_EDIT
+        note = DOWNLOADS
     if note:
         lead += "\n\n" + note
     file = gap_file(source, message, files) if source else None
@@ -3845,6 +3848,10 @@ def public(report):
          ])}
         for risk in report["risks"]
     ]
+    for risk, item in zip(report["risks"], result["risks"]):
+        if note := risk.get("_github_token"):
+            item["credential_warning"] = note
+            item["explanation"] = item["explanation"].replace(" " + note, "", 1)
     return result
 
 
