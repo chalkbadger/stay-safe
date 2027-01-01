@@ -278,3 +278,21 @@ runpy.run_module("stay_safe", run_name="__main__")
                 self.assertEqual(approval["decision"], "Already approved.", SOURCE)
                 self.assertIn("Direct `psql`", credential["explanation"])
                 self.assertIn(answer, credential["explanation"], SOURCE)
+
+    # Why: #1915, #1927
+    def test_dont_ask_and_plan_leave_the_direct_client_decision_open(self):
+        agent_home(self.root, claude="{}")
+        path = self.home / ".claude/settings.json"
+        unknown = "We couldn't determine who decides."
+        for mode in ("dontAsk", "plan"):
+            for rules in ({"allow": [PSQL]}, {"ask": [PSQL]}, {"allow": [PSQL], "deny": [PSQL]}):
+                path.write_text(json.dumps({"permissions": {"defaultMode": mode, **rules},
+                                            "env": {"DATABASE_URL": DATABASE}}), encoding="utf-8")
+                with self.subTest(mode=mode, rules=rules, output="selected"):
+                    report = self.selected(path)
+                    self.assertIn(unknown, next(line for line in report.splitlines() if PAIR.search(line)))
+                    self.assertNotIn("Already approved.", report)
+                with self.subTest(mode=mode, rules=rules, output="short"):
+                    screen = self.screen("--agent", "claude")
+                    self.assertIn(unknown, next(line for line in screen.splitlines() if PAIR.search(line)))
+                    self.assertNotRegex(screen, r"(?m)^\d+\. Run psql")
