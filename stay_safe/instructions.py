@@ -295,6 +295,8 @@ def read_instruction(name, folder, *, read_bytes=None, single_link=False):
         return ValueError("Private project settings are not instruction files.")
     descriptors = []
     try:
+        from .other_projects import FOLDERS
+        FOLDERS.check(Path(folder).joinpath(*parents, leaf))
         directory = None
         path = Path(folder)
         for part in parents if os.name != "nt" else ():

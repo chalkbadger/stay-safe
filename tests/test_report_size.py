@@ -67,6 +67,7 @@ class ReportSizeTests(unittest.TestCase):
                 "environment_credentials", "file_grant", "model_gateway", "network_access",
             ),
             "The fixture selects no file with --records": ("selected_file_disclosure",),
+            "The fixture selects no folder with --other-project": ("other_project_reads",),
             "Only Git servers, with no package advisory, MCP approvals or startup connections": (
                 "kubernetes_mcp_kubeconfig", "mcp_package_advisory", "approved_mcp_tools",
                 "computer_use", "startup_connection",
