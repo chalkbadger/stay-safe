@@ -216,3 +216,17 @@ class LoadRestrictionTests(ConfigCase):
                 self.shared.write_text(json.dumps({"permissions": {**DENY, **extra}}), encoding="utf-8")
                 report = json.loads(self.scan("--format", "json", status=status))
                 self.assert_finding(report, "saved_approval", "settings-1:permissions.allow.1", decision=answer)
+
+    # Why: #1954
+    def test_combined_project_container_corrections_fit_with_three_actions_and_overflow(self):
+        self.user.write_text(json.dumps({"permissions": {"defaultMode": "auto", **ALLOW}}), encoding="utf-8")
+        self.shared.write_text('{"permissions":{"ask":false}}', encoding="utf-8")
+        self.shared.with_name("settings.local.json").write_text('{"permissions":{"deny":false}}', encoding="utf-8")
+        raw = self.scan("--include-private", combined=True)
+        text = " ".join(raw.split())
+        self.assertIn("Fix or remove `permissions.ask` in .claude/settings.json, then rescan.", text)
+        self.assertIn("Fix or remove `permissions.deny` in .claude/settings.local.json, then rescan.", text)
+        self.assertEqual(re.findall(r"^(\d+)\. ", raw, re.M), ["1", "2", "3"])
+        self.assertIn("more like these", text)
+        self.assertLessEqual(max(map(len, raw.splitlines())), 80)
+        self.assertLessEqual(len(raw.splitlines()), 24)
