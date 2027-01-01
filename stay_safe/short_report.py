@@ -13,7 +13,7 @@ from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
-from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered
+from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered, overview_label
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -631,6 +631,17 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             lines.extend(screen_rows(line))
         for item in report.get("other_projects", ()):
             lines.extend(screen_rows(other_projects.screen(item)))
+    if not startup:
+        warnings = {}
+        for report, _ in runs:
+            for risk in report["risks"]:
+                matches = [item for item in risk.get("_server_warnings", ()) if item["status"] == "Open"]
+                if matches:
+                    total -= 1
+                    warnings.update((item["id"], item) for item in matches)
+        for item in warnings.values():
+            title = item["title"].removeprefix("Your installed ")
+            lines.extend(screen_rows(f"Warning: {title}. Stop it. See --full."))
     if any(r.get("_broad_reads") and "other_projects" not in r and "selected_file" not in r for r, _ in runs):
         lines.append("Commands can read projects beside this one. Check one: --other-project ../NAME")
     targets = {}
@@ -709,7 +720,15 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
-                lines.append("We didn't find anything risky that your agent can do without asking.")
+                findings = ordered([risk for report, _ in runs for risk in report["risks"]])
+                if findings and not startup:
+                    first = findings[0]
+                    label = overview_label(first, first.get("title") or first.get("_title") or "")
+                    prefix = "1 finding: " if total == 1 else ""
+                    lines.extend(screen_rows(f"{prefix}{label}. See --full."))
+                    total -= 1
+                else:
+                    lines.append("We didn't find anything risky that your agent can do without asking.")
     if not startup and any(project_startup_hook(report) for report, _ in runs):
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
     if scripts:

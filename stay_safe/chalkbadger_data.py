@@ -405,13 +405,21 @@ def check(runs, *, selected=None, download=False):
     for report, entries, hooks in targets:
         eligible = set(report.get("_blockable", ()))
         offers = {}
+        affected = {}
         for entry in entries:
             match(entry, data, packages)
+            for item in entry.get("chalkbadger", {}).get("warnings", ()):
+                if item["state"] == "affected":
+                    affected.setdefault(entry["id"], []).append(item)
             if entry["id"] in eligible and (warning := block_warning(entry)):
                 warning["block"] = BLOCK
                 offers[entry["id"]] = warning["id"]
         for risk in report["risks"]:
-            if risk["entry"] in offers and risk["rule"] == "configured_program":
+            if risk["rule"] != "configured_program":
+                continue
+            if risk["entry"] in affected:
+                risk["_server_warnings"] = affected[risk["entry"]]
+            if risk["entry"] in offers:
                 risk["_block"] = f'{offers[risk["entry"]]}: {BLOCK}'
         if hooks and (badges := assay_badges(data, "prismor")):
             for entry in hooks:
