@@ -456,6 +456,8 @@ def action_list(runs):
                     snapshot = source.replace("settings-", "file ") if report["_selection_count"] > 1 else "settings"
                     for entry, command in risk["_web_commands"].items():
                         item.setdefault("commands", {})[snapshot, entry] = command
+                if claude and report.get("_unsupported_shell_mode") and "tool: Bash" in risk["configured_evidence"]:
+                    asks = []
                 if claude and asks:
                     eligible = asks if risk.get("_mode") == "auto" else risk.get("_fix_rules", ())
                     item.setdefault("fix", []).extend(rule for rule in asks if rule in eligible)
@@ -599,9 +601,13 @@ def short_content(runs, startup="", crowded=False):
     unknown = sum(unrated.values())
     summarized = unknown + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
+    unsupported = any(report.get("_unsupported_shell_mode") for report, _ in runs)
+    if unsupported and not any(approval_decision.UNKNOWN in item.get("decisions", ()) for _, item in actions[:3]):
+        lines.append(f"Claude Code shell commands: {approval_decision.UNKNOWN}")
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
-        lines.extend([f"Your agent can do {amount} without asking you:", ""])
+        heading = f"Review {amount}:" if unsupported else f"Your agent can do {amount} without asking you:"
+        lines.extend([heading, ""])
         width = max(len(key[1]) for key, _ in actions[:3])
         decisions = [merge(item.get("decisions", ())) for _, item in actions[:3]]
         shared = decisions[0] if len(set(decisions)) == 1 and len(actions) > 1 else None
@@ -665,7 +671,8 @@ def short_content(runs, startup="", crowded=False):
         noun = "other " if actions or scripts else ""
         exact, broader = unrated["exact"], unrated["broader"]
         if unknown == 1:
-            line = f"1 {noun}approval runs without asking. We can't tell how risky it is."
+            line = (f"We can't rate 1 {noun}approval." if unsupported else
+                    f"1 {noun}approval runs without asking. We can't tell how risky it is.")
         elif not exact:
             line = f"{UNRATED_PREFIX} {unknown} {noun}broad approvals."
         elif not broader:

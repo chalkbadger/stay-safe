@@ -2010,6 +2010,8 @@ Tests: [test_node_request.py](../tests/see_project_instructions_to_run_without_r
 - When a rule approves the requested command, I can add the suggested prompt and see `You decide.` on rescan. <!-- test_node_request.py::test_only_matching_rules_cover_the_request_and_the_suggested_edit_changes_it -->
 - As I restrict script approvals, I see which runners remain approved separately from the instruction warning. <!-- test_node_request.py::test_other_runners_stay_visible_when_one_or_both_prompts_change -->
 - When a deny covers my requested command but the broader rule overlap is unchecked, I still see the gap and get exit status 2. <!-- test_node_request.py::test_matching_one_request_keeps_the_broader_rule_gap_and_incomplete_exit -->
+- I see the separate Bash approval stay unresolved on the short and full discovery screens in `dontAsk` and `plan` modes. <!-- test_node_request.py::test_unsupported_modes_leave_the_independent_runner_open_on_both_screens -->
+- In `dontAsk` and `plan` modes I see an unresolved decision for the requested command even when a deny matches. <!-- test_node_request.py::test_unsupported_modes_keep_the_node_request_open_even_with_a_matching_deny -->
 - When bypass mode is configured, I see that I need to check the permission mode. <!-- test_node_request.py::test_non_default_user_and_project_modes_leave_the_decision_open -->
 - When a deny is uncertain or a hook could answer, I see what to check about the request. <!-- test_node_request.py::test_uncertain_deny_or_deciding_hook_names_the_check_and_keeps_the_runner -->
 - When my administrator allows only managed rules, I see the managed prompt despite a project deny. <!-- test_node_request.py::test_managed_only_policy_excludes_the_project_deny -->

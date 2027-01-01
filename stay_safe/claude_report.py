@@ -1696,16 +1696,27 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     report["_project_container_error"] = project_container_error
     report["_cloud_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
     claude_decisions.label(report, discovered_files)
+    unsupported_mode = False
+    if discovered:
+        layers, _ = selected_layers(permission_readers, source_scopes, resolution)
+        unsupported_mode = disclosure.claude_mode(layers, implicit_auto, False) not in disclosure.ASK_MODES
     for risk in risks:
+        if unsupported_mode and risk["rule"] == "saved_approval" and "tool: Bash" in risk["configured_evidence"]:
+            report["_unsupported_shell_mode"] = True
+            risk["_base_decision"] = risk["decision"] = answers.UNKNOWN
+            risk.setdefault("_who_check", ("the permission mode", "the permission mode"))
         if risk["rule"] != UNREVIEWED_PROGRAM.id or not (match := by_id[risk["entry"]]["facts"]["match"]):
             continue
+        if unsupported_mode:
+            report["_unsupported_shell_mode"] = True
         key, check = match
         if unread:
             check = unread[0]
         elif hosted or cloud or report["_implicit_auto"] or report["_uncertain_mode"]:
             check = "the session permission mode"
         base = {"allow": answers.ALREADY_APPROVED, "deny": answers.BLOCKED}.get(key, answers.YOU)
-        if check and key != "deny":
+        if unsupported_mode or uncertain_mode or (check and key != "deny"):
+            check = check or "the permission mode"
             base = answers.UNKNOWN
             risk["_who_check"] = (check, check)
         source = risk["entry"].partition(":")[0]

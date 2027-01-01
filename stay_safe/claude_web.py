@@ -1,6 +1,6 @@
 import re
 
-from . import claude
+from . import claude, disclosure
 from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
@@ -308,7 +308,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         actions.append("sharing through GitHub MCP")
     if api:
         actions.append("sharing through a GitHub write")
-    if active and not blanket:
+    if disclosure.claude_mode(layers, False, False) not in disclosure.ASK_MODES:
+        text = " Saved rules cover " + series(actions) + "."
+    elif active and not blanket:
         text = " Also approved outside auto mode: " + series(actions) + "."
     else:
         text = " Together, your settings allow " if active else "Your settings allow "
