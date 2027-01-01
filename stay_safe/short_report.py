@@ -531,6 +531,8 @@ def sharing_lines(runs):
                 elif risk["title"] == HURT:
                     states.setdefault(risk["_push_limit"], []).append(risk["entry"].partition(":")[0])
                 if gap := risk.get("_sharing_gap"):
+                    if re.search(r"settings-\d+ permissions\.allow\b", gap):
+                        gap = SHARING_GAP.format("some approvals")
                     gaps[gap] = None
     lines = [SHARE] if account else []
     for gap in gaps:
