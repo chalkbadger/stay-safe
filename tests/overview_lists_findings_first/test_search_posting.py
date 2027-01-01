@@ -93,7 +93,8 @@ class SearchPosting(ConfigCase):
                 report = inspect([self.path])
                 text = opening(report)
                 self.assertNotIn(SHORT, text)
-                self.assertIn("Live web search", text)
+                self.assertNotIn("Live web search", text)
+                self.assertIn("Web search: `live`", render(report))
                 self.assertIn(f"Open a GitHub issue  prompt. {issue_decision}", text.splitlines())
                 self.assertIn("When Codex wants to leave its sandbox: " + sandbox_decision, text.splitlines())
                 self.assertNotRegex(text, r"(?m)^\d+\. Open a GitHub issue")
@@ -119,7 +120,7 @@ class SearchPosting(ConfigCase):
             with self.subTest(approval=approval):
                 report = inspect([self.config(BASE + LIVE + approval)])
                 text = opening(report)
-                self.assertIn("Live web search", text)
+                self.assertNotIn("Live web search", text)
                 self.assertNotIn(SHORT, text)
                 if opaque in approval:
                     self.assertIn("github.create_issue  approve, service identity not checked", text)
@@ -134,7 +135,7 @@ class SearchPosting(ConfigCase):
             self.assertNotIn(SHORT, opening(report))
             self.assertNotIn(WARNING, render(report))
             self.assertIn("Open a GitHub issue", opening(report))
-            self.assertIn(f"Live web search configured in config-{index}.", opening(report).splitlines())
+            self.assertNotIn("Live web search", opening(report))
         first.write_text(BASE + LIVE + APPROVE, encoding="utf-8")
         second.write_text(BASE + LIVE, encoding="utf-8")
         paired = inspect([second, first])
@@ -157,7 +158,7 @@ class SearchPosting(ConfigCase):
         second.write_text(BASE + LIVE, encoding="utf-8")
         split_prompt = opening(inspect([first, second]))
         self.assertIn("Open a GitHub issue  prompt", split_prompt.splitlines())
-        self.assertIn("Live web search configured in config-2.", split_prompt.splitlines())
+        self.assertNotIn("Live web search", split_prompt)
 
     # Why: #1912
     def test_combined_screen_preserves_sharing_publishing_and_overflow(self):
@@ -181,7 +182,7 @@ class SearchPosting(ConfigCase):
                 self.assertIn(EDIT, full.stdout)
                 self.assertIn(WARNING, full.stdout.split("# Codex configuration")[0])
             else:
-                self.assertIn("Live web search", text)
+                self.assertNotIn("Live web search", text)
                 self.assertIn("3 risky things", text)
             lines = (text + result.stderr).splitlines()
             self.assertLessEqual(len(lines), 24, text)

@@ -347,6 +347,7 @@ Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py)
 Tests: [test_unknown.py](../tests/check_the_repository_i_expected/test_unknown.py), [test_git_files.py](../tests/check_the_repository_i_expected/test_git_files.py)
 
 - Without a checkout or an origin URL, I see "Expected repository: not compared.", the reason under Not checked, and exit status 2. <!-- test_unknown.py::test_without_a_checkout_or_an_origin_url_the_result_is_not_compared -->
+- When origin has a different push address, I see "Expected repository: not compared. Git pushes to a different address." and exit status 2. <!-- test_unknown.py::test_different_origin_push_address_prevents_a_match -->
 - Two origin URLs aren't compared, even when one matches. <!-- test_unknown.py::test_two_origin_urls_are_not_compared_even_when_one_matches -->
 - An SSH, `http`, `www.github.com`, port, user, query, fragment, percent-encoded, shorter or longer origin isn't compared, nor is one whose scheme or host needs non-ASCII case folding to match, such as `U+0131` in place of the `i` in `github.com`. <!-- test_unknown.py::test_an_origin_that_is_not_a_plain_github_https_address_is_not_compared -->
 - When the origin address is unsupported, the first screen tells me the check requires a plain `https://github.com` address. <!-- test_unknown.py::test_an_origin_that_is_not_a_plain_github_https_address_is_not_compared -->
@@ -419,7 +420,7 @@ Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_serv
 - With broad Git approval and automatic startup, I see one publishing action. <!-- test_short.py::test_broad_git_and_implicit_auto_count_publishing_once -->
 - I see a GitHub merge separately from package installation or running code, with a matching prompt or denial outside the numbered actions. <!-- test_short.py::test_merge_stays_distinct_from_installs_and_runners_until_ask_or_deny -->
 - When web access, package installation and a GitHub merge share one warning, I see three actions. <!-- test_short.py::test_web_fetch_install_and_merge_share_one_consequence -->
-- When I need a new user settings file, I see what to put in it, how to rescan and how to undo the creation. <!-- test_short.py::test_first_user_file_has_contents_rescan_and_undo_without_writing, test_short.py::test_terminal_shows_first_file_contents_beside_fix -->
+- For a new user settings file, I see the fix command when offered and manual steps otherwise. <!-- test_short.py::test_first_user_file_has_contents_rescan_and_undo_without_writing, test_short.py::test_terminal_offers_fix_instead_of_first_file_contents -->
 - I see an open warning for an affected MCP server and what to do before the numbered actions. <!-- test_server_warning.py::test_open_warning_before_three_actions_and_overflow -->
 - In the full report, the published warning and advice lead the matching server finding, even after a fix is available. <!-- test_server_warning.py::test_affected_advice_leads_each_server_finding, test_server_warning.py::test_same_name_in_two_snapshots_keeps_separate_advice, test_server_warning.py::test_unknown_and_unaffected_keep_generic_finding -->
 - On an otherwise quiet screen, I see the first finding and a pointer to `--full`. <!-- test_server_warning.py::test_quiet_screen_names_first_finding_without_rating_it -->

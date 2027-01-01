@@ -178,5 +178,6 @@ class StartupHookChoicesTests(ScopeCase):
                               (self.selected({**defaults, **hook}), "you set")):
             with self.subTest(actor=actor):
                 lines, _ = short_lines([(report, {})])
+                self.assertFalse(any("Project SessionStart hook may run" in line for line in lines))
                 self.assertEqual([line for line in lines if "hook at startup" in line],
-                                 [f"1. Run a program  {actor} a hook at startup"])
+                                 [f"1. Run a program  {actor} a hook at startup" + (". See --full." if actor == "the project sets" else "")])
