@@ -173,14 +173,14 @@ def approval_actions(risk, actors):
     code = sorted((name for name in commands if name not in SHARED), key=lambda name: name == "npm")
     if code:
         reason = approval_reason(((source(name), name) for name in code), "every {} command")
-        yield 0, "Run any code", reason, [commands[name] for name in code]
+        yield 0, "Run any code", reason, [commands[name] for name in code if commands[name]]
     share = [name for name in SHARED if name in commands]
     if share:
         title = "Publish and merge code" if len(share) == 2 and claude.MERGE_COMMAND in share else (
             "Merge code" if share == [claude.MERGE_COMMAND] else "Publish code")
         causes = ["every git command" if name == claude.PUSH_COMMAND and risk.get("_broad_git") else name for name in share]
         reason = approval_reason((source(name), cause) for name, cause in zip(share, causes))
-        yield 1, title, reason, [commands[name] for name in share]
+        yield 1, title, reason, [commands[name] for name in share if commands[name]]
 
 
 SEND_FILES = "Send your files out"
@@ -224,6 +224,8 @@ def claude_actions(risk, hooks, implicit, actors=None):
         yield 4, "Install packages", approval_prefix(actors.get(risk.get("_sharing_install"), who)) + "package installs", []
     if risk.get("_web_commands"):
         yield 4, SEND_FILES, "", []
+    if "_delete_command" in risk:
+        yield 2, "Delete files", approval_prefix(who) + risk["_delete_command"], []
     if "_delete_grant" in risk:
         approved = risk["_delete_grant"]
         reason = "matching rm commands"

@@ -1261,7 +1261,12 @@ POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read o
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
-CODE_PREFIXES = (*INTERPRETERS, "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
+POWERSHELL_ALL = ("PowerShell", "PowerShell(*)")
+SHELL_INTERPRETERS = ("cmd", "cmd.exe", "powershell.exe", "pwsh", "php")
+VIRTUAL_PYTHON = (".venv/bin/python", ".venv/Scripts/python.exe")
+ADDITIONAL_RUNNERS = (*SHELL_INTERPRETERS, *VIRTUAL_PYTHON, "xargs", "sudo", "py")
+CODE_PREFIXES = (*INTERPRETERS, *ADDITIONAL_RUNNERS,
+                 "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
                  "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx",
                  "awk", "env", "powershell")
 PROJECT_SCRIPT = re.compile(r"npm test|(?:npm run|make) [a-zA-Z0-9_./][a-zA-Z0-9_./:-]*")
@@ -1546,7 +1551,30 @@ CREDENTIAL_PATHS = {
 }
 
 
-def credential_paths(tool, spec, scope, *, allow=False):
+def read_home(spec, discovered):
+    if spec in (None, "//**"):
+        return True
+    if not spec.startswith("//") or not spec.endswith("/**"):
+        return False
+    folder = spec[2:-3]
+    if not folder or any(part in ("", ".", "..") for part in folder.split("/")) or any(c in folder for c in "*?[]\\"):
+        return False
+    if not discovered:
+        return bool(re.fullmatch(r"(?:home|Users|[a-zA-Z]/Users)/[^/]+", folder))
+    home = user_home()
+    if not home or not home.is_absolute():
+        return False
+    if home.drive:
+        drive_path = home.as_posix().replace(":", "", 1)
+        return (drive_path.lower() + "/").startswith(folder.lower() + "/")
+    return (home.as_posix() + "/").startswith("/" + folder + "/")
+
+
+def credential_paths(tool, spec, scope, *, allow=False, discovered=False):
+    if tool == "Read" and (allow or spec is not None) and read_home(spec, discovered):
+        if not discovered and spec not in (None, "//**"):
+            return (spec,)
+        return ("~/.ssh/**", "~/.aws/**")
     if tool == "Write" and spec is not None:
         return ()
     if spec is None:
@@ -1574,6 +1602,8 @@ def file_grants(readers, release=None):
                                if location == CREDENTIAL_LOCATIONS[path])
             elif path == ".env":
                 targets.add("./.env")
+            if tool == "Read" and path in CREDENTIAL_LOCATIONS and (key, position) in reader.disk_reads:
+                targets.update(item for name, item in grants if name == tool and item not in CREDENTIAL_PATHS)
             tools = {tool}
             if tool == "Edit":
                 tools.add("Write")
@@ -1595,7 +1625,7 @@ def file_grants(readers, release=None):
         for number, tool, paths in reader.file_allows:
             remaining = [path for path in paths if (tool, path) not in blocks]
             if remaining:
-                locations = [CREDENTIAL_PATHS[path] for path in remaining]
+                locations = [CREDENTIAL_PATHS.get(path, "SSH and AWS in a home folder") for path in remaining]
                 version = tool == "Write" and bool(version_checks.intersection(remaining))
                 reader.add(["permissions", "allow", str(number)], "allow rule", [f"tool: {tool}", *locations],
                            {"write_version": version})
@@ -1630,19 +1660,62 @@ def instruction_marker(tool, spec, scope):
     return None
 
 
+def destructive_approval(spec):
+    if not spec or not spec.startswith(("git ", "rsync ", "rsync:*")):
+        return ()
+    if spec.endswith((" *", ":*")):
+        prefix = spec[:-2]
+        if prefix in ("git reset", "git reset --hard", "git clean"):
+            return ("delete",)
+        if prefix == "rsync":
+            return ("delete", "send")
+        if not prefix.startswith("git push "):
+            return ()
+        spec = prefix
+    if not re.fullmatch(r"[A-Za-z0-9._:/~+-]+(?: [A-Za-z0-9._:/~+-]+)*", spec):
+        return ()
+    words = spec.split()
+    args = words[2:]
+    if "--" in words or "--dry-run" in words or "--help" in words:
+        return ()
+    if words[:3] == ["git", "reset", "--hard"] and len(args) <= 2:
+        return ("delete",) if len(args) == 1 or not args[1].startswith("-") else ()
+    if words[:2] == ["git", "clean"] and args and all(re.fullmatch(r"-[dfxX]+|--force", arg) for arg in args):
+        return ("delete",) if any("f" in arg for arg in args) else ()
+    if words[:2] == ["git", "push"]:
+        flags = [arg for arg in args if arg.startswith("-")]
+        if len(flags) == 1 and flags[0] in ("-f", "--force", "--force-with-lease"):
+            return ("git push",)
+    if words[0] == "rsync" and len(words) >= 3:
+        options, source, destination = words[1:-2], words[-2], words[-1]
+        if source.startswith("-") or destination.startswith("-") or any(
+                not re.fullmatch(r"-[avrz]+|--delete", arg) for arg in options):
+            return ()
+        effects = ["delete"] if "--delete" in options and any("a" in arg or "r" in arg for arg in options) else []
+        if ":" not in source and re.fullmatch(r"[A-Za-z0-9._-]+:.*", destination):
+            effects.append("send")
+        return effects
+    return ()
+
+
 def code_approval(rule):
+    if rule in POWERSHELL_ALL:
+        return "PowerShell"
     if rule in ("Bash", "Bash(*)"):
         return "Bash"
     if rule.startswith("Bash(") and rule.endswith((" *)", ":*)")):
         prefix = rule[5:-3]
         if prefix in CODE_PREFIXES:
             return prefix
+        for name in VIRTUAL_PYTHON:
+            if prefix.endswith("/" + name) and re.fullmatch(r"[a-zA-Z0-9_./-]+", prefix):
+                return name
     return None
 
 
 def dropped_code(rule, auto):
     prefix = code_approval(rule)
-    return prefix if auto and prefix in ("Bash", *INTERPRETERS) else None
+    return prefix if auto and prefix in ("Bash", "PowerShell", *INTERPRETERS, *SHELL_INTERPRETERS) else None
 
 
 def uncertain_bash_pattern(spec):
@@ -1787,6 +1860,7 @@ def setting_gap_prefix(source, field):
 
 
 class SettingsReader(Reader):
+    discovered = False
     private = False
 
     scope = None
@@ -2077,6 +2151,7 @@ class SettingsReader(Reader):
         self.uncertain_bash_deny = False
         self.file_allows = []
         self.file_blocks = []
+        self.disk_reads = set()
         self.mcp_competing = []
         self.checked_rules = set()
         self.read_denies = []
@@ -2121,7 +2196,9 @@ class SettingsReader(Reader):
                     unchecked.append(position)
                     continue
                 if tool in ("Read", "Edit", "Write"):
-                    for path in credential_paths(tool, specifier, self.scope):
+                    if tool == "Read" and specifier in (None, "//**"):
+                        self.disk_reads.add((key, position))
+                    for path in credential_paths(tool, specifier, self.scope, discovered=self.discovered):
                         self.file_blocks.append((key, position, tool, path))
                 commands = covered_commands(specifier) if tool == "Bash" else set()
                 self.covered_commands.update(commands)
@@ -2286,7 +2363,9 @@ class SettingsReader(Reader):
         keys = ["permissions", "allow", str(number)]
         if found[1] in ("Read", "Edit", "Write"):
             self.rule_scope("allow", *found.groups())
-            paths = credential_paths(found[1], found[2], self.scope, allow=True)
+            if rule == "Read(*)":
+                return
+            paths = credential_paths(found[1], found[2], self.scope, allow=True, discovered=self.discovered)
             if paths:
                 self.file_allows.append((number, found[1], paths))
             else:
@@ -2334,6 +2413,10 @@ class SettingsReader(Reader):
                 return
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})
         elif found[1] == "PowerShell":
+            if rule in POWERSHELL_ALL:
+                self.add(keys, "allow rule", ["tool: PowerShell", "broad: every command"],
+                         {"saved_approval": True, "auto_drops_code": True})
+                return
             self.gap(POWERSHELL_READ)
             spec = found[2]
             if uncertain_bash_pattern(spec):
@@ -3515,6 +3598,7 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     reader.scope = scope
+    reader.discovered = discovered
     reader.project_folder = project_folder
     reader.cloud = cloud
     reader.collect_hook_scripts = discovered and not cloud

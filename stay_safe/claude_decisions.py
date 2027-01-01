@@ -107,7 +107,10 @@ def risk_tools(risk):
     if risk.get("_mcp_grant") or "_github_action" in risk or risk.get("rule") == "approved_mcp_tools":
         return exact_tool(risk) or "mcp"
     tools = [note.removeprefix("tool: ") for note in notes if note.startswith("tool: ")]
-    if any(risk.get(key) for key in ("_approved_commands", "_delete_grant", "_install_grant", "_web_command")):
+    commands = risk.get("_approved_commands", {})
+    if "PowerShell" in commands:
+        tools.append("PowerShell")
+    if commands.keys() - {"PowerShell"} or any(risk.get(key) for key in ("_delete_grant", "_install_grant", "_web_command")):
         tools.append("Bash")
     return tools or "any"
 
@@ -128,6 +131,8 @@ def action_decision(risk, title, report):
     if risk.get("_base_decision") == answers.UNKNOWN or risk["decision"] == answers.BLOCKED:
         return risk["decision"], risk.get("_who_check")
     tools = ["Bash"] if title in BASH_TITLES and title != "Run any command" else TITLE_TOOLS.get(title, risk_tools(risk))
+    if title == "Run any code" and "PowerShell" in risk.get("_approved_commands", {}):
+        tools = risk_tools(risk)
     if title == "Run any command":
         tools = "any"
     return settle(risk["_base_decision"], tools, report["_deciding"].get(risk["entry"].partition(":")[0], []))

@@ -1751,12 +1751,12 @@ class ShortReport(ConfigCase):
             return self.scan("--agent", "claude", "--config", str(path), *extra).stdout
         exact = ["env true", "awk 1", "powershell -Version", "timeout 5 true", "npm run -h", "make -n",
                  "make a=b", "sort -o out", "sed -i x", "sed 1e", "git -c a=b", "find . -delete", "rg --pre x"]
-        broader = ["find *", "xargs *", "timeout:*", "/bin/awk *", "awk*", "env true *",
+        broader = ["find *", "xargs grep *", "timeout:*", "/bin/awk *", "awk*", "env true *",
                    "make a && echo b", "npm test ; echo b", "npm run a | cat", "npm run a *"]
         text = scan(exact + broader)
         self.assertIn(f"{len(exact + broader)} approvals run without asking. We can't tell how risky they are.", text)
         self.assertNotRegex(text, "Run any code|project scripts|didn't find")
-        mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs *", "timeout:*",
+        mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs grep *", "timeout:*",
                  "env *", "find *", "awk *", "ls *", "sort *", "example-command *"]
         text = scan(mixed)
         self.assertIn("Run any code", text)
@@ -1813,7 +1813,7 @@ class ShortReport(ConfigCase):
         def report(allow, **extra):
             settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": allow, **extra}}))
             return self.scan().stdout
-        unknown = ["Bash(sudo *)", "Bash(docker run *)", "Bash(find *)", "Bash(xargs *)", "Bash(make *)"]
+        unknown = ["Bash(sudo systemctl status *)", "Bash(docker run *)", "Bash(find *)", "Bash(xargs grep *)", "Bash(make *)"]
         for rule in unknown:
             with self.subTest(rule=rule):
                 text = report([rule])
@@ -1833,7 +1833,7 @@ class ShortReport(ConfigCase):
         self.assertTrue(controls.startswith("2 findings. First: commands covered by allow rule 1. See --full."))
         self.assertNotIn("risky", controls)
         mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
-        self.assertIn("2 approvals run without asking. We can't tell how risky they are.", mixed)
+        self.assertNotIn("how risky", mixed)
         self.assertIn("Run any code", mixed)
         self.assertNotIn(clear, mixed)
         agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')

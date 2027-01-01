@@ -53,7 +53,7 @@ class InterpreterSharing(SharingCase):
 
     # Why: #1761, #1827
     def test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox(self):
-        for spec in ("python3 scripts/check.py", "python3", "/bin/python3 *", "env python3 *", "py *"):
+        for spec in ("python3 scripts/check.py", "python3", "/bin/python3 *", "env python3 *", "py example.py *"):
             self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({spec})"))))
         for rule in ("Bash", "Bash(*)"):
             report = self.scan(dict(settings(rule), sandbox=LOCK))

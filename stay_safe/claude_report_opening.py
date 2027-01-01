@@ -38,12 +38,14 @@ def group_claude_findings(risks):
 def approval_summary(group, location):
     programs = []
     dropped = []
-    broad = all_commands = narrower = unclear = 0
+    broad = all_commands = powershell = narrower = unclear = 0
     for risk in group:
         notes = risk["configured_evidence"]
         program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
         if risk.get("_auto_code"):
             dropped.append(risk["entry"].rsplit(".", 1)[1])
+        elif "tool: PowerShell" in notes:
+            powershell += 1
         elif "broad: every command" in notes:
             all_commands += 1
         elif risk.get("_whole_program"):
@@ -66,6 +68,9 @@ def approval_summary(group, location):
     if all_commands:
         verb = "covers" if all_commands == 1 else "cover"
         lines.append(f"{all_commands} {verb} every Bash command.")
+    if powershell:
+        verb = "covers" if powershell == 1 else "cover"
+        lines.append(f"{powershell} {verb} every PowerShell command.")
     if narrower:
         noun = "rule" if narrower == 1 else "rules"
         lines.append(f"{narrower} narrower {noun}.")
