@@ -25,7 +25,7 @@
 ### Check specific settings
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
-- [See whether a file you select could be read and sent out](#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command)
+- [See whether a file you select could be read and sent out](#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command-or-message)
 - [See whether code you run could read your other projects](#see_if_code_could_read_other_projects-i-can-select-folders-beside-my-project-and-see-whether-code-run-in-it-could-read-them)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
 - [See how messages from other Claude Code sessions reach me](#see_how_other_sessions_reach_claude-i-see-what-claude-code-does-with-messages-from-my-other-sessions)
@@ -1511,7 +1511,7 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 
 - Codex commands that supply AWS, gateway or telemetry credentials are listed under Not checked, with advice to check I trust them. <!-- test_status.py::test_aws_credentials_name_each_unchecked_command, test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands -->
 
-## [see_if_a_selected_file_could_leave] I can select one project file and see whether each agent could read it and send it out by command.
+## [see_if_a_selected_file_could_leave] I can select one project file and see whether each agent could read it and send it out by command or message.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1908
 Tests: [tests/see_if_a_selected_file_could_leave/](../tests/see_if_a_selected_file_could_leave/)
 
@@ -1526,6 +1526,23 @@ Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_
 - Each agent and each selected config file keeps its own result. <!-- test_selected_file.py::test_agents_and_selected_config_files_keep_their_own_results -->
 - Every format and the rescan command call it "the selected file", and without `--fetch-data` the scan never opens it, starts a program or opens a socket. A discovered scan input that is the selected file is skipped and leaves the read step not decided, even when it was the agent's only config. SARIF keeps each row when a step is closed, and no format lists the selected file as a settings or config file. <!-- test_selected_file.py::test_every_format_calls_it_the_selected_file_and_never_opens_it, test_selected_file.py::test_a_selected_scan_input_stays_unopened, test_selected_file.py::test_sarif_keeps_each_row_when_a_step_is_closed_or_undecided, test_selected_file.py::test_the_selected_file_is_never_listed_as_a_settings_or_config_file, test_selected_file.py::test_a_skipped_only_codex_config_keeps_an_undecided_codex_row -->
 - The combined short screen fits 24 by 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
+
+### Claude Code message text
+Tests: [test_message_text.py](../tests/see_if_a_selected_file_could_leave/test_message_text.py)
+
+- When the selected file is skipped as a scan input, JSON and SARIF keep the message permissions with the read undecided. <!-- test_message_text.py::test_skipped_input_retains_message_identity_and_send_decision_in_json_and_sarif -->
+
+- Blocking email or GitHub comments leaves the other permission visible. Applying the suggested blocks removes the corresponding text warnings. <!-- test_message_text.py::test_blocking_one_message_permission_leaves_the_other_available, test_message_text.py::test_applying_the_suggested_deny_leaves_only_the_other_text_finding -->
+- Gmail replies and forwards need an existing message. A pull request reply needs an existing comment. <!-- test_message_text.py::test_replies_and_forward_have_separate_text_routes_with_prerequisites -->
+- A blocked or undecided read leaves the send permission visible without a disclosure warning. <!-- test_message_text.py::test_read_block_and_unknown_read_keep_the_send_permission_without_a_finding -->
+- A prompt leaves sending possible. A narrower block or unchecked rule leaves unrelated routes intact. <!-- test_message_text.py::test_user_prompt_and_narrow_deny_override_only_the_matching_project_grant -->
+- In supported modes, the configured mode decides whether an unlisted tool needs approval. A draft, read or unrelated grant does not authorize a send. <!-- test_message_text.py::test_mode_resolves_explicit_asks_and_tools_without_rules, test_message_text.py::test_draft_read_or_other_account_grants_do_not_authorize_sending -->
+- Outside the supported modes, the selected read and message send stay undecided. <!-- test_message_text.py::test_unsupported_modes_leave_the_whole_row_undecided_even_with_grants_or_denies -->
+- A matching decision hook leaves the message decision uncertain without changing unrelated tools. <!-- test_message_text.py::test_matching_hook_changes_just_the_message_decision -->
+- In supported modes a matching deny or ask wildcard overrides an approval. <!-- test_message_text.py::test_full_name_globs_override_matching_grants_across_servers -->
+- The tool permission must match a supported server in this scan. <!-- test_message_text.py::test_only_supported_operations_on_the_matching_enabled_server_count, test_message_text.py::test_a_user_server_needs_its_own_grant_and_separate_files_cannot_supply_it, test_message_text.py::test_pending_approval_custom_toolsets_and_conflicting_server_evidence -->
+- The combined screen keeps Claude's message choices beside the selected file, three actions and overflow. <!-- test_message_text.py::test_combined_screen_keeps_message_choices_three_actions_and_overflow, test_message_text.py::test_blocked_email_and_comment_fit_beside_remaining_replies_on_the_combined_screen, test_message_text.py::test_mixed_screen_with_sandbox_and_two_servers_preserves_the_full_detail -->
+- The reports distinguish Claude's decision from Gmail's default prompt and leave account access unchecked. <!-- test_message_text.py::test_formats_keep_text_routes_and_provider_checks_without_opening_the_file_or_network -->
 
 ## [see_if_code_could_read_other_projects] I can select folders beside my project and see whether code run in it could read them.
 Issue: https://github.com/chalkbadger/stay-safe/issues/1909

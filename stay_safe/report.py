@@ -3219,7 +3219,11 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
 
 def markdown(report, files=None, **options):
     text = harness_markdown(report, files, **options)
-    lines = [f"- {item['summary']}" for key in ("selected_file", "other_projects") for item in report.get(key, ())]
+    from . import message_text
+    selected = report.get("selected_file", ())
+    lines = [f"- {item['summary']}" for item in selected]
+    lines.extend(f"- {note}" for note in message_text.notes(selected))
+    lines.extend(f"- {item['summary']}" for item in report.get("other_projects", ()))
     if not lines:
         return text
     heading, _, rest = text.partition("\n\n")
@@ -3649,7 +3653,8 @@ def sarif_run(report):
             {"helpUri": url} if (url := source_link(report["provenance"]["source_revision"],
                                                     f"docs/rules.md#{SELECTED_FILE.id}")) else {})})
         results.append({"ruleId": SELECTED_FILE.id, "level": "note", "message": {"text": item["summary"]},
-                        "properties": {key: item[key] for key in ("agent", "source", "read", "send", "decision")
+                        "properties": {key: item[key] for key in ("agent", "source", "read", "send", "decision",
+                                                                  "provider", "tool", "rule", "provider_check")
                                        if key in item}})
     for item in report.get("other_projects", ()):
         rules.setdefault(OTHER_PROJECTS.id, {"id": OTHER_PROJECTS.id, **(

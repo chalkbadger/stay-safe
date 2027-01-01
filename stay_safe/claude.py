@@ -3814,6 +3814,19 @@ def blockable_servers(entries, coverage, private):
     return eligible
 
 
+def message_provider(server, transport):
+    headers = server.get("headers", {})
+    if transport != "http" or "headersHelper" in server or not isinstance(headers, dict):
+        return None
+    if any(key.lower().startswith("x-mcp-") and key.lower() != "x-mcp-readonly" for key in headers):
+        return None
+    if server.get("url") == "https://gmailmcp.googleapis.com/mcp/v1":
+        return "Gmail"
+    if server.get("url") == "https://api.githubcopilot.com/mcp/":
+        return "GitHub"
+    return None
+
+
 def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False, scope=None, helper_finding=False,
                 prefix="", **plugin):
     location = plugin_mcp_location(source) if "from_plugin" in plugin else ".claude.json" if scope else MCP_FILE
@@ -3884,6 +3897,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                **({"read_only": read_only} if read_only else {}),
                                "facts": {"configured_program": program and active, "mcp_label": label,
                                          "mcp_rejected": not active,
+                                         "message_provider": message_provider(server, transport) if "from_plugin" not in plugin else None,
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          **({"settings_dependencies": dependencies} if dependencies else {}),

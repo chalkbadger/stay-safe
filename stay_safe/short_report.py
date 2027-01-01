@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup, other_projects, selected_file
+from . import approval_decision, claude, claude_startup, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
@@ -560,7 +560,13 @@ def short_content(runs, startup="", crowded=False):
                 lines.extend(screen_rows(answer))
         lines.append(SESSION)
     for report, _ in runs:
-        for item in [*report.get("selected_file", ()), *report.get("other_projects", ())]:
+        selected = report.get("selected_file", ())
+        for item in selected:
+            if "provider" not in item:
+                lines.extend(screen_rows(item["summary"]))
+        for line in message_text.screen(selected):
+            lines.extend(screen_rows(line))
+        for item in report.get("other_projects", ()):
             lines.extend(screen_rows(item["summary"]))
     targets = {}
     covered = set()
@@ -811,6 +817,15 @@ def short_report(runs, args, crowded=False):
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
+    if len(screen) > 24 and any(item.get("provider") for report, _ in runs for item in report.get("selected_file", ())):
+        screen = list(filter(bool, screen))
+        if len(screen) > 24:
+            for report, _ in runs:
+                items = report.get("selected_file", ())
+                rows = [row for line in message_text.screen(items) for row in screen_rows(line)]
+                if rows and rows[0] in screen:
+                    index = screen.index(rows[0])
+                    screen[index:index + len(rows)] = message_text.compact(items)
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):

@@ -581,14 +581,16 @@ See the [Codex meanings](../harnesses/codex.md) for the configured boundary.
 
 ### Check one file you select
 
-To ask whether your agent could read one project file and send it out by command, name it from the project root:
+Claude Code scans also check whether the same file could leave as Gmail email, reply or forward text, a GitHub issue comment or a pull request reply. An enabled [supported server](../harnesses/claude-code.md#selected-file-in-message-text) can prompt even without an allow rule. Claude's decision is separate from Gmail's default confirmation. Actual service policy and account access are unchecked. Use `--full` for the tool rules to block, then rescan to see which routes remain.
+
+To check a file and see the separate command-network decision, name it from the project root:
 
 ```sh
 python3 -m stay_safe --records records/customers.csv
 python3 -m stay_safe --workspace /path/to/project --config /path/to/config.toml --records records/customers.csv
 ```
 
-The path must be relative, with no `..`, `~`, wildcard or trailing `/`, and name an existing regular file with no link on the way. stay-safe checks the path with `lstat` and never opens the file. Claude Code paths start at the folder you run in. Codex needs `--workspace DIR`, and its result speaks for commands only. With `--config` or `--rules`, add `--workspace`. With Claude Code, `--workspace` must name the folder you run in. A file you also pass as a scan input is refused, and a discovered input that is the selected file is skipped and listed under Not checked. Reports call it "the selected file" and leave out its path, and the rescan command shows `--records FILE`. For each agent, a line gives the read step, the send step through command network access and who decides. When both steps are open, a [`selected_file_disclosure`](rules.md#selected_file_disclosure) finding says how to close either. The Claude Code answer for who decides covers the network command only. A step stay-safe can't place is listed under Not checked.
+The path must be relative, with no `..`, `~`, wildcard or trailing `/`, and name an existing regular file with no link on the way. stay-safe checks the path with `lstat` and never opens the file. Claude Code paths start at the folder you run in. Codex needs `--workspace DIR`, and its result speaks for commands only. With `--config` or `--rules`, add `--workspace`. With Claude Code, `--workspace` must name the folder you run in. A file you also pass as a scan input is refused, and a discovered input that is the selected file is skipped and listed under Not checked. Reports call it "the selected file" and leave out its path, and the rescan command shows `--records FILE`. For each agent, a line gives the read step, the send step through command network access and who decides. When both steps are open, a [`selected_file_disclosure`](rules.md#selected_file_disclosure) finding says how to close either. A step stay-safe can't place is listed under Not checked.
 
 ### Check folders beside your project
 
