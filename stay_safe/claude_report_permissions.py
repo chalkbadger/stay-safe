@@ -92,6 +92,7 @@ class FeaturePushes:
         self.notes = []
         self.push_finding = None
         self.remaining_asks = {}
+        self.global_instructions = []
 
     def add_branch_check(self, revision):
         path = "docs/rules.md#check-github-branch-rules"
@@ -253,16 +254,24 @@ def bash_ask_notes(auto_sources, discovered, readers, changes, managed_only, ris
                    "kind": "setup note", "observations": [note], "facts": {}}
 
 
-def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False):
+def global_instruction_risks(entry, sources, competing_rules, mode=None, *, version_reported=False, covered=None,
+                             managed_only=False):
     custom_dir = bool(os.environ.get("CLAUDE_CONFIG_DIR"))
-    if any(competing_rules[source][2].intersection(claude.GLOBAL_INSTRUCTION_RULES)
+    if not managed_only and any(competing_rules[source][2].intersection(claude.GLOBAL_INSTRUCTION_RULES)
            for source in sources if source in competing_rules):
+        if covered is not None:
+            covered.append((entry, tuple(sources)))
         return []
     path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if custom_dir else claude.GLOBAL_INSTRUCTION_PATH
     ask = "Edit" if custom_dir else f"Edit({path})"
     prompt = "every file edit" if custom_dir else "Claude edits this file"
     outcome = f"to ask before {prompt}. Bash commands that run outside the sandbox can still change the file."
     advice = f"Add `{ask}` to `permissions.ask` in your user settings {outcome}"
+    change = {"_change_outcome": outcome, "_permission_change": ("user", "permissions.ask", [ask])}
+    if managed_only:
+        advice = (f"Ask your administrator to add `{ask}` to managed `permissions.ask` {outcome} "
+                  "The managed policy excludes local permission rules.")
+        change = {"_managed_advice": True}
     built_in = " in built-in auto mode" if mode is None else ""
     title = f"Claude can rewrite `{path}` without asking{built_in}."
     explanation = "Changing your global instructions can shape what later sessions follow as your instructions."
@@ -271,7 +280,7 @@ def global_instruction_risks(entry, sources, competing_rules, mode=None, *, vers
     return [{"rule": GLOBAL_INSTRUCTIONS.id, "entry": entry, "incidents": list(GLOBAL_INSTRUCTIONS.incidents),
              "title": title, "explanation": explanation, "advice": advice, "_mode": mode or "auto",
              "_export_notes": (READ_MODES[mode],) if mode else (),
-             "_change_outcome": outcome, "_permission_change": ("user", "permissions.ask", [ask])}]
+             **change}]
 
 
 NO_PUSH_INSTRUCTION = "no instruction not to push recognized"
@@ -954,7 +963,9 @@ def selected_default_risks(entries, gaps, competing_rules, built_in_auto, featur
         mode_risks = (auto_mode_command_risks(anchor, (source,), competing_rules, feature_pushes, can_run_unsandboxed=bool(state))
                       + peer_risks(anchor, (source,), entries, {}, None)
                       + host_risks(anchor, (source,), entries, gaps, {})
-                      + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state)))
+                      + global_instruction_risks(anchor, (source,), competing_rules, version_reported=bool(state),
+                                                   covered=feature_pushes.global_instructions,
+                                                   managed_only=feature_pushes.managed_only))
         if mode_risks and anchor not in entries:
             entries[anchor] = {"id": anchor, "source": source, "name": "permissions.defaultMode", "kind": "setting",
                                "observations": ["absent"], "facts": {}}
@@ -1103,10 +1114,14 @@ def auto_mode_risks(entries, gaps, discovered_files, sources_read, scopes, proje
         if explicit:
             global_mode = explicit["observations"][0]
             if global_mode != "bypassPermissions" or not bypass_turned_off(entries, sources):
-                mode_risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode)
+                mode_risks += global_instruction_risks(explicit["id"], sources, competing_rules, global_mode,
+                                                       covered=feature_pushes.global_instructions,
+                                                       managed_only=feature_pushes.managed_only)
         elif entry["name"] != "permissions.defaultMode" and not user_mode and built_in is None:
             mode_risks += global_instruction_risks(mode_anchor, sources, competing_rules,
-                                                   version_reported=bool(state or release))
+                                                   version_reported=bool(state or release),
+                                                   covered=feature_pushes.global_instructions,
+                                                   managed_only=feature_pushes.managed_only)
         if mode_risks and mode_anchor not in entries:
             entries[mode_anchor] = {"id": mode_anchor, "source": user, "name": "permissions.defaultMode",
                                     "kind": "setting", "observations": ["absent"], "facts": {}}

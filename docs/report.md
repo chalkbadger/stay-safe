@@ -177,6 +177,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `unrestricted_filesystem` |
 | 2 | Command approvals and file access | `legacy_sandbox_credential_reads` |
 | 2 | Command approvals and file access | `profile_credential_reads` |
+| 2 | Command approvals and file access | `other_project_reads` |
 | 2 | Command approvals and file access | `workspace_write_without_prompts` |
 | 2 | Command approvals and file access | `commands_without_prompts` |
 | 2 | Command approvals and file access | `codex_ai_approval_reviewer` |
@@ -220,6 +221,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `legacy_windows_managed_settings` |
 | 2 | Command approvals and file access | `broad_workspace_trust` |
 | 3 | Network access, credentials, and connected tools | `destructive_tools` |
+| 3 | Network access, credentials, and connected tools | `selected_file_disclosure` |
 | 3 | Network access, credentials, and connected tools | `network_access` |
 | 3 | Network access, credentials, and connected tools | `sandbox_allowed_domains` |
 | 3 | Network access, credentials, and connected tools | `unenforced_network_instruction` |
