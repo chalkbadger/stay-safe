@@ -1815,7 +1815,7 @@ class SettingsReader(Reader):
             decided = value if key == DISABLE_REMOTE else not value or self.scope in ("user", "managed")
             self.add([key], "setting", [str(value).lower()], {"remote_choice": available and decided})
 
-    def read(self, data):
+    def read(self, data, container_errors=None):
         self.web_settings = data
         if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
             self.gap(CLEANUP_PERIOD_GAP)
@@ -1859,6 +1859,13 @@ class SettingsReader(Reader):
         self.other_settings = others
         if not self.defer_permission_gaps:
             self.finish_usage_coverage(False)
+        if container_errors is not None:
+            container_errors.extend(self.container_errors)
+            for field, types in PROJECT_TYPES_5e3e9063eb6d.items():
+                if field in data and type(data[field]) not in types:
+                    container_errors.append(field)
+                    if not any(gap.startswith(f"{self.source}: {field} ") for gap in self.gaps):
+                        self.gap(f"{field} has the wrong type.")
         return self.entries, sorted(self.gaps, key=gap_order)
 
     def finish_usage_coverage(self, auto):
@@ -3561,14 +3568,7 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
                 command = item["serverCommand"]
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
-    if container_errors is not None:
-        for field, types in PROJECT_TYPES_5e3e9063eb6d.items():
-            if field in data and type(data[field]) not in types:
-                reader.gap(f"{field} has the wrong type.")
-                reader.container_errors += (field,)
-    result = reader.read(data)
-    if container_errors is not None:
-        container_errors.extend(reader.container_errors)
+    result = reader.read(data, container_errors)
     if private and reader.gaps and not reader.entries:
         inventory.record(outcome, "skipped", UNREADABLE)
         return result
