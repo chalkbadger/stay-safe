@@ -357,6 +357,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     memory_sources = set()
     settings_that_may_not_load = set()
     load_problems = {}
+    project_container_error = False
     if project_unread:
         load_problems[PROJECT_FOLDER_GAP] = (".claude/settings.json", None)
     settings_results, permission_readers = {}, {}
@@ -379,6 +380,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         problems = [gap for gap in missing if gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}")
                     or gap == f"{source}: {claude.CLEANUP_PERIOD_GAP}"]
         label = (discovered_files or {}).get(source) or source
+        project_container_error |= bool(containers)
         if problems or containers:
             settings_that_may_not_load.add(source)
             fields = [f"`{field}`" for field in ("cleanupPeriodDays", "httpProxyPort", "socksProxyPort")
@@ -1589,6 +1591,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
     report["_load_warning"] = warning
+    report["_project_container_error"] = project_container_error
     claude_decisions.label(report, discovered_files)
     return report
 

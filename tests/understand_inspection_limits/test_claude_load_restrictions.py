@@ -230,3 +230,12 @@ class LoadRestrictionTests(ConfigCase):
         self.assertIn("more like these", text)
         self.assertLessEqual(max(map(len, raw.splitlines())), 80)
         self.assertLessEqual(len(raw.splitlines()), 24)
+        self.shared.write_text(json.dumps({"permissions": {"allow": False, "ask": False, "deny": False},
+                                           "sandbox": {"filesystem": False}, "hooks": [], "enabledPlugins": []}),
+                               encoding="utf-8")
+        crowded = self.scan("--include-private", combined=True)
+        self.assertEqual(re.findall(r"^\d+\. .*", raw, re.M), re.findall(r"^\d+\. .*", crowded, re.M))
+        for part in ("permissions.allow", "sandbox.filesystem", "enabledPlugins", "more like these.", "Not checked:"):
+            self.assertIn(part, crowded)
+        self.assertLessEqual(max(map(len, crowded.splitlines())), 80)
+        self.assertLessEqual(len(crowded.splitlines()), 24)
