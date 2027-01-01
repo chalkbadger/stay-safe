@@ -106,3 +106,31 @@ class AutoContinue(ConfigCase):
         self.assertEqual(len(self.markdown_lines(shown)), 1)
         self.assertEqual(shown.splitlines()[2].split(",")[0], hidden.splitlines()[2].split(",")[0])
         self.assertNotIn("I73", section(shown, "Claude Code findings"))
+
+    # Why: #1935
+    def test_full_report_puts_the_reset_and_opt_out_after_spending_or_allowance_findings(self):
+        reminder = ('On a claude.ai subscription, an open interactive session can resume your task automatically '
+                    'after a usage limit resets unless you set `"autoContinueAtUsageLimit": false`.')
+        spending = "Check Claude Code spending: claude.ai/settings/usage or where you pay."
+        allowance = {"allow": ["Edit", "Bash(npm test)"]}
+        for mode in (None, "default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"):
+            with self.subTest(mode=mode):
+                permissions = {**allowance, "defaultMode": mode} if mode else allowance
+                report = self.scan({"permissions": permissions})
+                self.assertEqual(report.count(reminder), 1)
+                if spending in report:
+                    self.assertIn(f"{spending} {reminder}", report)
+                else:
+                    self.assertIn(f"\n\n{reminder}\n\n## Claude Code not checked", report)
+                self.assertEqual(len(self.markdown_lines(report)), 1)
+        auto = {"permissions": {"defaultMode": "auto"}, "autoContinueAtUsageLimit": True}
+        self.assertIn(f"{spending} {reminder}", self.scan(auto, {"autoContinueAtUsageLimit": False}))
+
+    # Why: #1935
+    def test_no_reminder_without_advice_or_a_positive_continuation_result(self):
+        for mode in ("default", "auto"):
+            user = {"permissions": {"defaultMode": mode, "allow": ["Bash(npm test)"]}}
+            for value in (False, "yes"):
+                self.assertNotIn("resume your task", self.scan({**user, "autoContinueAtUsageLimit": value}))
+            self.assertNotIn("resume your task", self.scan(user, {"autoContinueAtUsageLimit": True}))
+        self.assertNotIn("resume your task", self.scan({"permissions": {"defaultMode": "default"}}))
