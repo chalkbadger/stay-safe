@@ -15,6 +15,7 @@ GROUP_LABELS = ("Known worm commands", "Shell commands and permission mode", "Ne
                 "Claude Code release advisory")
 NOTE = "Claude Code combines settings from multiple files."
 USER_SETTINGS = "~/.claude/settings.json"
+NPM_CACHE = "Sandboxed `npm install` needs a writable cache. Add `cache=.npm-cache` to the project's `.npmrc`."
 BACKUP = "~/claude-settings-backup.json"
 
 
@@ -268,8 +269,9 @@ def paste_lines(report, files, multiple_settings, approvals, approval_steps):
     if any(key != "filesystem" for key in sandbox):
         costs.append("Sandboxing can stop tools or connections. Pushing and installing need allowed sites. "
                      "Bash can use an allowed registry for publishing, subject to other checks. "
-                     "On Linux with Claude Code 2.1.358, npm may need a writable cache. "
-                     "`git add -A` can fail even if staging by name works.")
+                     "On Linux with Claude Code 2.1.358, `git add -A` can fail even if staging by name works.")
+    if sandbox:
+        costs.append(NPM_CACHE)
     denies = permissions.get("deny", [])
     credentials = [name for name, rule in (("SSH", "Read(~/.ssh/**)"), ("AWS", "Read(~/.aws/**)")) if rule in denies]
     if credentials:

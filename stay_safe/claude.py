@@ -281,6 +281,8 @@ def unread_origin(plugin, origins):
 
 
 def open_folder(name, parent=None):
+    from .other_projects import FOLDERS
+    FOLDERS.check(name, parent)
     if os.name == "nt":
         from .windows_readers import checked_directory
 
@@ -615,7 +617,7 @@ def legacy_windows_policy_present(path, gaps):
     except FileNotFoundError:
         return False
     except OSError:
-        gaps.append(f"{path}: Could not check for a legacy policy file.")
+        gaps.append("Legacy Windows managed settings: Could not check for a legacy policy file.")
         return False
     return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
 
@@ -1740,6 +1742,7 @@ class SettingsReader(Reader):
     memory_configured = False
     defer_permission_gaps = False
     hooks_checked = True
+    container_errors = ()
 
     web_settings = {}
 
@@ -1969,6 +1972,8 @@ class SettingsReader(Reader):
 
     def permissions(self, value):
         table = self.table(value, "permissions")
+        if table is not value:
+            self.container_errors += ("permissions",)
         self.has_permission_rules = False
         misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
                      if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
@@ -2023,6 +2028,7 @@ class SettingsReader(Reader):
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
+                self.container_errors += (f"permissions.{key}",)
                 rule_gaps.append((f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.", False))
                 continue
             exception = last_read_exception(value) if key == "deny" else 0
@@ -2121,6 +2127,7 @@ class SettingsReader(Reader):
                 unchecked_rules[key] = (unchecked, git_example)
         rules = table.get("allow", [])
         if not isinstance(rules, list):
+            self.container_errors += ("permissions.allow",)
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
             rules = []
         for number, rule in enumerate(rules, 1):
@@ -2305,6 +2312,7 @@ class SettingsReader(Reader):
             return
         value = data["enabledPlugins"]
         if not isinstance(value, dict):
+            self.container_errors += ("enabledPlugins",)
             self.gap(PLUGINS_NOT_AN_OBJECT)
             return
         for position, (plugin, enabled) in enumerate(value.items(), 1):
@@ -2477,6 +2485,7 @@ class SettingsReader(Reader):
         from .project_launches import hook_command
 
         if not isinstance(value, dict):
+            self.container_errors += ("hooks",)
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
         found, problems = [], {}
@@ -2539,6 +2548,7 @@ class SettingsReader(Reader):
 
     def sandbox(self, value):
         if not isinstance(value, dict):
+            self.container_errors += ("sandbox",)
             self.gap("sandbox must be a table.")
             return
         network = value.get("network", {})
@@ -2555,6 +2565,7 @@ class SettingsReader(Reader):
         other_fields = set(value) - SANDBOX
         if "filesystem" in other_fields:
             if not isinstance(filesystem, dict):
+                self.container_errors += ("sandbox.filesystem",)
                 self.gap(SANDBOX_FILESYSTEM_OBJECT)
                 other_fields.remove("filesystem")
             elif filesystem.keys() == {"denyRead"}:
@@ -3005,6 +3016,10 @@ def mcp_matchable(matcher):
     return not isinstance(parsed, set) or any(name.startswith("mcp__") for name in parsed)
 
 
+def name_digest(name):
+    return hashlib.sha256(name.encode("utf-8")).hexdigest()
+
+
 def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
     kind = handler["type"]
     if "if" not in handler:
@@ -3021,7 +3036,12 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "invalid": (["matcher"] if matcher_bad else []) + list(bad),
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
+            **({"matches_startup": bool(matcher_coverage(matcher, "startup"))}
+               if event == "SessionStart" and kind == "command" else {}),
             "mcp_match": mcp_matchable(matcher),
+            "mcp_names": sorted(name_digest(name) for name in parsed if name.startswith("mcp__"))
+            if isinstance(parsed := parse_matcher(matcher), set) else None,
+            "receives": sorted(matcher_coverage(matcher, "Bash", "Read", "Edit", "Write", "WebFetch", "Agent")),
             **({"bash_match": parse_matcher(matcher) is None or bool(matcher_coverage(matcher, "Bash"))}
                if event == "PermissionRequest" else {}),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
@@ -3423,7 +3443,8 @@ def http_hook_allowlist_gap(entries, discovered):
 def read_file(path, source, *, discovered=False, fixing=False, private=False, scope=None, competing_rules=None, cloud=False,
               marketplaces=None, mode_omissions=None, mcp_denies=None,
               project_guard_sources=None, monitor_permissions=None, cloud_push_notes=None, memory_sources=None,
-              project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None):
+              project_folder=None, http_inputs=None, permission_readers=None, outcome=None, blocked_commands=None,
+              container_errors=None):
     reader = SettingsReader(source)
     reader.private = private
     reader.defer_permission_gaps = permission_readers is not None
@@ -3488,6 +3509,8 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
     result = reader.read(data)
+    if container_errors is not None:
+        container_errors.extend(reader.container_errors)
     if private and reader.gaps and not reader.entries:
         inventory.record(outcome, "skipped", UNREADABLE)
         return result
@@ -3805,6 +3828,19 @@ def blockable_servers(entries, coverage, private):
     return eligible
 
 
+def message_provider(server, transport):
+    headers = server.get("headers", {})
+    if transport != "http" or "headersHelper" in server or not isinstance(headers, dict):
+        return None
+    if any(key.lower().startswith("x-mcp-") and key.lower() != "x-mcp-readonly" for key in headers):
+        return None
+    if server.get("url") == "https://gmailmcp.googleapis.com/mcp/v1":
+        return "Gmail"
+    if server.get("url") == "https://api.githubcopilot.com/mcp/":
+        return "GitHub"
+    return None
+
+
 def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False, scope=None, helper_finding=False,
                 prefix="", **plugin):
     location = plugin_mcp_location(source) if "from_plugin" in plugin else ".claude.json" if scope else MCP_FILE
@@ -3875,6 +3911,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                **({"read_only": read_only} if read_only else {}),
                                "facts": {"configured_program": program and active, "mcp_label": label,
                                          "mcp_rejected": not active,
+                                         "message_provider": message_provider(server, transport) if "from_plugin" not in plugin else None,
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
                                          **({"settings_dependencies": dependencies} if dependencies else {}),
