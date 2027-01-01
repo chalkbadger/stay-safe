@@ -247,6 +247,12 @@ class OtherProjectTests(ConfigCase, ReportRuns):
             ("write limit is not a read block", {"sandbox": {**CLOSED, "filesystem": {"denyWrite": ["//<zq-trading>"]}}},
              DEFAULT, (TRADING,), [OPEN], []),
             ("whole Bash deny", {"permissions": {"deny": ["Bash"]}}, DEFAULT, (TRADING,), [("blocked", "allowed")], []),
+            ("dontAsk mode", {}, {"permissions": {"defaultMode": "dontAsk"}}, (TRADING,), [(UND, UND)],
+             [gap(1, "c"), gap(1, "f")]),
+            ("plan mode", {}, {"permissions": {"defaultMode": "plan"}}, (TRADING,), [(UND, UND)],
+             [gap(1, "c"), gap(1, "f")]),
+            ("unknown mode", {}, {"permissions": {"defaultMode": "zq-unknown"}}, (TRADING,), [(UND, UND)],
+             [gap(1, "c"), gap(1, "f")]),
             ("unreadable settings", "{not json", DEFAULT, (TRADING, CLIENTS), [(UND, UND), (UND, UND)],
              [gap(1, "c"), gap(1, "f"), gap(2, "c"), gap(2, "f")]),
         ]
