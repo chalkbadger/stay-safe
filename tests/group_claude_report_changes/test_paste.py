@@ -69,7 +69,6 @@ class Paste(ConfigCase):
         manifest.unlink()
         self.assertNotIn("cache=.npm-cache", scan().stdout)
 
-        # With the sandbox already on, only the filesystem rule needs adding.
         manifest.write_text("{}", encoding="utf-8")
         (home / ".claude/settings.json").write_text(json.dumps({"sandbox": SANDBOX}), encoding="utf-8")
         partial = scan()
