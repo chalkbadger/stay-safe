@@ -74,7 +74,7 @@ class PostingTools(ConfigCase):
             COMMENT + '.enabled=false\n' + APPROVE, 'apps.github.default_tools_enabled=false\n' + APPROVE,
             'apps.github.default_tools_approval_mode="approve"\n' + COMMENT + '.enabled=true',
             APPROVE.replace(COMMENT, 'apps.connector_0123456789abcdef0123456789abcdef.tools."github.add_comment_to_issue"'),
-            APPROVE.replace("approve", "auto"), APPROVE.replace("github", "other"),
+            "[profiles.secondary]\n" + APPROVE, APPROVE.replace("approve", "auto"), APPROVE.replace("github", "other"),
             APPROVE.replace("add_comment_to_issue", "post_comment"),
         ):
             with self.subTest(settings=settings):
@@ -101,6 +101,8 @@ class PostingTools(ConfigCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("Not checked: 1", result.stdout)
         self.check_warning(result.stdout, [EDIT])
+        self.assertIn("config-1", result.stdout.split(posting.WARNING)[1].split(EDIT)[0])
+        self.assertNotIn("config-2", result.stdout.split(posting.WARNING)[1].split(EDIT)[0])
 
     # Why: #1957
     def test_combined_discovery_keeps_three_actions_overflow_and_both_edits_on_screen(self):
@@ -122,4 +124,8 @@ class PostingTools(ConfigCase):
                 self.assertLessEqual(len(lines), 24)
                 self.assertLessEqual(max(map(len, lines)), 80)
         self.path.write_text(posting.BASE + posting.LIVE, encoding="utf-8")
-        self.assertNotIn(posting.WARNING, self.scan("--include-private").stdout)
+        separate = self.scan("--include-private")
+        self.assertEqual(separate.returncode, 0, separate.stderr)
+        self.assertIn("Live web search", separate.stdout)
+        self.assertIn("Claude: Publish code", separate.stdout)
+        self.assertNotIn(posting.WARNING, separate.stdout)

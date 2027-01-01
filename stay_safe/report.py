@@ -293,17 +293,26 @@ def search_posting(entries, risks, separate, rejected, requirements):
             if decision:
                 prompts[entry["id"]] = decision
     prompt_rows = {"_search_posting_prompts": prompts} if prompts else {}
-    approved = {entry["source"] for risk in risks if risk["rule"] == "automatic_tools"
-                and (entry := entries[risk["entry"]])["facts"].get("github_issue") == ""}
-    paired = [source for source in live if source in approved]
-    if not paired:
+    approved = {}
+    for risk in risks:
+        if risk["rule"] != "automatic_tools":
+            continue
+        entry = entries[risk["entry"]]
+        if entry["source"] in live and (tool := entry["facts"].get("github_posting")):
+            approved.setdefault(tool, set()).add(entry["source"])
+    if not approved:
         return {"_live_search": live, **prompt_rows}
-    lines = ["Live web results could influence what Codex posts through your GitHub account.",
-             'Set apps.github.tools.create_issue.approval_mode = "prompt" for review.',
-             'A reviewer can allow the post. Restore "approve" to undo.',
-             "Sign-in and posting were not checked."]
-    if separate:
-        lines.insert(0, "Live search and issue approval in " + ", ".join(paired) + ":")
+    lines = ["Live web results could influence what Codex posts through your GitHub account."]
+    for tool in sorted(approved, reverse=True):
+        if separate:
+            sources = ", ".join(source for source in live if source in approved[tool])
+            if tool == "create_issue" and len(approved) == 1:
+                lines.insert(0, f"Live search and issue approval in {sources}:")
+            elif f"In {sources}:" not in lines:
+                lines.append(f"In {sources}:")
+        lines.append(f'Set apps.github.tools.{tool}.approval_mode = "prompt" for review.')
+    lines.extend(['A reviewer can allow the post. Restore "approve" to undo.',
+                  "Sign-in and posting were not checked."])
     return {"search_posting": lines, **prompt_rows}
 
 
