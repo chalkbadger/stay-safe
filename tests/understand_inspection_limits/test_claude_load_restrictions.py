@@ -50,7 +50,7 @@ class LoadRestrictionTests(ConfigCase):
                     for sentence in (CAUTION, AUTHOR):
                         self.assertEqual(text.count(sentence), int(path == self.shared))
             path.write_text('{"permissions":{"defaultMode":"default"}}' if path == self.user else '{}', encoding="utf-8")
-            self.assertNotIn(LIMIT, self.scan(status=0))
+            self.assertNotIn(LIMIT, " ".join(self.scan(status=0).split()))
 
     # Why: #1947
     def test_multiple_corrections_identify_their_files_in_the_combined_screen_and_exports(self):
@@ -163,7 +163,7 @@ class LoadRestrictionTests(ConfigCase):
                 self.assertTrue(text.startswith(f"Claude Code may skip .claude/settings.json, {LIMIT}"), text)
                 self.assertIn(f"Fix or remove `{field}`, then rescan.", text)
         self.shared.write_text('{"enabledPlugins":{}}', encoding="utf-8")
-        self.assertNotIn(LIMIT, self.scan(status=0))
+        self.assertNotIn(LIMIT, " ".join(self.scan(status=0).split()))
 
     # Why: #1954
     def test_project_container_warning_in_full_reports_and_before_combined_actions(self):
@@ -187,7 +187,7 @@ class LoadRestrictionTests(ConfigCase):
     def test_project_local_container_warning_requires_private_inclusion(self):
         local = self.shared.with_name("settings.local.json")
         local.write_text('{"hooks":[]}', encoding="utf-8")
-        self.assertNotIn(LIMIT, self.scan())
+        self.assertNotIn(LIMIT, " ".join(self.scan().split()))
         text = " ".join(self.scan("--include-private").split())
         self.assertIn("Claude Code may skip .claude/settings.local.json", text)
         self.assertIn("Fix or remove `hooks`, then rescan.", text)
@@ -199,12 +199,12 @@ class LoadRestrictionTests(ConfigCase):
                      {"enabledPlugins": {"sample": []}}):
             with self.subTest(data=data):
                 self.shared.write_text(json.dumps(data), encoding="utf-8")
-                self.assertNotIn(LIMIT, self.scan())
+                self.assertNotIn(LIMIT, " ".join(self.scan().split()))
         self.shared.write_text('{"hooks":[]}', encoding="utf-8")
-        self.assertNotIn(LIMIT, self.scan("--config", str(self.shared)))
+        self.assertNotIn(LIMIT, " ".join(self.scan("--config", str(self.shared)).split()))
         self.shared.write_text("{}", encoding="utf-8")
         self.user.write_text('{"hooks":[]}', encoding="utf-8")
-        self.assertNotIn(LIMIT, self.scan())
+        self.assertNotIn(LIMIT, " ".join(self.scan().split()))
 
     # Why: #1954
     def test_project_container_error_leaves_a_deny_uncertain(self):
