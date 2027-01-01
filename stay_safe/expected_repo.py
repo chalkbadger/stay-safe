@@ -221,6 +221,8 @@ def result_line(report):
 
 def short_lines(runs):
     line = result_line(runs[0][0]) if runs else None
+    if line and GAP + ADDRESS in runs[0][0]["inspection_gaps"]:
+        return [line, "We check only plain https://github.com addresses.", ""]
     return [line, ""] if line else []
 
 

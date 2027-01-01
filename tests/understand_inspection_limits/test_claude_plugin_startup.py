@@ -98,7 +98,7 @@ class ClaudePluginStartupTests(StartupCase):
         self.assertIn("4 more like these.", message)
         self.assertIn("1 other approval runs without asking.", message)
         settings.write_text('{"permissions":{"defaultMode":"auto","allow":["Bash(git status)"]}}')
-        self.assertIn("Also found: 1 more.", self.startup(200))
+        self.assertIn("4 more like these. 1 other finding. Not checked: 2.", self.startup(200))
         self.assertIn("--full", message)
         self.assertIn("terminal", message)
         self.assertLessEqual(len(message), 1200)

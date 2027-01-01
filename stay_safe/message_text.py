@@ -145,9 +145,7 @@ def screen(items):
         else:
             choices = " ".join(f"{', '.join(tools)}: {decision}" for decision, tools in decisions.items())
             yield f"Claude: {provider} ({server}) {choices}"
-    if any(provider == "Gmail" for provider, _ in groups):
-        yield POLICY
-    elif groups:
+    if groups and all(provider != "Gmail" for provider, _ in groups):
         yield AUTHORITY
 
 
@@ -155,4 +153,5 @@ def compact(items):
     providers = list(dict.fromkeys(item["provider"] for item in items if "provider" in item))
     if providers:
         yield f"Claude: {', '.join(providers)} text permissions and decisions in --full."
-        yield POLICY if "Gmail" in providers else AUTHORITY
+        if "Gmail" not in providers:
+            yield AUTHORITY

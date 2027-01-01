@@ -133,7 +133,7 @@ class ShortReport(ConfigCase):
                 self.assertIn(f"{1 if status else 2} more like these", text)
                 self.assertIn(expected, text)
                 self.assertNotIn("didn't find anything risky", text)
-                self.assertIn("Codex CLI", text)
+                self.assertIn("This session may differ: check /status in Codex.", text.splitlines())
                 self.assertIn("/status", text)
                 self.assertEqual("Not checked:" in text, status == 2)
                 lines = (text + result.stderr).splitlines()
@@ -413,7 +413,7 @@ class ShortReport(ConfigCase):
                     text = result.stdout
                     self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertIn("Not checked: 2.", text)
-                    self.assertIn("Also found: 2 more.", text)
+                    self.assertIn("2 other findings." if combined else "Also found: 2 more.", text)
                     self.assertNotIn(app, text)
                     self.assertNotIn("Open a GitHub issue", text)
                     if combined:
@@ -751,7 +751,7 @@ class ShortReport(ConfigCase):
         self.assertIn("1. Claude: " + WORM, text)
         self.assertIn("5 risky things", text)
         self.assertIn("2 more like these", text)
-        self.assertIn("Also found: 2 more.", text)
+        self.assertIn("2 more like these. 2 other findings.", text)
         self.assertEqual(len(re.findall(r"^\d+\. ", text, re.M)), 3)
         self.assertIn("Claude: Merge a GitHub pull request", text)
         self.assertRegex(text, r"(?m)^Codex: Open a GitHub issue +prompt")
@@ -968,7 +968,8 @@ class ShortReport(ConfigCase):
                 heading = f"Your agent can do {actions} risky things without asking you:"
                 self.assertIn(heading, text)
                 self.assertIn(f"{actions - 3} more like these.", text)
-                self.assertIn(f"Also found: {other} more.", text)
+                noun = "finding" if other == 1 else "findings"
+                self.assertRegex(text, rf"(?m)^{actions - 3} more like these\. {other} other {noun}\.")
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                 self.assertEqual(text.count("Hook matches a known worm command"), 1)
                 self.assertIn(f"\n1. {worm_line(prefix)}\n", text)
@@ -1168,7 +1169,7 @@ class ShortReport(ConfigCase):
             self.assertLessEqual(max(map(len, run.stdout.splitlines())), 80)
 
     # Why: #1879
-    def test_chrome_gets_its_own_row_and_keeps_the_existing_edit_fallback(self):
+    def test_chrome_gets_its_own_row_and_keeps_the_edit(self):
         subprocess.run(["git", "init", "-q", "--template="], cwd=self.project, check=True, timeout=hang_guard())
         folder = self.home / ".claude"
         folder.mkdir()
@@ -1188,7 +1189,7 @@ class ShortReport(ConfigCase):
                 control = self.scan("--agent", "claude")
                 self.assertEqual(control.returncode, status)
                 self.assertNotIn("Chrome", control.stdout)
-                self.assertIn(f"Also found: {extra} more.", control.stdout)
+                self.assertIn("2 other findings." if mode == "auto" else f"Also found: {extra} more.", control.stdout)
                 self.assertIn("Back up once", control.stdout)
                 self.assertIn("Edit ~/.claude/settings.json", control.stdout)
                 self.assertIn("Rescan:", control.stdout)
@@ -1211,8 +1212,8 @@ class ShortReport(ConfigCase):
                     if line:
                         self.assertIn(line, run.stdout.splitlines())
                 if rows == 24:
-                    self.assertNotIn("Back up once", run.stdout)
-                    self.assertIn("To change these, see the steps in --full.", run.stdout)
+                    self.assertEqual(len(run.stdout.splitlines()), rows)
+                    self.assertEqual(run.stdout.split("Back up once")[1], control.stdout.split("Back up once")[1])
                 else:
                     self.assertEqual(len(run.stdout.splitlines()), rows + 1)
                     self.assertEqual(run.stdout.replace("Claude is set to use your signed-in Chrome.\n", ""),
@@ -1283,7 +1284,8 @@ class ShortReport(ConfigCase):
                 total = sum(len(json.loads(self.scan("--agent", agent, "--format", "json").stdout)["risks"])
                             for agent in agents)
                 hidden = re.search(r"^([0-9]+) more like these", short.stdout, re.M)
-                other = re.search(r"^Also found: ([0-9]+) more.", short.stdout, re.M)
+                pattern = r"more like these\. ([0-9]+) other findings?\." if hidden else r"^Also found: ([0-9]+) more\."
+                other = re.search(pattern, short.stdout, re.M)
                 unrated = re.search(r"^([0-9]+) other approval", short.stdout, re.M)
                 self.assertEqual(int(unrated[1]) if unrated else 0, int("claude" in agents))
                 self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows))

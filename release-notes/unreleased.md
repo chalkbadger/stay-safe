@@ -20,6 +20,7 @@
 - For opaque Codex connector IDs, the short report shows whether `github.create_issue` is set to approve or prompt and marks the service identity as unchecked.
 - In Claude Code auto mode, the full report now says who decides before subagents start and workflows run, and where to check Claude Code spending. The short report shows the same lines when it has room.
 - When an `Edit` rule protects `~/.claude/CLAUDE.md` in auto or bypass mode, Claude Code reports show whether the Edit tool asks you or is blocked, naming the rule at its settings file in the full report. Bash commands outside the sandbox keep their own warnings.
+- The short report explains what agents can read, send or post and groups the remaining counts. It names who reviews Codex sandbox requests and where to check the session. The full report keeps ordinary read details and posting steps and says when skipped local settings can change who decides.
 - Claude Code reports now point to the skill file where you can narrow or remove `allowed-tools` and explain when the approval clears.
 - The short report now shows when a local Codex `notify` program can receive your messages for the turn and the final reply.
 - Codex reports now show who answers requests to leave the sandbox, which commands can run without a request, and how to check the current session with `/status`.

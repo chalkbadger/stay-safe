@@ -14,7 +14,6 @@ BOTH = posting.BASE + posting.LIVE + posting.APPROVE + APPROVE
 
 
 def reports(report):
-    yield "short", posting.opening(report)
     for fmt in ("plain", "markdown", "html", "json", "sarif"):
         text = render(report, fmt)
         if fmt == "html":
@@ -33,6 +32,11 @@ class PostingTools(ConfigCase):
         self.project.mkdir()
         self.home = agent_home(self.root, codex=BOTH)
         self.path = self.home / ".codex/config.toml"
+
+    def check_short(self, text, expected):
+        self.assertEqual(text.splitlines().count(posting.SHORT), int(bool(expected)))
+        self.assertNotIn(".approval_mode =", text)
+        self.assertNotIn("Sign-in and posting were not checked.", text)
 
     def check_warning(self, text, expected):
         self.assertEqual(text.count(posting.WARNING), int(bool(expected)))
@@ -53,14 +57,15 @@ class PostingTools(ConfigCase):
                 config = posting.BASE + posting.LIVE + tools
                 self.path.write_text(config, encoding="utf-8")
                 for tool in changes:
-                    short = posting.opening(inspect([self.path]))
-                    edit = re.search(re.escape(tool) + r'\.approval_mode = "prompt"', short)
+                    full = render(inspect([self.path]))
+                    edit = re.search(re.escape(tool) + r'\.approval_mode = "prompt"', full)
                     self.assertIsNotNone(edit, tool)
                     config = config.replace(f'{tool}.approval_mode = "approve"', edit.group())
                     self.path.write_text(config, encoding="utf-8")
                 report = inspect([self.path])
                 control = inspect([self.config(config.replace("live", "cached"), "cached.toml")])
                 self.assertEqual(report["risks"], control["risks"])
+                self.check_short(posting.opening(report), remaining)
                 for fmt, text in reports(report):
                     with self.subTest(fmt=fmt):
                         self.check_warning(text, remaining)
@@ -79,18 +84,20 @@ class PostingTools(ConfigCase):
         ):
             with self.subTest(settings=settings):
                 report = inspect([self.config(posting.BASE + posting.LIVE + settings)])
-                self.assertNotIn(posting.WARNING, posting.opening(report))
+                self.assertNotIn(posting.SHORT, posting.opening(report))
         quoted = 'apps.github.default_tools_enabled=false\n[apps."github".tools."add_comment_to_issue"]\n'
         report = inspect([self.config(posting.BASE + posting.LIVE + quoted + 'enabled=true\napproval_mode="approve"')])
-        self.check_warning(posting.opening(report), [EDIT])
+        self.check_short(posting.opening(report), [EDIT])
+        self.check_warning(render(report), [EDIT])
 
     # Why: #1957
     def test_snapshot_labels_keep_edits_separate_and_an_unread_file_leaves_a_gap(self):
         first = self.config(posting.BASE + posting.LIVE, "a.toml")
         second = self.config(posting.BASE + APPROVE, "b.toml")
-        self.assertNotIn(posting.WARNING, posting.opening(inspect([first, second])))
+        self.assertNotIn(posting.SHORT, posting.opening(inspect([first, second])))
         first.write_text(posting.BASE + posting.LIVE + posting.APPROVE, encoding="utf-8")
         second.write_text(posting.BASE + posting.LIVE + APPROVE, encoding="utf-8")
+        self.check_short(posting.opening(inspect([first, second])), [posting.EDIT, EDIT])
         for fmt, text in reports(inspect([first, second])):
             with self.subTest(fmt=fmt):
                 warning = text.split(posting.WARNING)[-1].split("Sign-in and posting")[0]
@@ -100,12 +107,15 @@ class PostingTools(ConfigCase):
         result = self.scan("--config", str(second), "--config", str(self.root / "missing.toml"))
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("Not checked: 1", result.stdout)
+        self.check_short(result.stdout, [EDIT])
+        result = self.scan("--config", str(second), "--config", str(self.root / "missing.toml"), "--full")
+        self.assertEqual(result.returncode, 2, result.stderr)
         self.check_warning(result.stdout, [EDIT])
         self.assertIn("config-1", result.stdout.split(posting.WARNING)[1].split(EDIT)[0])
         self.assertNotIn("config-2", result.stdout.split(posting.WARNING)[1].split(EDIT)[0])
 
     # Why: #1957
-    def test_combined_discovery_keeps_three_actions_overflow_and_both_edits_on_screen(self):
+    def test_combined_discovery_keeps_three_actions_overflow_and_moves_both_edits_to_full(self):
         agent_home(self.root, claude=json.dumps({"permissions": {
             "defaultMode": "default", "allow": posting.CLAUDE_RULES,
         }}))
@@ -114,8 +124,10 @@ class PostingTools(ConfigCase):
             result = self.scan("--include-private", *args)
             self.assertEqual(result.returncode, 0, result.stderr)
             text = result.stdout
-            self.check_warning(text, [posting.EDIT, EDIT])
-            if not args:
+            if args:
+                self.check_warning(text, [posting.EDIT, EDIT])
+            else:
+                self.check_short(text, [posting.EDIT, EDIT])
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
                 for label in ("5 risky things", "Claude: Publish code", "Codex: Open a GitHub issue",
                               posting.SHARE, "2 more like these"):
@@ -128,4 +140,4 @@ class PostingTools(ConfigCase):
         self.assertEqual(separate.returncode, 0, separate.stderr)
         self.assertIn("Live web search", separate.stdout)
         self.assertIn("Claude: Publish code", separate.stdout)
-        self.assertNotIn(posting.WARNING, separate.stdout)
+        self.assertNotIn(posting.SHORT, separate.stdout)

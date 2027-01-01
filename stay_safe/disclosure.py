@@ -30,6 +30,31 @@ def result(agent, read, send, decision, source=None, how=None):
             "decision": decision, "summary": line, **({"_how": how} if how else {})}
 
 
+def screen(item):
+    agent = "Claude" if item["agent"] == "Claude Code" else "Codex"
+    if source := item.get("source"):
+        agent += f" ({source})"
+    decision = item["decision"]
+    if item["read"] == ALLOWED:
+        read = f"{agent} can read the selected file"
+        if decision == approval_decision.ALREADY_APPROVED:
+            return read + " and send it by command without asking you."
+        if decision == approval_decision.BLOCKED:
+            return read + " but can't send it by command."
+    elif item["read"] == BLOCKED:
+        read = f"{agent} can't read the selected file"
+    else:
+        read = f"We couldn't tell if {agent} can read the selected file"
+    send = {
+        approval_decision.ALREADY_APPROVED: "Sending by command is already approved.",
+        approval_decision.BLOCKED: "Sending by command is blocked.",
+        approval_decision.YOU: "You decide if a command can send it.",
+        approval_decision.AI: "Another AI decides if a command can send it.",
+        approval_decision.UNKNOWN: "We couldn't tell who decides about sending it by command.",
+    }
+    return f"{read}. {send[decision]}"
+
+
 def entry_id(snapshot=None):
     return f"{SOURCE}:{snapshot}" if snapshot else SOURCE
 

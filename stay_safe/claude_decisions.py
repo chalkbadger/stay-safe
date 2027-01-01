@@ -232,6 +232,17 @@ def label(report, files=None):
                                           deciding_hooks(report, None, files) + unread_evidence(report, None, files))
 
 
+def local_answer(report, risk):
+    check = risk.get("_who_check")
+    if not check or check[0] != ".claude/settings.local.json (not read)" or risk.get("_base_decision") == answers.UNKNOWN:
+        return False
+    source = risk["entry"].partition(":")[0]
+    if not report.get("_local_copy_advice") or report.get("_private_requested"):
+        return False
+    tools = risk_tools(risk)
+    return all(full == check[0] for record, full, _ in report["_deciding"][source] if receives(record, tools))
+
+
 def with_decision(risk):
     if "decision" not in risk or risk["rule"] in ("codex_ai_approval_reviewer", "commands_without_prompts"):
         return ""

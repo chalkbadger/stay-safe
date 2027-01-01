@@ -148,8 +148,12 @@ class ProjectTypes(LoadCase):
                     "1. Codex: Run any command anywhere on your computer no prompts or sandbox",
                     f"2. Claude: Share code {reason}",
                     f"3. Claude: Delete files {reason}"])
-                self.assertIn("7 more like these.", raw)
-                self.assertIn("Ordinary project reads with no matching rule: Already approved.", raw)
+                unchecked = 6 if private else 3
+                self.assertIn(f"7 more like these. 1 other finding. Not checked: {unchecked}.", raw.splitlines())
+                ordinary_reads = "Ordinary project reads with no matching rule: Already approved."
+                self.assertNotIn(ordinary_reads, raw)
+                full = self.scan(*(["--include-private"] if private else []), "--full", combined=True)
+                self.assertIn(f"- {ordinary_reads}", full.splitlines())
 
     # Why: #1965
     def test_dontask_keeps_loaded_rules_and_reopens_answers_that_depend_on_the_project(self):
