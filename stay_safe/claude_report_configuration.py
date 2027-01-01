@@ -777,14 +777,19 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
         for document in reversed(source.documents):
             if document.gap:
                 continue
-            path = managed_path_label(document.path)
             reader = claude.SettingsReader(f"{claude.MANAGED_POLICY_SOURCE}{len(readers) + 1}")
+            reader.discovered = True
             reader.web_settings = document.data
             reader.permissions({})
             for position, rule in approvals(document.data):
-                if web_command(rule) or rule in FETCH or (rule in supplemental and rule.startswith("Bash(")):
+                match = claude.RULE.fullmatch(rule)
+                if (web_command(rule) or rule in FETCH or rule in claude.POWERSHELL_ALL
+                        or rule in supplemental and rule.startswith("Bash(")
+                        or match and match[1] == "Bash" and (claude.destructive_approval(match[2])
+                            or claude.code_approval(rule) in (*claude.ADDITIONAL_RUNNERS, claude.PROJECT_PYTHON))
+                        or match and match[1] == "Read" and claude.read_home(match[2], True)):
                     reader.allow(position, rule)
-                elif (match := claude.RULE.fullmatch(rule)) and match[1] in ("Bash", "PowerShell") and match[2]:
+                elif match and match[1] in ("Bash", "PowerShell") and match[2]:
                     if credential := claude.approval_credential(match[2].strip().removesuffix(":*")):
                         reader.add(["permissions", "allow", str(position)], "allow rule",
                                    [f"tool: {match[1]}"], credential=credential)
@@ -799,7 +804,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
                     if key == MANAGED_BASH_AUTO_APPROVAL:
-                        managed_approval_path = path
+                        managed_approval_path = managed_path_label(document.path)
                         if not isinstance(sandbox[key], bool):
                             reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{labels[document.path]}: sandbox.{key}"))
                         continue
@@ -830,6 +835,9 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                         if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
                             continue
                         tool, specifier = match.groups()
+                        if key != "allow" and tool == "Read":
+                            for target in claude.credential_paths(tool, specifier, reader.scope, discovered=True):
+                                reader.file_blocks.append((key, number, tool, target))
                         anchor = reader.rule_scope(key, tool, specifier)
                         if anchor:
                             reader.write_paths.append(f"{number} {tool} ({anchor})")
@@ -856,9 +864,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
             usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
                      or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
             if (reader.has_deny or reader.entries or reader.gaps or reader.covered_commands or usage
-                    or any(rule in supplemental for _, rule in approvals(document.data))):
-                for entry in reader.entries:
-                    entry["configured_in"] = path
+                    or reader.file_allows or reader.file_blocks or any(rule in supplemental for _, rule in approvals(document.data))):
                 readers[document.path] = reader
     return readers, managed_approval_path
 

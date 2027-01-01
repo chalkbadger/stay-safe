@@ -526,8 +526,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                  for entry in entries if entry["kind"] == "MCP server"}
     version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
     release = claude_launcher.release_key(version) if version else None
-    if discovered:
-        claude.file_grants(permission_readers.values(), release)
     documents, resolution = [], None
     managed_bypass_path = None
     managed_readers, managed_approval_path = {}, None
@@ -569,6 +567,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
             resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked, managed_labels)
+    if discovered:
+        readers = list(managed_readers.values())
+        if not (resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
+            readers.extend(permission_readers.values())
+        claude.file_grants(readers, release)
+        for path, reader in managed_readers.items():
+            for entry in reader.entries:
+                entry["configured_in"] = managed_path_label(path)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
@@ -947,10 +953,11 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
-        if risk["rule"] == "saved_approval" and "tool: PowerShell" in entry["observations"]:
+        if (risk["rule"] == "saved_approval" and "tool: PowerShell" in entry["observations"]
+                and (note := claude.credential_note(entry["observations"]))):
             number = entry["name"].rsplit(".", 1)[1]
             risk["title"] = f"PowerShell allow rule {number}"
-            risk["explanation"] = f"Rule {number} in permissions.allow {claude.credential_note(entry['observations'])}."
+            risk["explanation"] = f"Rule {number} in permissions.allow {note}."
             continue
         if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
             risk["interpretation_source"] = source_link(revision, mcp_advisories.INTERPRETATION)
@@ -1267,6 +1274,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["advice"] = f"{kept} You can remove rule {number} from `permissions.allow` without lifting {block}."
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
+            elif "tool: PowerShell" in risk["configured_evidence"]:
+                risk["advice"] = WHAT["saved_approval", None]
             elif scope(risk) == "broad: every command":
                 reminder = bash_allowance_reminder(entry["source"], by_id, gaps, discovered_files, project_unread)
                 risk["_sandbox_reminder"] = reminder
