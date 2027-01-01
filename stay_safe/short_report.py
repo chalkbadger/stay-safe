@@ -790,7 +790,9 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 row += "  " + detail
         lines.append(row)
     if not startup and (names := financial_services.combined(report for report, _ in runs)):
-        lines.extend(screen_rows(financial_services.line(names)))
+        setup, limit = financial_services.line(names).split(". ", 1)
+        lines.extend(screen_rows(setup + "."))
+        lines.extend(screen_rows("    " + limit))
     if helpers and not startup:
         lines.extend(helper_lines(runs))
     return lines, targets, routes, bool(sandboxes)
