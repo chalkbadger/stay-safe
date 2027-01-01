@@ -7,7 +7,7 @@ from . import approval_decision as answers
 from . import claude_env, claude_web, disclosure, message_text, other_projects
 from .selected_file import absolute
 from .save import quote_path
-from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_instruction_state, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -1735,6 +1735,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["_who_check"] = hook
         if decision == answers.ALREADY_APPROVED and not proposal.locked:
             risk["advice"] += " To require approval for Node commands, add `Bash(node *)` to `permissions.ask`."
+    claude_instruction_state.add_states(report, feature_pushes.global_instructions, permission_readers, discovered_files,
+                                        unsupported_mode)
     disclosure.settle_claude(report, discovered_files)
     if messages:
         message_text.settle_routes(report, messages, discovered_files)

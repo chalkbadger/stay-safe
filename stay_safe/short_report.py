@@ -6,6 +6,7 @@ import sys
 
 from . import approval_decision, claude, claude_startup, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
+from .claude_instruction_state import TITLE as INSTRUCTION_STATE
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
@@ -350,6 +351,11 @@ def action_list(runs):
                 qualified[prefix + OPEN_ISSUE, state] = None
         gaps += len(report["inspection_gaps"]) + bool(report.get("auto_mode_script_scope"))
         local += len(LOCAL_COPY_GAPS.intersection(report["inspection_gaps"]))
+        for source, state, check in report.get("_instruction_states", ()):
+            snapshot = source.replace("settings-", "file ") + ": " if report["_selection_count"] > 1 else ""
+            qualified[prefix + snapshot + INSTRUCTION_STATE, state] = check and check[1]
+            if check:
+                checks[check[1]] = None
         if claude and report.get("_edit_tools"):
             title = "Claude: Edit files" if len(runs) > 1 else "Edit files"
             decision, check = report.get("_edit_decision", (None, None))
@@ -707,9 +713,11 @@ def short_content(runs, startup="", crowded=False):
         lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
     if qualified and lines and lines[-1]:
         lines.append("")
-    for title, state in qualified:
+    for (title, state), check in qualified.items():
         line = f"{title}  {state}"
         lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
+        if crowded and check:
+            lines.extend(screen_rows(f"Check {check}."))
     if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
         lines.extend(screen_rows(f"Check {checks[0]}."))
     if skill:
