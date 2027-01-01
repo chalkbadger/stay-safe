@@ -310,7 +310,7 @@ def search_posting(entries, risks, separate, rejected, requirements):
         if entry["source"] in live and (tool := entry["facts"].get("github_posting")):
             approved.setdefault(tool, set()).add(entry["source"])
     if not approved:
-        return {"_live_search": live, **prompt_rows}
+        return prompt_rows
     lines = ["Live web results could influence what Codex posts through your GitHub account."]
     for tool in sorted(approved, reverse=True):
         if separate:
