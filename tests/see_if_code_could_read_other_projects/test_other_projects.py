@@ -247,8 +247,7 @@ class OtherProjectTests(ConfigCase, ReportRuns):
             ("write limit is not a read block", {"sandbox": {**CLOSED, "filesystem": {"denyWrite": ["//<zq-trading>"]}}},
              DEFAULT, (TRADING,), [OPEN], []),
             ("whole Bash deny", {"permissions": {"deny": ["Bash"]}}, DEFAULT, (TRADING,), [("blocked", "allowed")], []),
-            ("dontAsk mode", {}, {"permissions": {"defaultMode": "dontAsk"}}, (TRADING,), [(UND, UND)],
-             [gap(1, "c"), gap(1, "f")]),
+            ("dontAsk mode", {}, {"permissions": {"defaultMode": "dontAsk"}}, (TRADING,), [SHUT], []),
             ("plan mode", {}, {"permissions": {"defaultMode": "plan"}}, (TRADING,), [(UND, UND)],
              [gap(1, "c"), gap(1, "f")]),
             ("unknown mode", {}, {"permissions": {"defaultMode": "zq-unknown"}}, (TRADING,), [(UND, UND)],
@@ -401,7 +400,7 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         self.assertEqual([(item["source"], item["commands"]) for item in report["other_projects"]],
                          [("config-1", "allowed"), ("config-2", UND)])
         self.assertEqual(self.own_gaps(report), [f"config-2: {gap(1, 'c')}"])
-        self.assertIn("Other project 1, Codex config-1: command read allowed.",
+        self.assertIn("Other project 1, Codex config-1: Commands: Already approved.",
                       self.run_cli(*args, "--format", "markdown").stdout)
 
     # Why: #1909
@@ -423,8 +422,8 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         self.settings(home, interview, {"permissions": {"deny": [DENY_TRADING]}})
         checkout = copy_checkout(self.root / "scanner")
         folders = os.pathsep.join(str(home / "work" / name) for name in (TRADING, CLIENTS))
-        expected = ["Other project 1, Claude Code: command read allowed. File-tool read blocked.",
-                    "Other project 2, Claude Code: command read allowed. File-tool read allowed."]
+        expected = ["Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: Blocked.",
+                    "Other project 2, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide."]
         for args in ((), ("--full",), ("--format", "markdown"), ("--format", "json"), ("--format", "sarif"),
                      ("--save",)):
             with self.subTest(args=args):
@@ -476,17 +475,17 @@ class OtherProjectTests(ConfigCase, ReportRuns):
             return run.stdout, lines
 
         output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}")
-        self.assertIn("Other project 1, Codex: command read allowed.", lines)
-        self.assertIn("Other project 1, Claude Code: command read allowed. File-tool read allowed.", lines)
+        self.assertIn("Other project 1, Codex: Commands: Already approved.", lines)
+        self.assertIn("Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.", " ".join(output.split()))
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
         self.assertIn("--workspace DIR --other-project ../NAME --full", output)
         output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}", "--other-project",
                                f"../{CLIENTS}")
-        for line in ("Other project 1, Codex: command read allowed.", "Other project 2, Codex: command read allowed.",
-                     "Other project 1, Claude Code: command read allowed. File-tool read allowed.",
-                     "Other project 2, Claude Code: command read allowed. File-tool read allowed."):
-            self.assertIn(line, lines)
+        for line in ("Other project 1, Codex: Commands: Already approved.", "Other project 2, Codex: Commands: Already approved.",
+                     "Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.",
+                     "Other project 2, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide."):
+            self.assertIn(line, " ".join(output.split()))
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
         self.assertIn("python3 -m stay_safe --workspace DIR --other-project ../N1 --other-project ../N2 --full",
@@ -494,9 +493,9 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         shutil.rmtree(home / ".codex")
         output, lines = screen("--other-project", f"../{TRADING}", "--other-project",
                                f"../{CLIENTS}")
-        for line in ("Other project 1, Claude Code: command read allowed. File-tool read allowed.",
-                     "Other project 2, Claude Code: command read allowed. File-tool read allowed."):
-            self.assertIn(line, lines)
+        for line in ("Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.",
+                     "Other project 2, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide."):
+            self.assertIn(line, " ".join(output.split()))
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertIn("--other-project ../N1 --other-project ../N2 --full", output)
 

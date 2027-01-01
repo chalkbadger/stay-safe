@@ -61,3 +61,30 @@ class RouteDecisions(ConfigCase):
             settings = {"permissions": {"defaultMode": "dontAsk", "allow": ["Bash"], "deny": deny}}
             output = " ".join(self.scan(settings, *BOTH[:2]).split())
             self.assertIn(f"Commands outside the sandbox: {answer} Read tool: Blocked.", output)
+
+    # Why: #1964
+    def test_a_possibly_skipped_project_deny_keeps_the_warning_and_leaves_decisions_open(self):
+        folder = self.project / ".claude"
+        folder.mkdir()
+        (folder / "settings.json").write_text('{"cleanupPeriodDays":"bad","permissions":{"deny":["Bash","Read"]}}',
+                                               encoding="utf-8")
+        settings = {"permissions": {"defaultMode": "default", "allow": ["Bash"]}}
+        report = json.loads(self.scan(settings, *BOTH[:2], "--format", "json"))
+        self.assertIn("other_project_reads", [risk["rule"] for risk in report["risks"]])
+        self.assertEqual(report["other_projects"][0]["summary"].count("We couldn't determine who decides."), 2)
+
+    # Why: #1964, harnesses/codex.md sandbox modes and permission profiles
+    def test_codex_snapshots_keep_ordinary_reads_separate_from_an_unresolved_profile(self):
+        first, second = self.home / "first.toml", self.home / "second.toml"
+        first.write_text('approval_policy="never"\nsandbox_mode="read-only"\n', encoding="utf-8")
+        second.write_text('approval_policy="never"\ndefault_permissions="named"\n[permissions.named]\n'
+                          'extends=":workspace"\n[permissions.named.filesystem]\n"~/work/trading"="deny"\n',
+                          encoding="utf-8")
+        args = ("--agent", "codex", "--workspace", ".", "--config", str(first))
+        self.assertIn(HINT, self.scan({}, *args))
+        data = json.loads(self.scan({}, *args, "--config", str(second), *BOTH, "--format", "json"))
+        rows = data["other_projects"]
+        self.assertEqual([row["source"] for row in rows], ["config-1", "config-1", "config-2", "config-2"])
+        self.assertEqual([row["commands"] for row in rows], ["allowed", "allowed", "not decided", "allowed"])
+        self.assertEqual([row["decisions"]["Commands"] for row in rows],
+                         ["Already approved."] * 2 + ["We couldn't determine who decides."] * 2)

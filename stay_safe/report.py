@@ -344,7 +344,7 @@ def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, sele
     return results
 
 
-def other_project_results(entries, rejected, gaps, risks, others, workspace, requested):
+def other_project_results(entries, decisions, rejected, gaps, risks, others, workspace, requested):
     if others is None:
         return []
     if workspace is None:
@@ -357,7 +357,9 @@ def other_project_results(entries, rejected, gaps, risks, others, workspace, req
     for source in requested or [None]:
         entry = found.get(source)
         routes = entry["facts"]["other_routes"] if entry else unknown
-        items = [other_projects.item("Codex", number, one, source if len(requested) > 1 else None)
+        decision = decisions.get(source, (approval_decision.UNKNOWN,))[0]
+        items = [other_projects.item("Codex", number, one, {"Commands": decision if one[other_projects.COMMANDS][0]
+                                    == disclosure.ALLOWED else approval_decision.UNKNOWN}, source if len(requested) > 1 else None)
                  for number, one in enumerate(routes, 1)]
         gaps.extend(other_projects.gaps(items, f"{source}: " if source else ""))
         if entry and (risk := other_projects.finding(items, other_projects.entry_id(source))):
@@ -573,7 +575,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             risk["explanation"] += " " + ENV_SCOPE
     risks.extend(policy_risks)
     selected_results = selected_file_results(entries, by_id, decisions, rejected_sources, gaps, risks, selected, workspace)
-    other_results = other_project_results(entries, rejected_sources, gaps, risks, others, workspace,
+    other_results = other_project_results(entries, decisions, rejected_sources, gaps, risks, others, workspace,
                                           [f"config-{index}" for index in range(1, len(paths) + 1)])
     entries = [entry for entry in entries if entry["kind"] not in (SELECTED_KIND, other_projects.KIND)]
     contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
@@ -609,6 +611,9 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         overrides += ", managed policies"
     scope[scope.index(MANAGED_POLICY_SCOPE)] = overrides + RUNTIME_SCOPE
     return {"format_version": 3, "harness": "Codex", "provenance": provenance,
+            "_broad_reads": any(risk["rule"] in ("unrestricted_filesystem", LEGACY_CREDENTIAL_READS.id, PROFILE_CREDENTIAL_READS.id)
+                                and decisions.get(risk["entry"].partition(":")[0], (None,))[0] == approval_decision.ALREADY_APPROVED
+                                for risk in risks),
             "_project_files": project_files,
             **search_posting(by_id, risks, len(paths) > 1, rejected_sources, system_requirements),
             **({"selected_file": selected_results} if selected is not None else {}),

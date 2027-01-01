@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import stat
 
-from . import claude, codex_permissions, disclosure
+from . import approval_decision as answers, claude, claude_asks, claude_decisions, codex_permissions, disclosure
 from .disclosure import ALLOWED, BLOCKED, UNDECIDED
 from .rules import OTHER_PROJECTS
 from .selected_file import WILDCARDS, SelectedInput, absolute, covers, glob_match, parts
@@ -205,17 +205,56 @@ def numbers(projects):
     return f"other projects {', '.join(map(str, projects[:-1]))} and {projects[-1]}"
 
 
-def summary(agent, number, commands, file_tools=None, source=None):
+def claude_item(number, layers, locked, folder, cwd, user, home, unread, mode, hooks, release):
+    def reads(settings):
+        return claude_routes(settings, locked, folder, cwd, user, home, unread=unread, placed=[])
+
+    routes = reads(layers)
+    rules = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
+    switches = disclosure.sandbox_switches(layers)
+    sandbox = switches.get("enabled") is True
+    ordinary = answers.AI if mode == "auto" else answers.YOU
+    decisions = {}
+
+    def decide(label, tool, state, approved, ask):
+        if state != ALLOWED:
+            decisions[label] = answers.BLOCKED if state == BLOCKED else answers.UNKNOWN
+            return
+        base = answers.ALREADY_APPROVED if mode == "bypassPermissions" or approved and not ask else ordinary
+        if type(approved) is not bool and mode != "bypassPermissions":
+            base = answers.UNKNOWN
+        decisions[label] = claude_decisions.settle(base, [tool], hooks, mode)[0]
+
+    bash = disclosure.whole_bash_denied(rules, "allow")
+    ask = disclosure.whole_bash_denied(rules, "ask")
+    if sandbox:
+        required = {"sandbox": {"allowUnsandboxedCommands": False, "failIfUnavailable": True}}
+        inside = reads([*layers, ("project", required)])
+        auto = next((data["sandbox"]["autoAllowBashIfSandboxed"] for _, data in reversed(layers)
+                     if "autoAllowBashIfSandboxed" in disclosure.table(data.get("sandbox"))),
+                    claude_asks.sandbox_auto(layers, release) if release else None)
+        decide("Commands in the sandbox", "Bash", inside[COMMANDS][0], bash or auto, ask)
+    if not sandbox or switches.get("allowUnsandboxedCommands") is not False:
+        decide("Commands outside the sandbox", "Bash", routes[COMMANDS][0], bash, ask)
+
+    if set(decisions.values()) == {answers.BLOCKED}:
+        routes[COMMANDS] = BLOCKED, None
+
+    def read(key):
+        return disclosure.read_rules(rules, key, "Read", disclosure.bases(cwd, user), folder + (INSIDE,), home, [])[0]
+    decide("Read tool", "Read", routes[FILE_TOOLS][0], folder and read("allow"), folder and read("ask"))
+    if decisions["Read tool"] == answers.BLOCKED:
+        routes[FILE_TOOLS] = BLOCKED, None
+    return item("Claude Code", number, routes, decisions)
+
+
+def item(agent, number, routes, decisions, source=None):
     label = f"{agent} {source}" if source else agent
-    line = f"Other project {number}, {label}: command read {commands}."
-    return line + (f" File-tool read {file_tools}." if file_tools is not None else "")
-
-
-def item(agent, number, routes, source=None):
+    summary = " ".join(f"{route}: {answer}" for route, answer in decisions.items())
     commands, file_tools = routes[COMMANDS][0], routes.get(FILE_TOOLS, (None,))[0]
     return {"agent": agent, **({"source": source} if source else {}), "project": number, COMMANDS: commands,
             **({FILE_TOOLS: file_tools} if file_tools is not None else {}),
-            "summary": summary(agent, number, commands, file_tools, source), "_routes": routes}
+            "summary": f"Other project {number}, {label}: {summary}", "decisions": decisions, "_routes": routes}
 
 
 def entry_id(snapshot=None):

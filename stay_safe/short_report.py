@@ -631,6 +631,8 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             lines.extend(screen_rows(line))
         for item in report.get("other_projects", ()):
             lines.extend(screen_rows(item["summary"]))
+    if any(report.get("_broad_reads") and "other_projects" not in report for report, _ in runs):
+        lines.extend(["Commands can read projects beside this one without asking.", "Check a folder with --other-project ../NAME."])
     targets = {}
     covered = set()
     counts = lines
@@ -907,6 +909,8 @@ def short_screen(runs, args, crowded=False, helpers=True):
         del lines[lines.index(edit_start) - 1]
         footer -= 1
         screen = gateway_screen(routes, lines)
+    if len(screen) > 24 and len(runs) > 1 and any(report.get("_broad_reads") for report, _ in runs):
+        screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, ORDINARY_READS, f"Codex file: {ORDINARY_READS}")])
     if len(screen) > 24 and any(report.get("sandbox_decisions") for report, _ in runs):
         screen = list(filter(bool, screen))
         if len(screen) > 24 and SESSION in screen:
@@ -935,7 +939,8 @@ def short_screen(runs, args, crowded=False, helpers=True):
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
         return short_screen(runs, args, crowded=True, helpers=helpers)
-    if len(screen) > 24 and any(report.get("_project_container_error") for report, _ in runs):
+    if len(screen) > 24 and any(report.get("_project_container_error") or report.get("other_projects")
+                                 or report.get("_broad_reads") for report, _ in runs):
         screen = list(filter(bool, screen))
         for index in range(len(screen) - 1, 0, -1):
             if len(screen) <= 24:
