@@ -630,7 +630,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         for line in message_text.screen(selected):
             lines.extend(screen_rows(line))
         for item in report.get("other_projects", ()):
-            lines.extend(screen_rows(item["summary"]))
+            lines.extend(screen_rows(other_projects.screen(item)))
     if any(report.get("_broad_reads") and "other_projects" not in report for report, _ in runs):
         lines.extend(["Commands can read projects beside this one without asking.", "Check a folder with --other-project ../NAME."])
     targets = {}

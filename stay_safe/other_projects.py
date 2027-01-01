@@ -205,14 +205,22 @@ def numbers(projects):
     return f"other projects {', '.join(map(str, projects[:-1]))} and {projects[-1]}"
 
 
-def claude_item(number, layers, locked, folder, cwd, user, home, unread, mode, hooks, release):
-    def reads(settings):
-        return claude_routes(settings, locked, folder, cwd, user, home, unread=unread, placed=[])
+def claude_item(number, layers, possible, locked, folder, cwd, user, home, unread, mode, hooks, release):
+    variants = [layers] if len(possible) == len(layers) else [layers, possible]
+    if len(possible) > len(layers) + 1:
+        variants.extend([pair for pair in possible if pair in layers or pair is chosen]
+                        for chosen in possible if chosen not in layers)
 
-    routes = reads(layers)
+    def reads(extra=()):
+        results = [claude_routes([*group, *extra], locked, folder, cwd, user, home, unread=unread, placed=[])
+                   for group in variants]
+        exposure = (BLOCKED, UNDECIDED, ALLOWED)
+        return {route: max((row[route] for row in results), key=lambda entry: exposure.index(entry[0]))
+                for route in (COMMANDS, FILE_TOOLS)}
+
+    routes = reads()
     rules = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
-    switches = disclosure.sandbox_switches(layers)
-    sandbox = switches.get("enabled") is True
+    switches = [disclosure.sandbox_switches(group) for group in variants]
     decisions = {}
 
     def decide(label, tool, state, approved, ask):
@@ -220,21 +228,30 @@ def claude_item(number, layers, locked, folder, cwd, user, home, unread, mode, h
             decisions[label] = answers.BLOCKED if state == BLOCKED else answers.UNKNOWN
             return
         ordinary = answers.AI if mode == "auto" else answers.YOU
-        base = answers.ALREADY_APPROVED if mode == "bypassPermissions" or approved and not ask else ordinary
-        if type(approved) is not bool and mode != "bypassPermissions":
+        base = answers.ALREADY_APPROVED if mode == "bypassPermissions" or approved else ordinary
+        if ask:
+            base = answers.YOU
+        elif type(approved) is not bool and mode != "bypassPermissions":
             base = answers.UNKNOWN
         decisions[label] = claude_decisions.settle(base, [tool], hooks, mode)[0]
 
     bash = disclosure.whole_bash_denied(rules, "allow")
-    ask = disclosure.whole_bash_denied(rules, "ask")
-    if sandbox:
+    permissions = [data for _, data in rules]
+    ask = claude_decisions.limiting("Bash(*)", permissions) == "ask"
+    if mode == "dontAsk" and not bash and any(rule.startswith("Bash(") and not claude_decisions.limiting(rule, permissions)
+                                              for data in permissions for _, rule in claude_decisions.approvals(data)):
+        bash = None
+    if any(s.get("enabled") is True for s in switches):
         required = {"sandbox": {"allowUnsandboxedCommands": False, "failIfUnavailable": True}}
-        inside = reads([*layers, ("project", required)])
+        inside = reads([("project", required)])
         auto = next((data["sandbox"]["autoAllowBashIfSandboxed"] for _, data in reversed(layers)
                      if "autoAllowBashIfSandboxed" in disclosure.table(data.get("sandbox"))),
                     claude_asks.sandbox_auto(layers, release) if release else None)
-        decide("Commands in the sandbox", "Bash", inside[COMMANDS][0], bash or auto, ask)
-    if not sandbox or switches.get("allowUnsandboxedCommands") is not False:
+        approved = bash if auto is False else bash or auto
+        decide("Commands in the sandbox", "Bash", inside[COMMANDS][0], approved, ask)
+        if ask and auto is not False and inside[COMMANDS][0] == ALLOWED:
+            decisions["Commands in the sandbox"] = answers.UNKNOWN
+    if any(s.get("enabled") is not True or s.get("allowUnsandboxedCommands") is not False for s in switches):
         decide("Commands outside the sandbox", "Bash", routes[COMMANDS][0], bash, ask)
 
     if mode == "dontAsk" and set(decisions.values()) == {answers.BLOCKED}:
@@ -255,6 +272,26 @@ def item(agent, number, routes, decisions, source=None):
     return {"agent": agent, **({"source": source} if source else {}), "project": number, COMMANDS: commands,
             **({FILE_TOOLS: file_tools} if file_tools is not None else {}),
             "summary": f"Other project {number}, {label}: {summary}", "decisions": decisions, "_routes": routes}
+
+
+def screen(row):
+    label = f"Other project {row['project']}"
+    choices = row["decisions"]
+    if "Commands" in choices:
+        source = "Codex " + row["source"] if "source" in row else "Codex"
+        if choices["Commands"] == answers.UNKNOWN:
+            return f"{source}, project {row['project']}: {answers.UNKNOWN} Check read rules."
+        return f"{label}: {source} commands can read it without asking you."
+    if set(choices.values()) == {answers.BLOCKED}:
+        return f"{label}: blocked for Claude's commands and its Read tool."
+    inside = choices.get("Commands in the sandbox")
+    outside = choices.get("Commands outside the sandbox")
+    if choices["Read tool"] == outside == answers.YOU and inside in (answers.ALREADY_APPROVED, answers.BLOCKED):
+        action = "can read it without asking you" if inside == answers.ALREADY_APPROVED else "can't read it in the sandbox"
+        return f"{label}: Claude's commands {action}. Outside the sandbox they ask first, and so does its Read tool."
+    if answers.UNKNOWN in choices.values():
+        return row["summary"] + " Check Claude's permissions and sandbox settings."
+    return row["summary"]
 
 
 def entry_id(snapshot=None):

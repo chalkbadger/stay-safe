@@ -44,7 +44,7 @@ class RouteDecisions(ConfigCase):
         self.assertIn("[Read your other projects]", approved.split(heading, 1)[1].split("\n## ", 1)[0])
         open_route = "Commands in the sandbox: Already approved."
         for answer in (open_route, "Commands in the sandbox: Blocked."):
-            output = " ".join(self.scan(settings, *BOTH).split())
+            output = self.scan(settings, *BOTH, "--format", "markdown")
             self.assertIn(f"Other project 1, Claude Code: {answer} {ASK}", output)
             self.assertIn(f"Other project 2, Claude Code: {open_route} {ASK}", output)
             sandbox["filesystem"] = {"denyRead": ["~/work/trading"]}
@@ -57,7 +57,7 @@ class RouteDecisions(ConfigCase):
         self.assertIn("Read(//FOLDER/**)", full)
         settings["permissions"]["deny"] = ["Read(~/work/trading/**)"]
         sandbox.update(failIfUnavailable=True, allowUnsandboxedCommands=False)
-        output = " ".join(self.scan(settings, *BOTH).split())
+        output = self.scan(settings, *BOTH, "--format", "markdown")
         self.assertIn("Other project 1, Claude Code: Commands in the sandbox: Blocked. Read tool: Blocked.", output)
         self.assertIn(f"Other project 2, Claude Code: {open_route} Read tool: You decide.", output)
 
@@ -65,7 +65,7 @@ class RouteDecisions(ConfigCase):
     def test_dontask_respects_saved_approval_and_denial(self):
         for deny, answer in (([], "Already approved."), (["Bash"], "Blocked.")):
             settings = {"permissions": {"defaultMode": "dontAsk", "allow": ["Bash"], "deny": deny}}
-            output = " ".join(self.scan(settings, *BOTH[:2]).split())
+            output = self.scan(settings, *BOTH[:2], "--format", "markdown")
             self.assertIn(f"Commands outside the sandbox: {answer} Read tool: Blocked.", output)
 
     # Why: #1964
@@ -90,6 +90,8 @@ class RouteDecisions(ConfigCase):
         self.assertIn(HINT, self.scan({}, *args))
         selection = (*args, "--config", str(second), *BOTH)
         output = self.scan({}, *selection)
+        self.assertIn("Other project 1: Codex config-1 commands can read it without asking you.", output)
+        self.assertIn("Codex config-2, project 1: We couldn't determine who decides. Check read rules.", output)
         self.assertLessEqual(len(output.splitlines()), 24, output)
         self.assertLessEqual(max(map(len, output.splitlines())), 80, output)
         data = json.loads(self.scan({}, *selection, "--format", "json"))
@@ -98,3 +100,62 @@ class RouteDecisions(ConfigCase):
         self.assertEqual([row["commands"] for row in rows], ["allowed", "allowed", "not decided", "allowed"])
         self.assertEqual([row["decisions"]["Commands"] for row in rows],
                          ["Already approved."] * 2 + ["We couldn't determine who decides."] * 2)
+
+    # Why: #1964
+    def test_possible_reopening_keeps_the_sandbox_decision_open(self):
+        folder = self.project / ".claude"
+        folder.mkdir()
+        sandbox = {**AUTO, "filesystem": {"denyRead": ["~/work/trading"]}}
+        settings = {"permissions": {"defaultMode": "default"}, "sandbox": sandbox}
+        reopen = {"sandbox": {"filesystem": {"allowRead": ["~/work/trading"]}}}
+        invalid = {"cleanupPeriodDays": "bad"}
+        unknown = "We couldn't determine who decides."
+        for fixed in (False, True):
+            if fixed:
+                sandbox.update(allowUnsandboxedCommands=False, failIfUnavailable=True)
+                settings["permissions"]["deny"] = ["Read(~/work/trading/**)"]
+            for project, expected in (({**invalid, **reopen}, unknown), (reopen, unknown), (invalid, "Blocked.")):
+                with self.subTest(fixed=fixed, project=project):
+                    (folder / "settings.json").write_text(json.dumps(project), encoding="utf-8")
+                    report = json.loads(self.scan(settings, *BOTH[:2], "--format", "json"))
+                    if "cleanupPeriodDays" in project:
+                        self.assertIn("cleanupPeriodDays", str(report["inspection_gaps"]))
+                    row, = report["other_projects"]
+                    self.assertEqual(row["decisions"]["Commands in the sandbox"], expected)
+
+    # Why: #1964
+    def test_dontask_scoped_approval_is_not_a_whole_command_block(self):
+        for allow, expected in (([], "Blocked."), (["Bash(cat *)"], "We couldn't determine who decides.")):
+            settings = {"permissions": {"defaultMode": "dontAsk", "allow": allow}}
+            report = json.loads(self.scan(settings, *BOTH[:2], "--format", "json"))
+            row, = report["other_projects"]
+            self.assertEqual(row["decisions"]["Commands outside the sandbox"], expected)
+            if allow:
+                output = " ".join(self.scan(settings, *BOTH[:2]).split())
+                self.assertIn("We couldn't determine who decides.", output)
+                self.assertIn("Check Claude's permissions and sandbox settings.", output)
+
+    # Why: #1964
+    def test_matching_read_ask_precedes_bypass(self):
+        for ask, expected in (([], "Already approved."), (["Read(~/work/trading/**)"], "You decide.")):
+            settings = {"permissions": {"defaultMode": "bypassPermissions", "ask": ask}}
+            report = json.loads(self.scan(settings, *BOTH, "--format", "json"))
+            trading, clients = report["other_projects"]
+            self.assertEqual(clients["decisions"]["Read tool"], "Already approved.")
+            self.assertEqual(trading["decisions"]["Read tool"], expected)
+
+    # Why: #1964
+    def test_plain_claude_sibling_sentences(self):
+        sandbox = dict(AUTO)
+        settings = {"permissions": {"defaultMode": "default"}, "sandbox": sandbox}
+        fallback = "Outside the sandbox they ask first, and so does its Read tool."
+        for state, answer in enumerate((f"Claude's commands can read it without asking you. {fallback}",
+                                        f"Claude's commands can't read it in the sandbox. {fallback}",
+                                        "blocked for Claude's commands and its Read tool.")):
+            with self.subTest(state=state):
+                if state == 1:
+                    sandbox["filesystem"] = {"denyRead": ["~/work/trading"]}
+                if state == 2:
+                    settings["permissions"]["deny"] = ["Read(~/work/trading/**)"]
+                    sandbox.update(allowUnsandboxedCommands=False, failIfUnavailable=True)
+                self.assertIn(f"Other project 1: {answer}", " ".join(self.scan(settings, *BOTH).split()))

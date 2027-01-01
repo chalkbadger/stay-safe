@@ -1700,6 +1700,10 @@ Tests: [test_other_projects.py](../tests/see_if_code_could_read_other_projects/t
 
 - When commands can read neighboring projects without asking, I see how to check one with `--other-project ../NAME`. <!-- test_route_decisions.py::test_plain_hint_needs_unprompted_reads, test_route_decisions.py::test_codex_snapshots_keep_ordinary_reads_separate_from_an_unresolved_profile -->
 - After I restrict one folder, I see who decides for commands inside and outside the sandbox and for the Read tool, with the remaining prompts kept out of the list of unprompted reads. <!-- test_route_decisions.py::test_restricting_one_folder_leaves_other_routes_visible -->
+- I can see whether the sandbox restriction worked without losing sight of the routes that still ask. <!-- test_route_decisions.py::test_plain_claude_sibling_sentences -->
+- A matching Read ask still prompts me in bypass mode. <!-- test_route_decisions.py::test_matching_read_ask_precedes_bypass -->
+- In `dontAsk` a scoped approval leaves the general command decision open. <!-- test_route_decisions.py::test_dontask_scoped_approval_is_not_a_whole_command_block -->
+- When a file Claude might skip could reopen a folder, I see the sandbox decision left open. <!-- test_route_decisions.py::test_possible_reopening_keeps_the_sandbox_decision_open -->
 - In `dontAsk` I can tell which commands are already approved and which are blocked. <!-- test_route_decisions.py::test_dontask_respects_saved_approval_and_denial -->
 - When Claude Code might skip a project deny, I still see the warning with the decisions left open. <!-- test_route_decisions.py::test_a_possibly_skipped_project_deny_keeps_the_warning_and_leaves_decisions_open -->
 - When I select two Codex configurations, I see the command decision from each file for the folder. <!-- test_route_decisions.py::test_codex_snapshots_keep_ordinary_reads_separate_from_an_unresolved_profile -->

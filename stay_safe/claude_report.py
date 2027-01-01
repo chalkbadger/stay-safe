@@ -365,14 +365,15 @@ def selected_file_result(place, readers, scopes, resolution, hosted, discovered_
 
 def other_project_items(others, place, readers, scopes, resolution, discovered_files, gaps, sources_read,
                         project_unread, may_not_load, implicit_auto, uncertain_mode, hooks, release, hosted):
-    layers, locked = selected_layers({k: r for k, r in readers.items() if k not in may_not_load}, scopes, resolution)
+    layers, locked = selected_layers(readers, scopes, resolution)
+    trusted = selected_layers({k: r for k, r in readers.items() if k not in may_not_load}, scopes, resolution)[0]
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
-    mode = disclosure.claude_mode(layers, implicit_auto, uncertain_mode)
+    mode = disclosure.claude_mode(trusted, implicit_auto, uncertain_mode)
     unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
                   or (resolution and resolution.uncertain) or mode not in disclosure.ASK_MODES or hosted and mode == "dontAsk")
     _, cwd, user, home = place
     folders = [cwd[:-1] + (name,) if cwd and len(cwd) > 1 else None for name in others]
-    return [other_projects.claude_item(number, layers, locked, folder, cwd, user, home, unread, mode, hooks, release)
+    return [other_projects.claude_item(number, trusted, layers, locked, folder, cwd, user, home, unread, mode, hooks, release)
             for number, folder in enumerate(folders, 1)]
 
 

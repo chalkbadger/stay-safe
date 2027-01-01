@@ -475,14 +475,14 @@ class OtherProjectTests(ConfigCase, ReportRuns):
             return run.stdout, lines
 
         output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}")
-        self.assertIn("Other project 1, Codex: Commands: Already approved.", lines)
+        self.assertIn("Other project 1: Codex commands can read it without asking you.", lines)
         self.assertIn("Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.", " ".join(output.split()))
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
         self.assertIn("--workspace DIR --other-project ../NAME --full", output)
         output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}", "--other-project",
                                f"../{CLIENTS}")
-        for line in ("Other project 1, Codex: Commands: Already approved.", "Other project 2, Codex: Commands: Already approved.",
+        for line in ("Other project 1: Codex commands can read it without asking you.", "Other project 2: Codex commands can read it without asking you.",
                      "Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.",
                      "Other project 2, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide."):
             self.assertIn(line, " ".join(output.split()))
