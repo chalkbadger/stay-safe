@@ -677,6 +677,9 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
+    if runs[0][0].get("_no_setup") and [risk["rule"] for risk in runs[0][0]["risks"]] == ["environment_inheritance"]:
+        lines.append("No Claude Code or Codex setup found.")
+        actions, total = [], 0
     notifications = [risk for report, _ in runs if report["harness"] == "Codex"
                      for risk in report["risks"]
                      if risk["rule"] == "configured_program" and risk["entry"].endswith(":notify")]

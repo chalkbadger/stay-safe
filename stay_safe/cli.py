@@ -690,6 +690,11 @@ def discovered_agent_reports(args, agents, *, check_launcher, advisories, privat
     if include_codex:
         runs.insert(0, codex_run(args, advisories=advisories, managed_bypass_path=managed_bypass_path, selected=selected,
                                  others=others))
+        if not agents and not include_claude and args.workspace is None and not codex_home_override():
+            codex, _ = codex_home()
+            report = runs[0][0]
+            if codex and directory_status(codex) == "missing" and not report["sources"] and not any(project_configs(None)):
+                report["_no_setup"] = True
     return runs
 
 

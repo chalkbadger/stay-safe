@@ -215,3 +215,13 @@ class FirstScreen(FixCase):
     def test_broad_unrated_approvals_say_they_run_without_asking(self):
         self.write(self.settings, "Bash(cargo *)", "Bash(docker *)")
         self.assertIn("2 approvals run without asking. We can't tell how risky they are.", self.screen())
+
+    # Why: #1990
+    def test_missing_setup_is_distinct_from_an_empty_codex_file(self):
+        self.settings.unlink()
+        self.settings.parent.rmdir()
+        text = self.screen(status=2)
+        self.assertIn("No Claude Code or Codex setup found", text)
+        self.assertNotIn("Your agent can do", text)
+        agent_home(self.root, codex="")
+        self.assertNotIn("No Claude Code or Codex setup found", self.screen())
