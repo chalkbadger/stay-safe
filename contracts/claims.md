@@ -347,6 +347,7 @@ Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py)
 Tests: [test_unknown.py](../tests/check_the_repository_i_expected/test_unknown.py), [test_git_files.py](../tests/check_the_repository_i_expected/test_git_files.py)
 
 - Without a checkout or an origin URL, I see "Expected repository: not compared.", the reason under Not checked, and exit status 2. <!-- test_unknown.py::test_without_a_checkout_or_an_origin_url_the_result_is_not_compared -->
+- When origin has a different push address, I see "Expected repository: not compared. Git pushes to a different address." and exit status 2. <!-- test_unknown.py::test_different_origin_push_address_prevents_a_match -->
 - Two origin URLs aren't compared, even when one matches. <!-- test_unknown.py::test_two_origin_urls_are_not_compared_even_when_one_matches -->
 - An SSH, `http`, `www.github.com`, port, user, query, fragment, percent-encoded, shorter or longer origin isn't compared, nor is one whose scheme or host needs non-ASCII case folding to match, such as `U+0131` in place of the `i` in `github.com`. <!-- test_unknown.py::test_an_origin_that_is_not_a_plain_github_https_address_is_not_compared -->
 - When the origin address is unsupported, the first screen tells me the check requires a plain `https://github.com` address. <!-- test_unknown.py::test_an_origin_that_is_not_a_plain_github_https_address_is_not_compared -->
