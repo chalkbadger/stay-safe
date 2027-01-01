@@ -157,7 +157,7 @@ def approval_credential(command):
                 and command[piece.end():piece.end() + 1] not in ("*", ">", "?")
                 and (not token.lower().startswith(("akia", "asia")) or re.fullmatch(r"[A-Z0-9]{20}", token))):
             return KNOWN_CREDENTIAL
-    if not re.match(r"\s*(?:\S*[/\\])?(?:grep(?:\.exe)?\s|echo(?:\.exe)?\s[^>]*\Z)", command, re.I):
+    if not re.match(r"\s*(?:\S*[/\\])?(?:grep(?:\.exe)?\s|(?:echo|printf)(?:\.exe)?\s[^>]*\Z)", command, re.I):
         end = 0
         for match in STORED_FIELD.finditer(command):
             if match.start() < end or not secret_name(match[1] or match[2]):

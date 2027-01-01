@@ -296,7 +296,7 @@ class ClaudeSavedCredentials(ConfigCase):
         expressions = [bash(r'python3 -c "print(\"DB_PASSWORD=\" + secrets.token_hex(16))"'),
                        'PowerShell($env:API_TOKEN = [System.Environment]::GetEnvironmentVariable("API_TOKEN", "User"))',
                        bash('node -e "const token=await auth.signIn()"'), bash('print("ADMIN_API_KEY=", repr(x))'),
-                       bash('token=([^&]+)'), bash('dbPassword := ""')]
+                       bash('tool token=([^&]+)'), bash('dbPassword := ""')]
         literals = ["PowerShell($env:API_TOKEN = 'await')", """Bash(ssh web "DB_PASSWORD='auth.signIn()' run")""",
                     """Bash(ssh web "DB_PASSWORD='+' run")""", "PowerShell($env:API_TOKEN = '[System.Environment]::value')"]
         self.assertEqual(warned(inspect([self.config(settings(expressions + literals))])),
@@ -374,7 +374,8 @@ class ClaudeSavedCredentials(ConfigCase):
     # Why: #1974
     def test_redirected_and_escaped_passwords_warn_but_a_format_slot_stays_quiet(self):
         commands = ['echo "DB_PASSWORD=blue-harbor-42" > .env', 'tool "password=%s"',
-                    r'tool \"Password=blue-harbor-42\"']
-        commands.extend(['printf "password=%s" "$VALUE"', 'printf "password=blue-harbor-42"'])
+                    r'tool \"Password=blue-harbor-42\"', 'printf "password=%s" "$VALUE" > .env',
+                    'printf "password=blue-harbor-42" > .env', 'printf "password=blue-harbor-42"',
+                    'echo "DB_PASSWORD=blue-harbor-42"', 'printf "password=%s" "$VALUE"']
         self.assertEqual(warned(inspect([self.config(settings([bash(c) for c in commands]))])),
                          [LOCATION + "1", LOCATION + "3", LOCATION + "5"])
