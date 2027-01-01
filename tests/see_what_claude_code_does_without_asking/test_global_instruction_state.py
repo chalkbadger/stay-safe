@@ -287,6 +287,41 @@ class GlobalInstructionState(ConfigCase):
                     self.assertTrue(block.startswith(f"**Settings file `{place}`"), block)
                 self.assertNotIn(str(self.root), full.stdout)
 
+    # Why: #1916, #1927
+    def test_modes_outside_the_shared_list_give_no_definite_state(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        (self.project / ".claude").mkdir()
+        project = self.project / ".claude/settings.json"
+        for mode in ("dontAsk", "plan"):
+            for key in ("ask", "deny"):
+                with self.subTest(mode=mode, key=key, place="alone"):
+                    settings.write_text(json.dumps({"permissions": {"defaultMode": mode, key: [EXACT]}}),
+                                        encoding="utf-8")
+                    project.write_text("{}", encoding="utf-8")
+                    chosen = self.config(json.dumps({"permissions": {"defaultMode": mode, key: [EXACT]}}), "chosen.json")
+                    for args in (("--agent", "claude"), ("--agent", "claude", "--config", str(chosen))):
+                        run = self.scan(*args)
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                        self.assertNotIn(TITLE, run.stdout)
+                with self.subTest(mode=mode, key=key, place="project"):
+                    settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", key: [EXACT]}}),
+                                        encoding="utf-8")
+                    project.write_text(json.dumps({"permissions": {"defaultMode": mode}}), encoding="utf-8")
+                    short = self.scan("--agent", "claude")
+                    full = self.scan("--agent", "claude", "--full")
+                    for run in (short, full):
+                        self.assertEqual(run.returncode, 2, run.stderr)
+                    lines = short.stdout.splitlines()
+                    self.assertEqual([line for line in lines if TITLE in line], [state_line(UNKNOWN)], short.stdout)
+                    self.assertIn("Check the permission mode.", lines)
+                    note, = state_notes(full.stdout)
+                    self.assert_note(note, EXACT, key, UNKNOWN)
+                    self.assertIn(f"`{EXACT}` is in `permissions.{key}`", note)
+                    for promise in ("ask before", "makes", "blocks"):
+                        self.assertNotIn(promise, note)
+                    self.assertIn("Check the permission mode.", note)
+
     # Why: #1916
     def test_a_custom_config_directory_shows_the_state_for_a_whole_edit_rule_only(self):
         private = self.root / "private-config-directory"
