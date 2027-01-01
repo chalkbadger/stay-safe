@@ -35,6 +35,7 @@ class ShortReport(ConfigCase):
                 result = claude_report.inspect([self.config(json.dumps(data))])
                 text = "\n".join(short_lines([(result, {})])[0])
                 self.assertIn("Delete files", text)
+                self.assertEqual("Send your files out" in text, spec.endswith("*"))
                 self.assertNotIn("violet", text)
                 self.assertNotIn("how risky", text)
         for spec in ("rsync -an --delete *", "rsync -a --delete --dry-run *", "rsync -a *", "rsync -a src/ dst/"):
@@ -117,7 +118,9 @@ class ShortReport(ConfigCase):
                             ("Bash(/home/violet/.venv/bin/python *)", "Run any code")):
             data = {"permissions": {"defaultMode": "default", "allow": [rule]}}
             result = claude_report.inspect([self.config(json.dumps(data))])
-            text = "\n".join(short_lines([(result, {})])[0])
+            lines, repairs = short_lines([(result, {})])
+            self.assertFalse(repairs)
+            text = "\n".join(lines)
             self.assertIn(title, text)
             self.assertNotIn("your SSH keys", text)
             for fmt in ("markdown", "html", "json", "sarif"):

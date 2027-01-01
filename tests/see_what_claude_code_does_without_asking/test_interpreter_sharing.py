@@ -288,6 +288,12 @@ class InterpreterSharing(SharingCase):
         for rule in [*rules, "PowerShell", "PowerShell(*)"]:
             with self.subTest(rule=rule):
                 report = self.scan(settings(rule))
+                if rule.startswith("Bash("):
+                    name = rule[5:-3]
+                    lines, repairs = short_lines([(report, {})])
+                    self.assertIn(f"every {name} command", "\n".join(lines))
+                    self.assertEqual(repairs, {"--config file 1": [rule]})
+                    self.assertIn(f"program: {name}", report["risks"][0]["configured_evidence"])
                 for fmt in ("markdown", "html", "json", "sarif"):
                     text = render(report, fmt)
                     self.assertIn(SHARE, text)
@@ -302,16 +308,18 @@ class InterpreterSharing(SharingCase):
 
     # Why: #1973
     def test_auto_drops_blanket_powershell_and_interpreters_but_keeps_uncertain_runners(self):
-        for rule in ("PowerShell", "PowerShell(*)", "Bash(php *)", "Bash(pwsh:*)", "Bash(cmd.exe *)",
-                     "Bash(cmd *)", "Bash(powershell.exe *)"):
+        for rule in ("PowerShell", "PowerShell(*)", "Bash(python3 *)"):
             with self.subTest(rule=rule):
                 report = self.scan(settings(rule, defaultMode="auto"))
                 self.assertIn("Claude Code drops allow rule 1", render(report))
                 self.assertNotIn(SHARE, render(report))
                 self.assertIn(SHARE, render(self.discovery({}, settings(rule, defaultMode="auto"), {})))
-        for name in ("sudo", "xargs", "py", ".venv/bin/python", ".venv/Scripts/python.exe"):
+        for name in ("sudo", "xargs", "py", ".venv/bin/python", ".venv/Scripts/python.exe",
+                     "cmd", "cmd.exe", "powershell.exe", "pwsh", "php"):
             with self.subTest(name=name):
-                self.assertIn(SHARE, render(self.scan(settings(f"Bash({name} *)", defaultMode="auto"))))
+                text = render(self.scan(settings(f"Bash({name} *)", defaultMode="auto")))
+                self.assertIn(SHARE, text)
+                self.assertNotIn("Claude Code drops", text)
 
     # Why: #1972, #1973, #1986
     def test_saved_actions_follow_managed_policy_and_selected_snapshots(self):
@@ -335,8 +343,9 @@ class InterpreterSharing(SharingCase):
             for rule in ("Bash(php *)", "PowerShell(*)"):
                 with self.subTest(mode=mode, rule=rule):
                     report = self.scan(settings(rule, defaultMode=mode))
-                    self.assertEqual("Run any code" in "\n".join(short_lines([(report, {})])[0]), mode != "auto")
-                    self.assertEqual("Claude Code drops allow rule 1" in render(report), mode == "auto")
+                    dropped = mode == "auto" and rule == "PowerShell(*)"
+                    self.assertEqual("Run any code" in "\n".join(short_lines([(report, {})])[0]), not dropped)
+                    self.assertEqual("Claude Code drops allow rule 1" in render(report), dropped)
                     self.assertNotIn("every Bash command", render(report))
 
     # Why: #1973, #1986
@@ -368,7 +377,9 @@ class InterpreterSharing(SharingCase):
                         with self.subTest(prefix=prefix, suffix=suffix):
                             report = self.scan(settings(f"Bash({prefix}{suffix})"))
                             self.assertIn(SHARE, render(report))
-                            self.assertIn("Run any code", "\n".join(short_lines([(report, {})])[0]))
+                            lines, repairs = short_lines([(report, {})])
+                            self.assertIn("Run any code", "\n".join(lines))
+                            self.assertEqual(repairs, {"--config file 1": [f"Bash({prefix}{suffix})"]})
                             self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({prefix} script.py{suffix})"))))
         for command in ("./bin/python *", "./project/Scripts/python.exe *", "./venv/bin/python3", "venv/bin/python3.11 *"):
             self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({command})"))))

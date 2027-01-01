@@ -1262,10 +1262,9 @@ UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
 INTERPRETERS = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh")
 POWERSHELL_ALL = ("PowerShell", "PowerShell(*)")
-SHELL_INTERPRETERS = ("cmd", "cmd.exe", "powershell.exe", "pwsh", "php")
 VIRTUAL_PYTHON = re.compile(r"(?:\./)?\.?venv/(?:bin|Scripts)/python(?:3|\.exe)?")
 PROJECT_PYTHON = "project Python"
-ADDITIONAL_RUNNERS = (*SHELL_INTERPRETERS, "xargs", "sudo", "py")
+ADDITIONAL_RUNNERS = ("cmd", "cmd.exe", "powershell.exe", "pwsh", "php", "xargs", "sudo", "py")
 CODE_PREFIXES = (*INTERPRETERS, *ADDITIONAL_RUNNERS,
                  "python3 -c", "python3 -m", "/usr/bin/python3", "python3.11",
                  "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx",
@@ -1695,7 +1694,7 @@ def destructive_approval(spec):
             return ()
         effects = ["delete"] if "--delete" in options else []
         if wildcard:
-            return effects
+            return ("delete", "send") if effects else ()
         if len(words) < 3 or any(arg.startswith("-") for arg in words[-2:]):
             return ()
         if ":" not in words[-2] and re.fullmatch(r"[A-Za-z0-9._-]+:.*", words[-1]):
@@ -1723,7 +1722,7 @@ def code_approval(rule):
 
 def dropped_code(rule, auto):
     prefix = code_approval(rule)
-    return prefix if auto and prefix in ("Bash", "PowerShell", *INTERPRETERS, *SHELL_INTERPRETERS) else None
+    return prefix if auto and prefix in ("Bash", "PowerShell", *INTERPRETERS) else None
 
 
 def uncertain_bash_pattern(spec):
@@ -2397,7 +2396,9 @@ class SettingsReader(Reader):
             first = next(iter(pattern.split()), "")
             observations = ["tool: Bash"]
             credential = approval_credential(pattern)
-            if not credential and first in PROGRAMS:
+            runner = code_approval(rule)
+            if not credential and (first in PROGRAMS or runner in ADDITIONAL_RUNNERS
+                                   or runner == PROJECT_PYTHON and VIRTUAL_PYTHON.fullmatch(first)):
                 observations.append(f"program: {first}")
             if found[2] in ("git push:*", "git push *"):
                 observations.append(PUSH_PREFIX)

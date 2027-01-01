@@ -584,7 +584,11 @@ def approval_effects(risk, rule, blocks, web=None):
     code = claude.code_approval(rule)
     if code:
         if code in names:
-            risk["_approved_commands"] = {code: None if code in (*claude.ADDITIONAL_RUNNERS, claude.PROJECT_PYTHON) else rule}
+            if code == claude.PROJECT_PYTHON:
+                prefix = match[2][:-2]
+                risk["_approved_commands"] = {prefix: rule} if claude.VIRTUAL_PYTHON.fullmatch(prefix) else {code: None}
+            else:
+                risk["_approved_commands"] = {code: rule}
         return
     if not match[2]:
         return

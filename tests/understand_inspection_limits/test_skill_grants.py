@@ -93,13 +93,16 @@ class SkillGrants(SkillCase):
                       "Skill(x)", "Agent(x)", "WebFetch(domain:example.invalid)", "mcp__demo__*"))
         for rule in rules:
             self.configure(defaultMode="default", allow=[rule])
-            settings = json.loads(self.scan_reports()[2])
+            settings_reports = self.scan_reports()
+            settings = json.loads(settings_reports[2])
             if rule == "Read":
                 project = self.project / ".claude" / "settings.json"
                 for path in (self.settings, project):
                     with self.subTest(settings=path.name, personal=path == self.settings):
-                        path.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
-                        settings_reports = self.scan_reports()
+                        if path == project:
+                            self.configure(defaultMode="default")
+                            project.write_text(json.dumps({"permissions": {"allow": [rule]}}))
+                            settings_reports = self.scan_reports()
                         self.assertFalse(json.loads(settings_reports[2])["inspection_gaps"])
                         self.assertIn("Read your SSH keys", settings_reports[0])
                         for output in settings_reports[1:]:
@@ -108,7 +111,6 @@ class SkillGrants(SkillCase):
                         result = run_home(self.home, "--agent", "claude", cwd=self.project)
                         self.assertEqual(result.returncode, 0, result.stderr)
                         self.assertIn("Read covers SSH and AWS", result.stdout)
-                        self.configure(defaultMode="default")
                         if path == project:
                             project.unlink()
                         for marker in ("private-project", "sk-private-canary", str(self.home)):
@@ -117,6 +119,7 @@ class SkillGrants(SkillCase):
             for skill, value in ((self.skill, rule), (self.skill, "\n  - " + rule), (personal, "\n- " + rule)):
                 with self.subTest(rule=rule, location=skill.parent.name, form=value):
                     short, full, data, sarif = self.scan_skill(skill, value)
+                    report = json.loads(data)
                     if rule == "Read":
                         result = run_home(self.home, "--agent", "claude", cwd=self.project)
                         self.assertEqual(result.returncode, 2, result.stderr)
@@ -124,7 +127,7 @@ class SkillGrants(SkillCase):
                         self.assertNotIn("sk-private-canary", result.stdout + result.stderr)
                         self.assertNotIn("Read your SSH keys", short)
                         self.assertNotIn("file_grant", data)
-                        gap, = json.loads(data)["inspection_gaps"]
+                        gap, = report["inspection_gaps"]
                         self.assertIn("was not checked (Read)", gap)
                         self.assertIn("SKILL.md", gap)
                     skill.unlink()
@@ -132,7 +135,6 @@ class SkillGrants(SkillCase):
                         self.assertNotIn(marker, short + full + data + sarif)
                     self.assertNotIn("We didn't find anything risky", short)
                     self.assertNotIn("0 findings, 0 things not checked", full)
-                    report = json.loads(data)
                     run, = json.loads(sarif)["runs"]
                     invocation, = run["invocations"]
                     if rule == "Read" or settings["inspection_gaps"]:
