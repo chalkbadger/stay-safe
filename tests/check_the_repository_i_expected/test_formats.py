@@ -138,3 +138,21 @@ class RepositoryFormatTests(ExpectedRepoCase):
         os.close(primary)
         self.assertEqual(process.wait(timeout=hang_guard(30)), status)
         return b"".join(chunks).decode("utf-8").replace("\r\n", "\n")
+
+    # Why: #1913, #1949
+    def test_a_settings_file_claude_code_may_skip_still_leads_the_short_screen(self):
+        skipped = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "pwd"}]}]},
+                   "permissions": {"allow": "Bash"}}
+        for project, result, status in self.cases:
+            with self.subTest(result=result):
+                (project / ".claude" / "settings.json").write_text(json.dumps(skipped), encoding="utf-8")
+                plain = self.scan("--agent", "claude", cwd=project, status=2).stdout.splitlines()
+                screen = self.scan("--agent", "claude", "--expect-repo", "north/demo", cwd=project,
+                                   status=3 if status == 3 else 2).stdout
+                rows = screen.splitlines()
+                self.assertTrue(plain[0].startswith("Claude Code may skip .claude/settings.json"), plain)
+                self.assertEqual(rows[0], plain[0])
+                self.assert_once(screen, result)
+                lead = plain[:plain.index("Fix or remove `permissions.allow`, then rescan.") + 1]
+                self.assertEqual(rows[:len(lead)], lead)
+                self.assertEqual(rows[len(lead)], result)

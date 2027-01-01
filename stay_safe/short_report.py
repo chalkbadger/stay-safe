@@ -799,7 +799,9 @@ def can_read_logins(runs):
 def short_report(runs, args, crowded=False):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded)
-    lines[:0] = short_lines_for_repository(runs)
+    lead = read_failure(runs)
+    start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
+    lines[start:start] = short_lines_for_repository(runs)
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice

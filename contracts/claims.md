@@ -220,7 +220,7 @@ Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py)
 ### Startup and resume hooks
 Tests: [test_result.py](../tests/check_the_repository_i_expected/test_result.py)
 
-- With a match, a difference or no comparison, the startup hook's finding in Markdown and its line on the short screen are the same as without `--expect-repo`. <!-- test_result.py::test_the_startup_warning_stays_byte_identical_with_match_mismatch_and_unknown -->
+- With a match, a difference or no comparison, in the default, `dontAsk` or `plan` mode, the startup hook's finding in Markdown and its line on the short screen are the same as without `--expect-repo`. <!-- test_result.py::test_the_startup_warning_stays_byte_identical_with_match_mismatch_and_unknown_in_each_mode -->
 - When I change the hook's matcher to `resume` or remove the hook, the repository result stays the same. <!-- test_result.py::test_a_resume_matcher_or_a_removed_hook_keeps_the_repository_result -->
 
 ### Not compared
@@ -242,6 +242,7 @@ Tests: [test_formats.py](../tests/check_the_repository_i_expected/test_formats.p
 
 - The short screen with both agents shows the result once, beside Claude's startup hook action, within 24 lines of 80 characters. <!-- test_formats.py::test_the_short_screen_with_both_agents_shows_the_result_once_within_24_by_80 -->
 - A short screen with three actions, more like these and a gateway warning still fits 24 lines of 80 characters with the result once. <!-- test_formats.py::test_a_crowded_short_screen_fits_24_by_80_with_three_actions_overflow_and_the_result -->
+- When Claude Code may skip `.claude/settings.json`, its warning still leads the short screen and the result follows it. <!-- test_formats.py::test_a_settings_file_claude_code_may_skip_still_leads_the_short_screen -->
 - Markdown, JSON and SARIF show the result once for one or both agents, without either name, the origin URL or my folder's path. <!-- test_formats.py::test_markdown_json_and_sarif_show_the_result_once_for_one_or_both_agents -->
 - The page `--save` writes and the full report in a terminal show the result once, without either name or my folder's path. <!-- test_formats.py::test_the_saved_html_page_shows_the_result_once, test_formats.py::test_the_full_terminal_report_shows_the_result_once -->
 

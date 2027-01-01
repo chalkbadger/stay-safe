@@ -1,3 +1,4 @@
+import json
 import os
 
 from tests.expected_repo_support import (HOOK, MATCH, MISMATCH, STARTUP_ACTION, UNKNOWN, ExpectedRepoCase,
@@ -27,11 +28,14 @@ class RepositoryResultTests(ExpectedRepoCase):
                     self.assert_once(self.short(self.north, "--expect-repo", expected, status=0), MATCH)
 
     # Why: #1913
-    def test_the_startup_warning_stays_byte_identical_with_match_mismatch_and_unknown(self):
+    def test_the_startup_warning_stays_byte_identical_with_match_mismatch_and_unknown_in_each_mode(self):
         unknown = self.checkout("south")
         (unknown / ".git" / "config.worktree").write_text("", encoding="utf-8")
-        for project, result, status in ((self.north, MATCH, 0), (self.northh, MISMATCH, 3), (unknown, UNKNOWN, 2)):
-            with self.subTest(result=result):
+        cases = ((self.north, MATCH, 0), (self.northh, MISMATCH, 3), (unknown, UNKNOWN, 2))
+        for mode, (project, result, status) in ((mode, case) for mode in ("default", "dontAsk", "plan") for case in cases):
+            (self.home / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"defaultMode": mode}}),
+                                                                 encoding="utf-8")
+            with self.subTest(mode=mode, result=result):
                 baseline = self.scan("--agent", "claude", "--format", "markdown", cwd=project, status=0).stdout
                 report = self.scan("--agent", "claude", "--format", "markdown", "--expect-repo", "north/demo",
                                    cwd=project, status=status).stdout
