@@ -400,6 +400,7 @@ Tests: [test_first_screen.py](../tests/overview_lists_findings_first/test_first_
 - With just inspection gaps, I see the unchecked count and the first affected settings file when known. <!-- test_first_screen.py::test_gap_alone_names_the_unchecked_setting -->
 - A domain-specific web approval says it covers approved sites only. <!-- test_first_screen.py::test_domain_rule_is_limited_unless_a_broad_grant_is_open -->
 - The first finding tells me when a skill's guard hook may not run. <!-- test_first_screen.py::test_forked_skill_names_the_guard_that_may_be_skipped -->
+- I see one warning when an approved command may run as a skill loads. <!-- test_first_screen.py::test_approved_inline_skill_command_gets_one_private_row_even_on_a_mixed_screen, test_first_screen.py::test_skill_warning_keeps_the_steps_on_a_full_screen -->
 - For approvals of unknown risk, I see that they run without asking. <!-- test_first_screen.py::test_broad_unrated_approvals_say_they_run_without_asking -->
 - I see when the scan found no Claude Code or Codex setup. <!-- test_first_screen.py::test_missing_setup_is_distinct_from_an_empty_codex_file -->
 

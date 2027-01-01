@@ -983,6 +983,9 @@ def short_report(runs, args):
 def short_screen(runs, args, crowded=False, helpers=True):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers)
+    skill_warning = any(risk.get("_skill_warning") for report, _ in runs for risk in report["risks"])
+    if skill_warning:
+        lines.append("A skill has an approved command that may run on load. See --full.")
     lead = read_failure(runs)
     start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
     lines[start:start] = short_lines_for_repository(runs)
@@ -1039,6 +1042,14 @@ def short_screen(runs, args, crowded=False, helpers=True):
             screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, FULL_ACCESS_SCREEN)])
     if notice and len(screen) == 25 and not routes and "" in screen:
         screen.remove("")
+    if skill_warning and len(screen) == 25:
+        if "" in screen:
+            screen.remove("")
+        elif f"Rescan: {rescan}" in screen:
+            index = screen.index(f"Rescan: {rescan}")
+            steps = "  ".join(screen[index:index + 2])
+            if len(steps) <= 80:
+                screen[index:index + 2] = [steps]
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
