@@ -285,3 +285,25 @@ class FirstScreen(FixCase):
         self.assertEqual(after.splitlines().count(row), 1)
         self.assertNotRegex(after, "violet|indigo|SKILL.md|printf|marigold|Private prose")
         self.assertEqual(after.replace(row + "\n", ""), before)
+
+    # Why: #1986
+    def test_skill_warning_keeps_the_steps_on_a_full_screen(self):
+        skill = self.shared.parent / "skills/violet/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        (self.home / ".claude.json").write_text('{"autoConnectIde":true,"remoteControlAtStartup":true,'
+                                                '"claudeInChromeDefaultEnabled":true}')
+        rules = ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"]
+        for combined, command in ((False, "printf fixture"), (True, "npm install fixture")):
+            with self.subTest(combined=combined):
+                if combined:
+                    agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"')
+                allow = rules if combined else [*rules, "Bash(printf *)"]
+                self.settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", "allow": allow}}))
+                skill.write_text("Plain text")
+                before = self.screen()
+                skill.write_text(f"!`{command}`")
+                after = self.screen()
+                self.assertIn("A skill has an approved command that may run on load. See --full.", after.splitlines())
+                self.assertIn("Back up once", after)
+                for line in before.splitlines():
+                    self.assertIn(line, after)
