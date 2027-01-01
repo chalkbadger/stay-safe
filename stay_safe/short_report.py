@@ -861,4 +861,13 @@ def short_report(runs, args, crowded=False):
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
         return short_report(runs, args, crowded=True)
+    if len(screen) > 24 and any(report.get("_project_container_error") for report, _ in runs):
+        screen = list(filter(bool, screen))
+        for index in range(len(screen) - 1, 0, -1):
+            if len(screen) <= 24:
+                break
+            if re.match(r"\d+ more like these\.|Also found: \d+ more\.|Not checked: \d+\.|To change these,", screen[index]):
+                joined = " ".join(screen[index - 1:index + 1])
+                if len(joined) <= 80 and not re.match(r"\d+\. ", screen[index - 1]):
+                    screen[index - 1:index + 1] = [joined]
     return "\n".join([*screen, ""])

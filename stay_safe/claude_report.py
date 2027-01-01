@@ -401,6 +401,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     memory_sources = set()
     settings_that_may_not_load = set()
     load_problems = {}
+    project_container_error = False
     if project_unread:
         load_problems[PROJECT_FOLDER_GAP] = (".claude/settings.json", None)
     settings_results, permission_readers = {}, {}
@@ -410,7 +411,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
         outcome = inputs.add((discovered_files or {}).get(source) or source)
+        containers = []
         found, missing = read_file(path, source, discovered=discovered, fixing=fixing, private=source in private,
+                                   container_errors=containers if discovered and file_scope == "project" else None,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
@@ -421,11 +424,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         problems = [gap for gap in missing if gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}")
                     or gap == f"{source}: {claude.CLEANUP_PERIOD_GAP}"]
         label = (discovered_files or {}).get(source) or source
-        if problems:
+        project_container_error |= bool(containers)
+        if problems or containers:
             settings_that_may_not_load.add(source)
             fields = [f"`{field}`" for field in ("cleanupPeriodDays", "httpProxyPort", "socksProxyPort")
                       if any(field in gap for gap in problems)]
-            problem = private[source] if outcome["status"] == "skipped" and source in private else problems[0]
+            fields.extend(f"`{field}`" for field in containers)
+            problem = problems[0] if problems else f"{source}: {containers[0]} "
+            if outcome["status"] == "skipped" and source in private:
+                problem = private[source]
             load_problems[problem] = (label, series(fields))
         elif file_scope == "project" and outcome["status"] == "skipped":
             problem = private[source] if source in private else missing[0]
@@ -596,7 +603,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             warning += ["A file like this can make an unsafe project look safe.",
                         "If you didn't write it, find out who did before you open the project."]
         warning.extend(steps)
-        gap_notes[next(iter(load_problems))] = " ".join(warning)
+        problem = next(iter(load_problems))
+        problem = next((gap for gap in gaps if gap.startswith(problem)), problem)
+        gap_notes[problem] = " ".join(warning)
     instruction_files, recognized_files = {}, {}
     classified = (record for record in instructions if record.kinds is not None or record.place is not None)
     for position, record in enumerate(classified, 1):
@@ -1677,6 +1686,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
     report["_load_warning"] = warning
+    report["_project_container_error"] = project_container_error
+    report["_cloud_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
     claude_decisions.label(report, discovered_files)
     disclosure.settle_claude(report, discovered_files)
     if messages:

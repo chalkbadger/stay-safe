@@ -50,7 +50,7 @@ class LoadRestrictionTests(ConfigCase):
                     for sentence in (CAUTION, AUTHOR):
                         self.assertEqual(text.count(sentence), int(path == self.shared))
             path.write_text('{"permissions":{"defaultMode":"default"}}' if path == self.user else '{}', encoding="utf-8")
-            self.assertNotIn(LIMIT, self.scan(status=0))
+            self.assertNotIn(LIMIT, " ".join(self.scan(status=0).split()))
 
     # Why: #1947
     def test_multiple_corrections_identify_their_files_in_the_combined_screen_and_exports(self):
@@ -150,3 +150,93 @@ class LoadRestrictionTests(ConfigCase):
         self.assertNotIn(str(self.root), text)
         for number, answer in enumerate((UNKNOWN, "Blocked."), 1):
             self.assert_finding(report, "saved_approval", f"settings-{number}:permissions.allow.1", decision=answer)
+
+    # Why: #1954
+    def test_project_container_errors_name_the_field_until_repaired(self):
+        for field in ("hooks", "permissions", "permissions.allow", "permissions.ask", "permissions.deny",
+                      "sandbox", "sandbox.filesystem", "enabledPlugins"):
+            with self.subTest(field=field):
+                parent, _, key = field.partition(".")
+                data = {parent: {key: False} if key else False}
+                self.shared.write_text(json.dumps(data), encoding="utf-8")
+                text = " ".join(self.scan().split())
+                self.assertTrue(text.startswith(f"Claude Code may skip .claude/settings.json, {LIMIT}"), text)
+                self.assertIn(f"Fix or remove `{field}`, then rescan.", text)
+                report = json.loads(self.scan("--format", "json"))
+                gap, = [item for item in report["inspection_gaps"] if item.startswith(f"settings-2: {field} ")]
+                self.assertIn(f"Fix or remove `{field}`, then rescan.", report.get("gap_notes", {}).get(gap, ""))
+        self.shared.write_text('{"enabledPlugins":{}}', encoding="utf-8")
+        self.assertNotIn(LIMIT, " ".join(self.scan(status=0).split()))
+
+    # Why: #1954
+    def test_project_container_warning_in_full_reports_and_before_combined_actions(self):
+        self.user.write_text(json.dumps({"permissions": {"defaultMode": "auto", **ALLOW}}), encoding="utf-8")
+        self.shared.write_text('{"permissions":{"ask":false}}', encoding="utf-8")
+        for fmt in ("combined", "terminal", "markdown", "json", "sarif", "html"):
+            with self.subTest(fmt=fmt):
+                raw = (self.scan(combined=True) if fmt == "combined" else self.scan("--save") if fmt == "html"
+                       else self.scan("--full") if fmt == "terminal" else self.scan("--format", fmt))
+                text = " ".join(raw.split()).replace("`", "")
+                self.assertIn(f"Claude Code may skip .claude/settings.json, {LIMIT}", text)
+                self.assertIn("Fix or remove permissions.ask, then rescan.", text)
+                if fmt == "combined":
+                    self.assertLess(text.index(LIMIT), text.index("1. Codex"))
+                    self.assertEqual(re.findall(r"^(\d+)\. ", raw, re.M), ["1", "2", "3"])
+                    self.assertIn("more like these", text)
+                    self.assertLessEqual(len(raw.splitlines()), 24)
+                    self.assertLessEqual(max(map(len, raw.splitlines())), 80)
+
+    # Why: #1954
+    def test_project_local_container_warning_requires_private_inclusion(self):
+        local = self.shared.with_name("settings.local.json")
+        local.write_text('{"hooks":[]}', encoding="utf-8")
+        self.assertNotIn(LIMIT, " ".join(self.scan().split()))
+        text = " ".join(self.scan("--include-private").split())
+        self.assertIn("Claude Code may skip .claude/settings.local.json", text)
+        self.assertIn("Fix or remove `hooks`, then rescan.", text)
+
+    # Why: #1954
+    def test_individual_errors_and_nonproject_containers_do_not_warn_about_file_loading(self):
+        for data in ({"permissions": {"ask": [False]}}, {"permissions": {"ask": ["Bash("]}},
+                     {"hooks": {"UnknownEvent": []}},
+                     {"enabledPlugins": {"sample": []}}):
+            with self.subTest(data=data):
+                self.shared.write_text(json.dumps(data), encoding="utf-8")
+                self.assertNotIn(LIMIT, " ".join(self.scan().split()))
+        self.shared.write_text('{"hooks":[]}', encoding="utf-8")
+        self.assertNotIn(LIMIT, " ".join(self.scan("--config", str(self.shared)).split()))
+        self.shared.write_text("{}", encoding="utf-8")
+        self.user.write_text('{"hooks":[]}', encoding="utf-8")
+        self.assertNotIn(LIMIT, " ".join(self.scan().split()))
+
+    # Why: #1954
+    def test_project_container_error_leaves_a_deny_uncertain(self):
+        self.user.write_text(json.dumps({"permissions": ALLOW}), encoding="utf-8")
+        for extra, answer, status in (({"ask": False}, UNKNOWN, 2), ({"ask": []}, "Blocked.", 0)):
+            with self.subTest(extra=extra):
+                self.shared.write_text(json.dumps({"permissions": {**DENY, **extra}}), encoding="utf-8")
+                report = json.loads(self.scan("--format", "json", status=status))
+                self.assert_finding(report, "saved_approval", "settings-1:permissions.allow.1", decision=answer)
+
+    # Why: #1954
+    def test_combined_project_container_corrections_fit_with_three_actions_and_overflow(self):
+        self.user.write_text(json.dumps({"permissions": {"defaultMode": "auto", **ALLOW}}), encoding="utf-8")
+        self.shared.write_text('{"permissions":{"ask":false}}', encoding="utf-8")
+        self.shared.with_name("settings.local.json").write_text('{"permissions":{"deny":false}}', encoding="utf-8")
+        raw = self.scan("--include-private", combined=True)
+        text = " ".join(raw.split())
+        self.assertIn("Fix or remove `permissions.ask` in .claude/settings.json, then rescan.", text)
+        self.assertIn("Fix or remove `permissions.deny` in .claude/settings.local.json, then rescan.", text)
+        self.assertEqual(re.findall(r"^(\d+)\. ", raw, re.M), ["1", "2", "3"])
+        self.assertIn("more like these", text)
+        self.assertLessEqual(max(map(len, raw.splitlines())), 80)
+        self.assertLessEqual(len(raw.splitlines()), 24)
+        self.shared.write_text(json.dumps({"permissions": {"allow": False, "ask": False, "deny": False},
+                                           "sandbox": {"filesystem": False}, "hooks": [], "enabledPlugins": []}),
+                               encoding="utf-8")
+        crowded = self.scan("--include-private", combined=True)
+        self.assertEqual(re.findall(r"^\d+\. .*", raw, re.M), re.findall(r"^\d+\. .*", crowded, re.M))
+        for part in ("permissions.allow", "sandbox.filesystem", "enabledPlugins", "more like these.", "Not checked:"):
+            self.assertIn(part, crowded)
+        self.assertLessEqual(max(map(len, crowded.splitlines())), 80)
+        self.assertLessEqual(len(crowded.splitlines()), 24)

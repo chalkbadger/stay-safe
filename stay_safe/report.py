@@ -7,7 +7,7 @@ import stat
 from . import approval_decision, disclosure, other_projects
 from .claude_decisions import with_decision
 from .provenance import Inventory
-from .claude import BUILT_IN_MCP, managed_admin_groups, managed_mode_causes
+from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
 from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
@@ -3727,6 +3727,11 @@ def export_notes(risk):
 
 def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
+    if gap := report.get("_cloud_load_gap"):
+        notes = result["gap_notes"] = report["gap_notes"].copy()
+        diagnosis, caveat, limits = gap.partition(" " + PROJECT_CLOUD_NOTE)
+        notes[diagnosis] = (caveat + limits).strip() + " " + notes.pop(gap)
+        result["inspection_gaps"] = [diagnosis if item == gap else item for item in report["inspection_gaps"]]
     result["risks"] = [
         {**{key: value for key, value in risk.items() if not key.startswith("_")},
          **({"decision_check": risk["_who_check"][0]} if "_who_check" in risk else {}),
