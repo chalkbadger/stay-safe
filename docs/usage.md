@@ -484,7 +484,7 @@ A missing or empty Project field leaves that fact unknown.
 Only after confirmation, read the instructions below without changing the checkout
 or its Git metadata. If you can’t read them that way, say “No scan ran” and stop.
 Otherwise follow them and show me the report.
-https://github.com/chalkbadger/stay-safe/blob/v0.3.12/docs/claude-cloud-prompt.txt
+https://github.com/chalkbadger/stay-safe/blob/v0.3.13/docs/claude-cloud-prompt.txt
 ```
 
 Claude uses the released scanner to read the settings. If you change a setting, paste the same message again to see what changed.
@@ -536,8 +536,8 @@ The published package needs Python 3.9 or newer. Use the first of these routes t
 On an older Python, pip, pipx and a virtual environment don't say that your Python is too old. They end with:
 
 ```text
-ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.12 (from versions: none)
-ERROR: No matching distribution found for stay-safe==0.3.12
+ERROR: Could not find a version that satisfies the requirement stay-safe==0.3.13 (from versions: none)
+ERROR: No matching distribution found for stay-safe==0.3.13
 ```
 
 If `python3 --version` reports a version before 3.9, [select or install a newer Python](#python-setup), or use the `uvx` command below, which downloads its own Python.
@@ -545,20 +545,20 @@ If `python3 --version` reports a version before 3.9, [select or install a newer 
 With uv, run the release without installing it:
 
 ```sh
-uvx --python 3.11 stay-safe@0.3.12 --include-private
+uvx --python 3.11 stay-safe@0.3.13 --include-private
 ```
 
 With pipx, install it once, then run `stay-safe --include-private` from your project:
 
 ```sh
-pipx install stay-safe==0.3.12
+pipx install stay-safe==0.3.13
 ```
 
 Otherwise, install it into its own virtual environment, then run it from your project:
 
 ```sh
 python3 -m venv "$HOME/.stay-safe" &&
-  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.12
+  "$HOME/.stay-safe/bin/python" -m pip install stay-safe==0.3.13
 "$HOME/.stay-safe/bin/stay-safe" --include-private
 ```
 
@@ -581,17 +581,17 @@ You can instead add the folder pip names in its `not on PATH` warning to your `P
 ```sh
 scanner_dir=$(mktemp -d) &&
   git -C "$scanner_dir" init --quiet &&
-  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.12 &&
+  git -C "$scanner_dir" fetch --quiet --depth=1 https://github.com/chalkbadger/stay-safe.git refs/tags/v0.3.13 &&
   git -C "$scanner_dir" checkout --quiet --detach FETCH_HEAD &&
   python3 -I -B "$scanner_dir/stay_safe"
 ```
 
 #### Without Git
 
-[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.12.zip) and extract it in Downloads. From your project, run:
+[Download the release ZIP](https://github.com/chalkbadger/stay-safe/archive/refs/tags/v0.3.13.zip) and extract it in Downloads. From your project, run:
 
 ```sh
-python3 -I -B "$HOME/Downloads/stay-safe-0.3.12/stay_safe" --include-private
+python3 -I -B "$HOME/Downloads/stay-safe-0.3.13/stay_safe" --include-private
 ```
 
 If you extracted the ZIP elsewhere, use its absolute path.
