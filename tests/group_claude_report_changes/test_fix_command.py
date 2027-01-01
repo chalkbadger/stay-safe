@@ -6,7 +6,7 @@ from tests.fix_support import FixCase
 
 @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
 class Handoff(FixCase):
-    # Why: #1839
+    # Why: #1839, #1973
     def test_short_terminal_replaces_only_eligible_block_with_matching_command(self):
         for name, expected in (("stay-safe", "stay-safe fix"), ("__main__.py", "python3 -m stay_safe fix")):
             text = self.command(name=name, args=[])[1]
@@ -16,6 +16,8 @@ class Handoff(FixCase):
                          ["--agent", "claude", "--config", str(self.settings)]):
                 self.assertNotIn(expected, self.command(name=name, args=args)[1])
         self.write(self.settings, "Bash", "Bash(sudo *)")
+        self.assertIn("stay_safe fix", self.command(args=[])[1])
+        self.write(self.settings, "Bash", "Bash(sudo systemctl status *)")
         text = self.command(args=[])[1]
         self.assertNotIn("stay_safe fix", text)
         self.assertIn("```json", text)

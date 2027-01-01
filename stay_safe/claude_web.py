@@ -149,7 +149,7 @@ HURT = "A hijacked agent could hurt you."
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
 PUBLISH_NEAR = "Publishing is one approval away."
-RUN = ("Bash", *claude.CODE_PREFIXES)
+RUN = ("Bash", "PowerShell", claude.PROJECT_PYTHON, *claude.CODE_PREFIXES)
 NPM_INSTALL = ("npm install", "npm i")
 NPM_WAIT = (" In npm 11.10.0 or newer, set a seven-day wait with `npm config set min-release-age 7`. "
             "Check with `npm config get min-release-age`. A project's `.npmrc` or one install can override the wait.")
@@ -157,8 +157,8 @@ INSTALL = (*NPM_INSTALL, "pip install", "pip3 install", "yarn add", "pnpm add")
 SHARED = (claude.PUSH_COMMAND, claude.MERGE_COMMAND, *claude.PUBLISH_COMMANDS)
 EDIT = ("Edit", "Write")
 EDIT_RULES = {"Edit", "Write", "Edit(*)", "Write(*)"}
-LABELS = {f"Bash({name}{suffix})" for name in (*RUN, *INSTALL, *SHARED, "git", "gh pr", "npm", "pip")
-          for suffix in ("", ":*", " *")} | EDIT_RULES | {"Bash", "Bash(*)"}
+LABELS = {f"Bash({name}{suffix})" for name in ("Bash", *claude.CODE_PREFIXES, *INSTALL, *SHARED, "git", "gh pr", "npm", "pip")
+          for suffix in ("", ":*", " *")} | EDIT_RULES | {"Bash", "Bash(*)", *claude.POWERSHELL_ALL}
 
 
 def steps(rule, blocks):
@@ -166,6 +166,8 @@ def steps(rule, blocks):
     if not match:
         return set()
     tool, spec = match.groups()
+    if rule in claude.POWERSHELL_ALL:
+        return set() if any(block in claude.POWERSHELL_ALL for block in blocks) else {tool}
     if tool in EDIT and spec in (None, "*"):
         return set() if tool in blocks or f"{tool}(*)" in blocks else {tool}
     if tool != "Bash" or claude.uncertain_bash_pattern(spec):
@@ -181,7 +183,7 @@ def steps(rule, blocks):
         if other and other[1] == "Bash":
             if other[2] in (None, "*"):
                 return set()
-            if code and code != "Bash" and other[2].endswith("*") and claude.bash_matches(other[2], code + " "):
+            if code and code != "Bash" and other[2].endswith("*") and claude.bash_matches(other[2], spec[:-2] + " "):
                 return set()
             commands -= claude.covered_commands(other[2], commands)
             if spec and other[2] and claude.covered_commands(other[2], [spec.removesuffix(":*").removesuffix(" *")]):
@@ -204,7 +206,7 @@ def path_steps(candidates, active, blocks, layers):
     for risk, rule in candidates:
         if claude.dropped_code(rule, auto):
             continue
-        if blanket and rule not in SHELL and rule not in FETCH:
+        if blanket and rule not in SHELL and rule not in FETCH and rule not in claude.POWERSHELL_ALL:
             continue
         names = steps(rule, blocks)
         if SHELL.get(rule) == "*" and not blanket:
@@ -291,7 +293,8 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
             members.append((risk, rule))
         if (risk, rule) in active:
             continue
-        label = rule if rule in LABELS else " / ".join(sorted(names)) + " (arguments withheld)"
+        project_python = claude.PROJECT_PYTHON in names and claude.VIRTUAL_PYTHON.fullmatch(rule[5:-3])
+        label = rule if rule in LABELS or project_python else " / ".join(sorted(names)) + " (arguments withheld)"
         notes.append(f"`{label}`" + (f" at `{risk['entry']}`" if risk and risk is not members[0][0] else ""))
     grants, prompts, uncertain = github_steps(candidates, blocks, servers)
     for risk, rule in grants:
@@ -571,13 +574,21 @@ def approval_effects(risk, rule, blocks, web=None):
                               "pull" if allowed[1] == "create_pull_request" else "single")
         return
     match = claude.RULE.fullmatch(rule)
+    if rule in claude.POWERSHELL_ALL:
+        if steps(rule, blocks):
+            risk["_approved_commands"] = {"PowerShell": None}
+        return
     if not match or match[1] != "Bash" or any(covers(block, rule) for block in blocks):
         return
     names = steps(rule, blocks)
     code = claude.code_approval(rule)
     if code:
         if code in names:
-            risk["_approved_commands"] = {code: rule}
+            if code == claude.PROJECT_PYTHON:
+                prefix = match[2][:-2]
+                risk["_approved_commands"] = {prefix: rule} if claude.VIRTUAL_PYTHON.fullmatch(prefix) else {code: None}
+            else:
+                risk["_approved_commands"] = {code: rule}
         return
     if not match[2]:
         return
@@ -586,14 +597,23 @@ def approval_effects(risk, rule, blocks, web=None):
             risk["_web_commands"] = {risk["entry"]: command}
         return
     pattern = match[2].removesuffix(":*").removesuffix(" *")
-    if any(claude.bash_matches(other[2], pattern) for block in blocks
+    effects = claude.destructive_approval(match[2])
+    if any(claude.bash_matches(other[2], match[2] if effects else pattern) for block in blocks
            if (other := claude.RULE.fullmatch(block)) and other[1] == "Bash"):
         return
     if rule in ("Bash(git status)", "Bash(git diff)", "Bash(ls *)", "Bash(ls:*)", "Bash(ls)"):
         return
-    if claude.PROJECT_SCRIPT.fullmatch(match[2]):
+    if effects:
+        if "git push" in effects:
+            risk["_approved_commands"] = {claude.PUSH_COMMAND: None}
+        if "send" in effects:
+            risk["_web_commands"] = {risk["entry"]: "rsync"}
+        if "delete" in effects:
+            risk["_delete_command"] = "rsync" if pattern.startswith("rsync") else " ".join(pattern.split()[:2])
+    elif claude.PROJECT_SCRIPT.fullmatch(match[2]):
         risk["_project_script"] = True
-    elif pattern.startswith("env ") and claude.code_approval(rule.replace("Bash(env ", "Bash(", 1)):
+    elif (pattern.startswith("env ") and (wrapped := claude.code_approval(rule.replace("Bash(env ", "Bash(", 1)))
+          and wrapped not in claude.ADDITIONAL_RUNNERS):
         risk["_approved_commands"] = {pattern: rule}
     elif pattern == "npm" and names.intersection(NPM_INSTALL):
         risk["_approved_commands"] = {"npm": rule}
@@ -748,10 +768,12 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
     groups = {}
     edit_locations = {}
     for source, reader in readers.items():
-        if locked and scopes.get(source) != "managed":
-            continue
         for number, rule in approvals(reader.web_settings):
             risk = by_entry.get(f"{source}:permissions.allow.{number}")
+            if locked and scopes.get(source) != "managed":
+                if risk and rule in claude.POWERSHELL_ALL:
+                    risks.remove(risk)
+                continue
             if (risk and risk["rule"] in ("saved_approval", "network_access", "approved_mcp_tools") and
                     not claude.credential_note(risk["configured_evidence"])) or rule in EDIT_RULES:
                 groups.setdefault(None if discovered else source, []).append((risk, rule))
@@ -788,6 +810,9 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                         risk["explanation"] += f" {GITHUB_DELETE} (`delete_file`): {state.rstrip('.')}."
                 else:
                     risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution, risk.get("_permission_mode"))
+            if risk and rule in claude.POWERSHELL_ALL and not steps(rule, blocks):
+                risks.remove(risk)
+                continue
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program
@@ -801,7 +826,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 if (discovered and not hosted and origin not in may_not_load and scopes.get(origin) in ("user", "project")
                         and rule.startswith("Bash(") and rule != "Bash(*)" and rule.isprintable()
                         and not claude.uncertain_bash_pattern(rule[5:-1])):
-                    risk["_fix_rules"] = list(risk.get("_approved_commands", {}).values())
+                    risk["_fix_rules"] = [value for value in risk.get("_approved_commands", {}).values() if value]
                     if risk.get("_delete_grant"):
                         risk["_fix_rules"].append(risk["_delete_grant"])
             if risk and keychain_read(rule, blocks):

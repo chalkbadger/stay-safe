@@ -526,8 +526,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                  for entry in entries if entry["kind"] == "MCP server"}
     version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
     release = claude_launcher.release_key(version) if version else None
-    if discovered:
-        claude.file_grants(permission_readers.values(), release)
     documents, resolution = [], None
     managed_bypass_path = None
     managed_readers, managed_approval_path = {}, None
@@ -569,6 +567,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
             resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked, managed_labels)
+    if discovered:
+        readers = list(managed_readers.values())
+        if not (resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
+            readers.extend(permission_readers.values())
+        claude.file_grants(readers, release)
+        for path, reader in managed_readers.items():
+            for entry in reader.entries:
+                entry["configured_in"] = managed_path_label(path)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
@@ -585,6 +591,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         instructions, permission_readers, source_scopes, resolution, excluded, settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
+    python_limits = claude_decisions.project_python_limits(
+        permission_readers, source_scopes, resolution, discovered, settings_that_may_not_load)
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
@@ -938,7 +946,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
     claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered,
-                                      settings_that_may_not_load, unread, hosted or cloud, release)
+                                      settings_that_may_not_load, unread, hosted or cloud, release, python_limits)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -1261,6 +1269,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["advice"] = f"{kept} You can remove rule {number} from `permissions.allow` without lifting {block}."
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
+            elif "tool: PowerShell" in risk["configured_evidence"]:
+                risk["advice"] = WHAT["saved_approval", None]
             elif scope(risk) == "broad: every command":
                 reminder = bash_allowance_reminder(entry["source"], by_id, gaps, discovered_files, project_unread)
                 risk["_sandbox_reminder"] = reminder

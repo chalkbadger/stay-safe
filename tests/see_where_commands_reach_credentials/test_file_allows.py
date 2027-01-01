@@ -189,3 +189,27 @@ class FileAllows(ConfigCase):
         self.assertIn("Edit covers SSH", risk["explanation"])
         self.assertIn("Write covers SSH", risk["explanation"])
         self.assertNotIn("2.1.228", risk["explanation"])
+
+    # Why: #1972
+    def test_whole_home_reads_name_only_the_unblocked_credentials(self):
+        for rule in ("Read", "Read(//**)", "Read(//Users/violet/**)", "Read(//home/violet/**)",
+                     "Read(//c/Users/violet/**)"):
+            with self.subTest(rule=rule):
+                report = inspect([self.settings(allow=[rule])])
+                for fmt in ("markdown", "json", "html", "sarif"):
+                    text = render(report, fmt)
+                    self.assertIn("Read covers SSH and AWS", text)
+                    self.assertNotIn("violet", text)
+                for key in ("ask", "deny"):
+                    self.assertFalse(self.grants(inspect([self.settings(allow=[rule], **{key: [rule]})])))
+                    if "violet" not in rule:
+                        partial = inspect([self.settings(allow=[rule], **{key: ["Read(~/.ssh/**)"]})])
+                        self.assertIn("Read covers AWS", render(partial))
+                        self.assertNotIn("Read covers SSH", render(partial))
+
+    # Why: #1972
+    def test_current_read_star_adds_no_grant_or_gap(self):
+        report = inspect([self.settings(allow=["Read(*)"])])
+        self.assertFalse(self.grants(report))
+        self.assertEqual(report["inspection_gaps"], [])
+        self.assertNotIn("Read(*)", render(report))
