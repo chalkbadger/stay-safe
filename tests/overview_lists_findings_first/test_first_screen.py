@@ -310,3 +310,30 @@ class FirstScreen(FixCase):
                 self.assertIn("Back up once", after)
                 for line in before.splitlines():
                     self.assertIn(line, after)
+
+    # Why: #1986, #1975
+    def test_approved_skill_and_mcp_label_keep_the_crowded_two_agent_screen(self):
+        agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"\n'
+                                    '[mcp_servers.notes]\ncommand="notes"\n')
+        self.write(self.settings, "Bash(printf fixture)", "Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch")
+        (self.home / ".claude.json").write_text('{"autoConnectIde":true,"remoteControlAtStartup":true,'
+                                               '"claudeInChromeDefaultEnabled":true}')
+        skill = self.shared.parent / "skills/violet/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("Plain text")
+        before = self.screen()
+        if sys.platform != "win32":
+            self.assertEqual(len(before.splitlines()), 24)
+        self.assertIn("2 more like these. 4 other findings.", before)
+        for step in ("Back up once", "Edit ~/.claude/settings.json", "Rescan:", "Undo:"):
+            self.assertIn(step, before)
+        skill.write_text("!`printf fixture`")
+        after = self.screen()
+        label = "Codex may use tools without asking if their server calls them safe. See --full."
+        warning = "A skill has an approved command that may run on load. See --full."
+        self.assertEqual(before.splitlines().count(label), 1, before)
+        self.assertNotIn(warning, before)
+        self.assertEqual(after.splitlines().count(label), 1, after)
+        self.assertEqual(after.splitlines().count(warning), 1, after)
+        for line in before.splitlines():
+            self.assertIn(line, after)

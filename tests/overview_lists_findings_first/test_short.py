@@ -147,9 +147,10 @@ class ShortReport(ConfigCase):
         self.project = self.root / "project"
         self.project.mkdir()
 
-    def scan(self, *args):
+    def scan(self, *args, claude_dir=False):
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
-                              env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                              env={**({"CLAUDE_CONFIG_DIR": str(self.home / ".claude")} if claude_dir else {}),
+                                   "HOME": str(self.home), "USERPROFILE": str(self.home),
                                    "PATH": str(self.home / ".local/bin") + os.pathsep + os.defpath,
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
@@ -1245,7 +1246,64 @@ class ShortReport(ConfigCase):
         self.assertIn("without asking you", text)
         self.assertNotIn("approval_policy", text)
 
-    # Why: #1507
+    # Why: #1975
+    def test_mcp_labels_stay_counted_when_notify_fills_the_screen(self):
+        fixtures = ROOT / "tests/report_size_fixtures"
+        settings = 'notify=["dummy"]\n' + (fixtures / "codex-ww.toml").read_text(encoding="utf-8")
+        agent_home(self.root, codex=settings, claude=(fixtures / "cc-auto.json").read_text(encoding="utf-8"))
+        edit = 'default_tools_approval_mode = "prompt"'
+        path = self.home / ".codex/config.toml"
+        self.config(settings + "\n" + edit, path)
+        args = "--agent", "claude", "--agent", "codex"
+        fixed = self.scan(*args).stdout
+        self.config(settings, path)
+        text = self.scan(*args).stdout
+        self.assertIn("the local `notify` program", text)
+        self.assertIn("6 more like these. 4 other findings.", fixed)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        if len(fixed.splitlines()) == 24 and "" not in fixed.splitlines():
+            self.assertEqual(text, fixed.replace("4 other findings.", "5 other findings."))
+        else:
+            self.assertIn("Codex may use tools without asking if their server calls them safe. See --full.", text)
+            self.assertIn("4 other findings.", text)
+        self.assertIn(edit, self.scan("--full").stdout)
+        compact = self.scan().stdout
+        for part in ("Codex may use tools without asking if their server calls them safe. See --full.",
+                     "6 more like these. 4 other findings.", "Not checked: 3.", "the local `notify` program", "Undo:"):
+            self.assertIn(part, compact)
+        self.assertLessEqual(len(compact.splitlines()), 24)
+        self.assertLessEqual(max(map(len, compact.splitlines())), 80)
+
+    # Why: #1975
+    def test_mcp_labels_keep_helper_advice_and_skill_edits_beside_the_counts(self):
+        fixtures = ROOT / "tests/report_size_fixtures"
+        settings = (fixtures / "codex-ww.toml").read_text(encoding="utf-8")
+        agent_home(self.root, codex=settings, claude=(fixtures / "cc-auto.json").read_text(encoding="utf-8"))
+        path = self.home / ".codex/config.toml"
+        for skill in (False, True):
+            if skill:
+                location = self.project / ".claude/skills/release/SKILL.md"
+                location.parent.mkdir(parents=True)
+                self.config("---\nname: release\nallowed-tools: Bash(git push *)\n---\n", location)
+            config = settings if skill else 'notify=["dummy"]\n' + settings
+            self.config(config + '\ndefault_tools_approval_mode = "prompt"', path)
+            fixed = self.scan(claude_dir=True).stdout
+            self.config(config, path)
+            text = self.scan(claude_dir=True).stdout
+            self.assertIn("Codex may use tools without asking if their server calls them safe. See --full.", text)
+            self.assertLessEqual(len(text.splitlines()), 24)
+            self.assertLessEqual(max(map(len, text.splitlines())), max(80, max(map(len, fixed.splitlines()))))
+            for part in ("Claude Code subagents:", "Claude Code workflows:", "Check Claude Code spending:",
+                         "4 other findings.", "Not checked: 3.", "Narrow or remove allowed-tools" if skill else "the local `notify`"):
+                self.assertIn(part, text)
+            for line in fixed.splitlines():
+                if "more like these." in line:
+                    self.assertIn(line.partition(" Not checked:")[0], text)
+                elif line:
+                    self.assertIn(line, text)
+
+    # Why: #1507, #1975
     def test_typical_screens_count_the_json_findings_and_link_to_full_markdown(self):
         for agents in (("claude",), ("codex",), ("claude", "codex")):
             with self.subTest(agents=agents):
@@ -1293,7 +1351,9 @@ class ShortReport(ConfigCase):
                 other = re.search(pattern, short.stdout, re.M)
                 unrated = re.search(r"^([0-9]+) approval", short.stdout, re.M)
                 self.assertEqual(int(unrated[1]) if unrated else 0, int("claude" in agents))
-                self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows))
+                labels = short.stdout.count('Codex may use tools without asking if their server calls them safe. See --full.')
+                self.assertEqual(labels, int("codex" in agents))
+                self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows) - labels)
                 self.assertIn(f"Not checked: {2 * ('claude' in agents) + ('codex' in agents)}.", short.stdout)
 
     # Why: #1507

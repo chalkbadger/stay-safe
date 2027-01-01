@@ -168,7 +168,9 @@ range. See the [rule index](rules.md) for the evidence behind each rule.
 
 The numbered list and its detailed findings follow the rows below from top to bottom.
 For `claude_startup_permission_flag`, only bypass mode observed at scan time appears in the numbered list.
-Within a rule, findings follow file order, then setting name. The report leaves
+For `self_described_tools`, MCP tools using `auto` appear under **MCP tool labels**
+just before the source-only group. App tools and MCP tools using `writes` stay in that group.
+Within a rule and group, findings follow file order, then setting name. The report leaves
 out groups with no findings. The JSON report keeps its own order.
 
 | Group | Heading in the report | Rule |
