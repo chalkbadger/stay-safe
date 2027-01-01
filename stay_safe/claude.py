@@ -157,6 +157,7 @@ def approval_credential(command):
                 and command[piece.end():piece.end() + 1] not in ("*", ">", "?")
                 and (not token.lower().startswith(("akia", "asia")) or re.fullmatch(r"[A-Z0-9]{20}", token))):
             return KNOWN_CREDENTIAL
+    expressions = set()
     if not re.match(r"""\s*(?:\S*[/\\])?(?:echo|printf|grep)(?:\.exe)?\s""", command, re.I):
         end = 0
         for match in STORED_FIELD.finditer(command):
@@ -165,6 +166,10 @@ def approval_credential(command):
             field = FIELD_VALUE.match(command, match.end())
             end = field.end()
             value = field[0]
+            if (value in ("await", "+") or value == "\\" and command.startswith('" +', end)
+                    or re.match(r"(?:[\w.]+\(|\(\[|\[[\w.]+\]::)", value)):
+                expressions.add(match.end())
+                continue
             if (match[2] and match[0][0] not in "&?" and end >= len(command) - 1
                     and re.fullmatch(r"[\w-]+\.[a-zA-Z]+", value)):
                 continue
@@ -200,7 +205,7 @@ def approval_credential(command):
         literal = ""
         if program is None:
             if assignment:
-                if secret_name(name):
+                if secret_name(name) and word.start() + len(name) + 1 not in expressions:
                     literal = value
             elif arg not in ("env", "export"):
                 program = arg.rsplit("/", 1)[-1]
