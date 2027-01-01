@@ -252,6 +252,11 @@ class FirstScreen(FixCase):
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[policy]):
+            risks = json.loads(self.screen("--format", "json"))["risks"]
+            matched = any("skill-656c8c" in risk["incidents"] for risk in risks)
+            screen = self.screen()
+            self.assertEqual(screen.splitlines().count(row), int(matched))
+            self.assertNotRegex(screen, r"violet|SKILL\.md|\.claude[/\\]skills|printf|marigold|Private prose")
             self.write(self.settings, "Bash(printf *)")
             self.assertIn(row, self.screen().splitlines())
             policy.data["permissions"] = {"deny": ["Bash"]}
