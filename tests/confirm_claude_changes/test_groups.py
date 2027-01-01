@@ -156,8 +156,9 @@ class RiskGroups(FixCase):
         self.assertIn("fetch any web page", after)
         self.assertEqual(self.scans, 2)
 
-    # Why: #1839
+    # Why: #1839, #1948
     def test_remaining_count_accounts_for_the_full_report_across_agents(self):
+        tokens = 'Read tokens your terminal passes to commands (set inherit = "core")'
         fixtures = ROOT / "tests/report_size_fixtures"
         listed = {
             "cc-auto.json": ["Share code", "Delete files", "Install plugins", "Read credentials and change files",
@@ -170,9 +171,9 @@ class RiskGroups(FixCase):
             "cc-http-hook-allowlist.json": ["Send hook data", "Run a program"],
             "cc-pretool-hooks.json": ["Send hook data", "Run a program"],
             "cc-multi-warning": ["Run a program"],
-            "codex-default.toml": [],
-            "codex-profile.toml": ["Run any command anywhere on your computer"],
-            "codex-ww.toml": ["Reach the network"],
+            "codex-default.toml": [tokens],
+            "codex-profile.toml": ["Run any command anywhere on your computer", tokens],
+            "codex-ww.toml": ["Reach the network", tokens],
         }
         self.assertEqual(set(listed), {p.name for p in fixtures.iterdir()})
         for name, titles in listed.items():
@@ -209,6 +210,9 @@ class RiskGroups(FixCase):
                 data = json.loads(self.settings.read_bytes())
                 data["env"] = {"ANTHROPIC_BASE_URL": "https://example.invalid"}
                 self.settings.write_text(json.dumps(data))
+            codex = self.home / ".codex/config.toml"
+            if combined:
+                original = codex.read_bytes()
             text = self.command("yes\n", name="stay-safe")[1]
             self.assertEqual(self.scans, 2)
             self.assertIn("Now:    0 of those 1", text)
@@ -216,7 +220,11 @@ class RiskGroups(FixCase):
             self.assertIn("Send model requests to the configured address", self.command(args=["--agent", "claude", "--full"])[1])
             if combined:
                 self.assertIn("Codex: Reach the network", text)
-            self.assert_count(text, 7 if combined else 1)
+                self.assertEqual(codex.read_bytes(), original)
+                self.assertIn("Codex: " + tokens, text.partition("Still open, change by hand:")[2])
+            else:
+                self.assertNotIn(tokens, text)
+            self.assert_count(text, 6 if combined else 1)
 
     def assert_count(self, text, expected):
         if expected:

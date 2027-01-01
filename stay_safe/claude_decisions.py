@@ -33,10 +33,10 @@ def covers(block, rule):
     return trailing(approved).startswith(denied[:-1])
 
 
-def limit_allowances(risks, readers, scopes, resolution, discovered):
+def limit_allowances(risks, readers, scopes, resolution, discovered, may_not_load):
     by_entry = {risk["entry"]: risk for risk in risks}
     for source in [None] if discovered else list(readers):
-        _, permissions, _ = permission_layers(readers, scopes, resolution, source)
+        _, permissions, _ = permission_layers(readers, scopes, resolution, source, may_not_load)
         for name, reader in readers.items():
             if source and name != source:
                 continue
