@@ -640,6 +640,12 @@ def short_content(runs, startup="", crowded=False):
         lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
     if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
         lines.extend(screen_rows(f"Check {checks[0]}."))
+    for report, _ in runs:
+        if report.get("_skill_actions"):
+            location = report.get("_skill_file")
+            edit_line = f"Narrow or remove allowed-tools in {location}."
+            lines.append(edit_line if location and len(edit_line) <= 80 else
+                         "Narrow or remove allowed-tools in the skill files listed in --full.")
     if flags:
         counts.append(f"Startup flags: {flags}.")
     if any(report.get("_private_requested") for report, _ in runs):

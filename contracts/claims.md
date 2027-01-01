@@ -424,6 +424,7 @@ Tests: [test_short.py](../tests/overview_lists_findings_first/test_short.py), [t
 - Unrelated skill approvals and body text leave the report unchanged. <!-- test_skill_sharing.py::test_unrelated_grants_and_body_text_leave_the_report_unchanged -->
 - A skill approval shows the same action as a saved approval and tells me the skill grants it while in use. <!-- test_skill_sharing.py::test_skill_approvals_keep_the_saved_actions_without_a_false_clear -->
 - I can see when skill approvals clear and what to edit in the skill file. <!-- test_skill_sharing.py::test_skill_edit_and_duration_follow_the_grant_once -->
+- I see the skill edit while a reported action remains open. <!-- test_skill_sharing.py::test_skill_edit_tracks_remaining_actions -->
 - Removing a skill approval leaves my independent saved approval visible. <!-- test_skill_sharing.py::test_skill_edit_leaves_independent_saved_approval -->
 - A settings file that may not load cannot clear my skill warning. <!-- test_skill_sharing.py::test_unreliable_rules_cannot_close_skill_approvals -->
 - I can find the skill edit on the first screen even with more than three actions. <!-- test_short.py::test_release_skill_edit_fits_beside_three_actions_and_overflow -->

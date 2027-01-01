@@ -28,7 +28,8 @@ def worm_line(prefix):
 class ShortReport(ConfigCase):
     # Why: #1874
     def test_release_skill_edit_fits_beside_three_actions_and_overflow(self):
-        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}', codex="")
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
+                   codex='approval_policy="on-request"\nsandbox_mode="workspace-write"\napprovals_reviewer="user"')
         location = ".claude/skills/release/SKILL.md"
         skill = self.project / location
         skill.parent.mkdir(parents=True)

@@ -236,14 +236,13 @@ class SkillSharing(SkillCase):
                     self.assertNotIn("sk-private-canary", text)
                     self.assertEqual(text.count("In the main conversation, skill approvals clear when you send "
                                                 "a message after the turn that uses the skill ends."), 1)
-                    self.assertIn("Narrow or remove allowed-tools in the skill file", text)
+                    self.assertEqual(text.count("Narrow or remove allowed-tools in the skill file"), 1)
                     self.assertNotIn("applies only during the turn", text)
             path.unlink()
 
     # Why: #1874
     def test_skill_edit_leaves_independent_saved_approval(self):
         push = "Bash(git push *)"
-        self.grant(self.skill, push)
         for saved in ([], [push]):
             self.configure(defaultMode="default", allow=saved)
             self.grant(self.skill, push)
@@ -273,3 +272,20 @@ class SkillSharing(SkillCase):
                     self.assertEqual(state in full, not invalid)
                     self.assertEqual("cleanupPeriodDays" in full, invalid)
                     self.assertIn("Narrow or remove `allowed-tools`", full)
+
+    # Why: #1874
+    def test_skill_edit_tracks_remaining_actions(self):
+        push, run = "Bash(git push *)", "Bash(node *)"
+        both = f"{push} {run}"
+        for grant, blocked, publish, execute in (
+                (push, [], True, False), (run, [], False, True), (both, [], True, True),
+                (both, [push], False, True), (both, [run], True, False), (both, [push, run], False, False)):
+            with self.subTest(grant=grant, blocked=blocked):
+                self.grant(self.skill, grant)
+                self.configure(defaultMode="default", deny=blocked)
+                short, full = self.screens()
+                self.assertEqual("Publish code" in short, publish)
+                self.assertEqual("Run any code" in short, execute)
+                self.assertEqual(SHARE in full, execute)
+                self.assertEqual("Narrow or remove allowed-tools" in short, publish or execute)
+                self.assertEqual(full.count("Narrow or remove `allowed-tools`"), int(publish or execute))
