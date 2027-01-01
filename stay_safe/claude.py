@@ -1730,6 +1730,62 @@ class HttpHookInputs:
     addresses: dict = field(default_factory=dict)
 
 
+PROJECT_TYPES_5e3e9063eb6d = {
+    **dict.fromkeys((
+        "$schema", "advisorModel", "agent", "apiKeyHelper", "askUserQuestionTimeout", "autoMemoryDirectory",
+        "autoUpdatesChannel", "awsAuthRefresh", "awsCredentialExport", "browserExternalPageTools", "claudeMd",
+        "defaultShell", "diffTool", "disableAutoMode", "disableDeepLinkRegistration", "editorMode", "effortLevel",
+        "forceLoginGatewayUrl", "forceLoginMethod", "gcpAuthRefresh", "language", "minimumVersion", "model",
+        "otelHeadersHelper", "outputStyle", "parentSettingsBehavior", "plansDirectory", "pluginTrustMessage",
+        "prUrlTemplate", "preferredNotifChannel", "processWrapper", "requiredMaximumVersion",
+        "requiredMinimumVersion", "teammateMode", "theme", "tui", "viewMode", "workflowSizeGuideline",
+    ), (str,)),
+    **dict.fromkeys((
+        "agentPushNotifEnabled", "allowAllClaudeAiMcps", "allowManagedHooksOnly", "allowManagedMcpServersOnly",
+        "allowManagedPermissionRulesOnly", "alwaysThinkingEnabled", "autoCompactEnabled", "autoConnectIde",
+        "autoInstallIdeExtension", "autoMemoryEnabled", "autoScrollEnabled", "awaySummaryEnabled",
+        "axScreenReader", "channelsEnabled", "disableAgentView", "disableAllHooks", "disableArtifact",
+        "disableBrowserExternalNavigation", "disableBundledSkills", "disableClaudeAiConnectors",
+        "disableMobileSimulatorTools", "disableRemoteControl", "disableSideloadFlags",
+        "disableSkillShellExecution", "disableWorkflows", "emojiCompletionEnabled", "enableAllProjectMcpServers",
+        "enableArtifact", "enforceAvailableModels", "externalEditorContext", "fastMode",
+        "fastModePerSessionOptIn", "fileCheckpointingEnabled", "forceRemoteSettingsRefresh",
+        "includeCoAuthoredBy", "includeGitInstructions", "inputNeededNotifEnabled", "permissionExplainerEnabled",
+        "prefersReducedMotion", "remoteControlAtStartup", "requireCoworkFullVmSandbox", "respectGitignore",
+        "respondToBashCommands", "showClearContextOnPlanAccept", "showThinkingSummaries", "showTurnDuration",
+        "skipDangerousModePermissionPrompt", "skipWebFetchPreflight", "spinnerTipsEnabled",
+        "syntaxHighlightingDisabled", "terminalProgressBarEnabled", "useAutoModeDuringPlan", "verbose",
+        "voiceEnabled", "wheelScrollAccelerationEnabled", "workflowKeywordTriggerEnabled",
+        "wslInheritsWindowsSettings",
+    ), (bool,)),
+    **dict.fromkeys((
+        "autoMode", "env", "extraKnownMarketplaces", "fileSuggestion", "modelOverrides", "pluginConfigs",
+        "policyHelper", "skillOverrides", "spinnerTipsOverride", "spinnerVerbs", "statusLine",
+        "subagentStatusLine", "vimInsertModeRemaps", "voice", "worktree",
+    ), (dict,)),
+    **dict.fromkeys((
+        "allowedChannelPlugins", "allowedHttpHookUrls", "allowedMcpServers", "availableModels",
+        "blockedMarketplaces", "claudeMdExcludes", "companyAnnouncements", "deniedMcpServers",
+        "disabledMcpjsonServers", "enabledMcpjsonServers", "fallbackModel", "footerLinksRegexes",
+        "httpHookAllowedEnvVars", "pluginSuggestionMarketplaces", "skippedMarketplaces", "skippedPlugins",
+        "sshConfigs", "sshHostAllowlist", "strictKnownMarketplaces",
+    ), (list,)),
+    **dict.fromkeys((
+        "feedbackSurveyRate", "skillListingBudgetFraction", "skillListingMaxDescChars",
+    ), (int, float)),
+    "attribution": (dict, bool),
+    "forceLoginOrgUUID": (str, list),
+    "managedMcpServers": (list, dict),
+    "strictPluginOnlyCustomization": (bool, list),
+    "teammateDefaultModel": (str, type(None)),
+}
+
+
+def setting_gap_prefix(source, field):
+    name = f"`{field}`" if field in REMOTE_SETTINGS else field
+    return f"{source}: {name} "
+
+
 class SettingsReader(Reader):
     private = False
 
@@ -1764,7 +1820,7 @@ class SettingsReader(Reader):
             decided = value if key == DISABLE_REMOTE else not value or self.scope in ("user", "managed")
             self.add([key], "setting", [str(value).lower()], {"remote_choice": available and decided})
 
-    def read(self, data):
+    def read(self, data, container_errors=None):
         self.web_settings = data
         if "cleanupPeriodDays" in data and type(data["cleanupPeriodDays"]) not in (int, float):
             self.gap(CLEANUP_PERIOD_GAP)
@@ -1808,6 +1864,13 @@ class SettingsReader(Reader):
         self.other_settings = others
         if not self.defer_permission_gaps:
             self.finish_usage_coverage(False)
+        if container_errors is not None:
+            container_errors.extend(self.container_errors)
+            for field, types in PROJECT_TYPES_5e3e9063eb6d.items():
+                if field in data and type(data[field]) not in types:
+                    container_errors.append(field)
+                    if not any(gap.startswith(setting_gap_prefix(self.source, field)) for gap in self.gaps):
+                        self.gap(f"{field} has the wrong type.")
         return self.entries, sorted(self.gaps, key=gap_order)
 
     def finish_usage_coverage(self, auto):
@@ -3510,9 +3573,7 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
                 command = item["serverCommand"]
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
-    result = reader.read(data)
-    if container_errors is not None:
-        container_errors.extend(reader.container_errors)
+    result = reader.read(data, container_errors)
     if private and reader.gaps and not reader.entries:
         inventory.record(outcome, "skipped", UNREADABLE)
         return result
