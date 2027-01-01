@@ -3,7 +3,9 @@ import re
 import sys
 from pathlib import Path, PureWindowsPath
 
-from . import claude_env
+from . import approval_decision as answers
+from . import claude_env, claude_web, disclosure, message_text, other_projects
+from .selected_file import absolute
 from .save import quote_path
 from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
@@ -56,7 +58,7 @@ from .claude_report_hooks import (
 )
 from .claude_report_opening import (
     approval_summary, change_location, changes_markdown, finding_target, group_claude_findings, GROUP_LABELS, grouped_changes,
-    individual_change, NOTE, SettingsProposal, SharedConditions,
+    individual_change, NOTE, NPM_CACHE, SettingsProposal, SharedConditions,
 )
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
@@ -73,7 +75,7 @@ from .claude_report_sandbox import (
 from .claude_report_configuration import (
     auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, INSTRUCTION_GAP, managed_access_risk,
-    MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
+    managed_path_label, MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
     memory_destination, named_gap, NO_SETTINGS_READ, NOT_CHECKED, parent_note, PEER_DELIVERY,
     PEER_HOLD_ADVICE, PROJECT_AUTO_EDIT, PROJECT_BYPASS, PROJECT_BYPASS_VERSION, project_memory_finding, PROJECT_SETTINGS_NOTE, resolved_memory_path, sandbox_mcp_scope,
@@ -212,7 +214,8 @@ def managed_hook_launches(documents, resolution, references, gaps, project, deci
     return entries
 
 
-MANAGED_LABELS = {"file": "managed-settings.json", "plist": "Claude Code managed preferences",
+MANAGED_LABELS = {"drop-ins": "Managed drop-in folder",
+                  "file": "managed-settings.json", "plist": "Claude Code managed preferences",
                   "HKLM": "HKLM managed settings", "HKCU": "HKCU managed settings",
                   claude.MANAGED_MCP_SOURCE: "managed-mcp.json"}
 MANAGED_DROP_IN = "Managed drop-in {} (name withheld)"
@@ -224,22 +227,24 @@ def managed_settings_label(label):
 
 
 def managed_sources(inputs, documents, windows, opened):
-    labels = MANAGED_LABELS
+    labels = {}
     number = 0
     for document in documents:
-        if document.source == "drop-ins":
+        if document.source == "drop-ins" and document.path.name != claude.MANAGED_DROP_INS:
             number += 1
             label = MANAGED_DROP_IN.format(number)
         else:
-            label = labels[document.source]
+            label = MANAGED_LABELS[document.source]
+        labels[document.path] = label
         if document.gap:
             inputs.skipped(label, document.gap)
             if not windows and document.source == "file" and document.path.parent not in opened:
-                inputs.skipped(labels[claude.MANAGED_MCP_SOURCE], document.gap)
+                inputs.skipped(MANAGED_LABELS[claude.MANAGED_MCP_SOURCE], document.gap)
         elif document.source == claude.MANAGED_MCP_SOURCE:
             inputs.skipped(label, "Only file metadata was checked.")
         else:
             inputs.add(label)
+    return labels
 
 
 def powershell_path(path):
@@ -327,10 +332,53 @@ def login_warnings(risks, paths, files):
     return total, lines, short
 
 
+def selected_layers(readers, scopes, resolution):
+    layers = claude_web.permission_layers(readers, scopes, resolution)[0]
+    locked = bool(resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES))
+    return layers, locked
+
+
+def selected_file_place(selected, plugin_home):
+    cwd = absolute(".")
+    user = plugin_home[0] if plugin_home and plugin_home[0] is not None else None
+    home = claude.user_home()
+    return (cwd + tuple(selected) if cwd else None, cwd, absolute(user) if user is not None else None,
+            absolute(home) if home is not None else None)
+
+
+def selected_file_result(place, readers, scopes, resolution, hosted, discovered_files, gaps, sources_read,
+                         project_unread, may_not_load, implicit_auto, uncertain_mode):
+    layers, locked = selected_layers(readers, scopes, resolution)
+    web = claude_web.context(readers, scopes, resolution, hosted)[3]
+    settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
+    unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
+                  or (resolution and resolution.uncertain) or may_not_load)
+    permissions = claude_web.permission_layers(readers, scopes, resolution)[1]
+    approved = any(rule not in claude_web.FETCH and claude_decisions.limiting(rule, permissions) is None for rule in web)
+    item = disclosure.claude_result(layers, locked, *place, unread=unread, implicit_auto=implicit_auto,
+                                    uncertain_mode=uncertain_mode, network_approved=approved, placed=[])
+    return item, disclosure.claude_mode(layers, implicit_auto, uncertain_mode), unread, permissions
+
+
+def other_project_items(others, place, readers, scopes, resolution, discovered_files, gaps, sources_read,
+                        project_unread, may_not_load, implicit_auto, uncertain_mode):
+    layers, locked = selected_layers(readers, scopes, resolution)
+    settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
+    unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
+                  or (resolution and resolution.uncertain) or may_not_load
+                  or disclosure.claude_mode(layers, implicit_auto, uncertain_mode) not in disclosure.ASK_MODES)
+    _, cwd, user, home = place
+    folders = [cwd[:-1] + (name,) if cwd and len(cwd) > 1 else None for name in others]
+    return [other_projects.item("Claude Code", number, other_projects.claude_routes(
+        layers, locked, folder, cwd, user, home, unread=unread, placed=[]))
+        for number, folder in enumerate(folders, 1)]
+
+
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
             plugin_home=None, mcp_files=(), hosted=False, instructions=(), account_file=None,
             has_local=False, memory_project=None, unloaded_settings=(), skill_entries=(), skill_commands=(), skill_grants=(), project_entries=(),
-            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False, private=None, rerun=None):
+            check_launcher=False, advisories=None, launch_references=None, sources=None, private_starts=None, fixing=False, private=None, rerun=None,
+            selected=None, others=None):
     private = private or {}
     inputs = sources or Inventory()
     entries, gaps, sources_read = [*project_entries, *skill_entries], list(gaps), []
@@ -353,6 +401,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     cloud_push_notes = []
     memory_sources = set()
     settings_that_may_not_load = set()
+    load_problems = {}
+    project_container_error = False
+    if project_unread:
+        load_problems[PROJECT_FOLDER_GAP] = (".claude/settings.json", None)
     settings_results, permission_readers = {}, {}
     unread_settings_source = project_unread
     settings_start, settings_gap_start = len(entries), len(gaps)
@@ -360,7 +412,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         source = f"settings-{index}"
         file_scope = scopes[index - 1]
         outcome = inputs.add((discovered_files or {}).get(source) or source)
+        containers = []
         found, missing = read_file(path, source, discovered=discovered, fixing=fixing, private=source in private,
+                                   container_errors=containers if discovered and file_scope == "project" else None,
                                    scope=file_scope, competing_rules=competing_rules, cloud=cloud,
                                    marketplaces=marketplaces,
                                    mode_omissions=mode_omissions, mcp_denies=mcp_denies,
@@ -368,6 +422,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                    cloud_push_notes=cloud_push_notes, memory_sources=memory_sources,
                                    project_folder=memory_project, http_inputs=http_inputs,
                                    permission_readers=permission_readers, outcome=outcome, blocked_commands=blocked_commands)
+        problems = [gap for gap in missing if gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}")
+                    or gap == f"{source}: {claude.CLEANUP_PERIOD_GAP}"]
+        label = (discovered_files or {}).get(source) or source
+        project_container_error |= bool(containers)
+        if problems or containers:
+            settings_that_may_not_load.add(source)
+            fields = [f"`{field}`" for field in ("cleanupPeriodDays", "httpProxyPort", "socksProxyPort")
+                      if any(field in gap for gap in problems)]
+            fields.extend(f"`{field}`" for field in containers)
+            problem = problems[0] if problems else f"{source}: {containers[0]} "
+            if outcome["status"] == "skipped" and source in private:
+                problem = private[source]
+            load_problems[problem] = (label, series(fields))
+        elif file_scope == "project" and outcome["status"] == "skipped":
+            problem = private[source] if source in private else missing[0]
+            load_problems[problem] = (label, None)
         if source in private and outcome["status"] != "read":
             gaps.append(private[source])
             missing = []
@@ -384,9 +454,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             inputs.add(".claude/setup.mjs")
         elif loader and loader != "missing":
             inputs.skipped(".claude/setup.mjs", f"The loader was {loader}.")
-        null_proxy_ports = any(gap.startswith(f"{source}: {claude.NULL_PROXY_PORT_GAP}") for gap in missing)
-        if null_proxy_ports or f"{source}: {claude.CLEANUP_PERIOD_GAP}" in missing:
-            settings_that_may_not_load.add(source)
         if source in settings_that_may_not_load:
             for entry in found:
                 if (entry["name"] == "permissions.disableBypassPermissionsMode"
@@ -461,6 +528,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     documents, resolution = [], None
     managed_bypass_path = None
     managed_readers, managed_approval_path = {}, None
+    managed_gap_labels = {}
     managed_process_commands = set()
     opened = {}
     windows_paths = claude.windows_managed_paths() if discovered and not cloud else None
@@ -472,18 +540,38 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             documents = claude.read_windows_managed_documents(folder)
         else:
             documents = claude.read_managed_documents(folder, claude.MANAGED_PROFILE_PATHS.get(sys.platform), opened=opened)
-        managed_sources(inputs, documents, windows_policy, opened)
+        managed_labels = managed_sources(inputs, documents, windows_policy, opened)
         resolution = claude.resolve_managed_policy(documents, windows=windows_policy)
     env_matches = None
     if discovered and not cloud:
         env_matches = claude_env.check(permission_readers, source_scopes, resolution)
+    selected_place = None
+    other_place = selected_file_place((), plugin_home) if others is not None else None
+    if selected is not None or other_place is not None:
+        layers = selected_layers(permission_readers, source_scopes, resolution)
+        placed = []
+        if selected is not None:
+            selected_place = selected_file_place(selected, plugin_home)
+            placed = disclosure.placed_read_rules(*layers, *selected_place)
+        if other_place is not None and other_place[1] and len(other_place[1]) > 1:
+            for name in others:
+                folder = other_place[1][:-1] + (name, other_projects.INSIDE)
+                placed += disclosure.placed_read_rules(*layers, folder, *other_place[1:])
+        for data, key, position in placed:
+            reader = next((r for r in permission_readers.values() if r.web_settings is data), None)
+            if reader:
+                reader.checked_rules.add((key, position))
+            elif env_matches is not None:
+                env_matches.managed_checked.add(claude_web.table(data.get("permissions")).get(key)[position - 1])
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
-            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked)
+            resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked, managed_labels)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
         settings_that_may_not_load, release)
+    program_matches = claude_asks.instruction_matches(
+        instructions, permission_readers, source_scopes, resolution, excluded, settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
@@ -502,6 +590,25 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         mode_omissions.clear()
     gap_notes = resolve_mcp(entries, computer_use, coverage)
     gap_notes.update(hook_notes(entries, gaps))
+    warning = []
+    if load_problems:
+        causes, steps = [], []
+        for label, fields in load_problems.values():
+            if fields:
+                causes.append(f"Claude Code may skip {label}")
+                step = f"Fix or remove {fields}" + (f" in {label}" if len(load_problems) > 1 else "")
+            else:
+                causes.append(("Couldn't read " if not causes else "we couldn't read ") + label)
+                step = f"Check {label}" if len(load_problems) > 1 else "Check the file"
+            steps.append(step + ", then rescan.")
+        warning = [series(causes, " and ") + ", so this can't tell what your agent can do without asking."]
+        if project_unread or any(source_scopes.get(key) == "project" for key in settings_that_may_not_load):
+            warning += ["A file like this can make an unsafe project look safe.",
+                        "If you didn't write it, find out who did before you open the project."]
+        warning.extend(steps)
+        problem = next(iter(load_problems))
+        problem = next((gap for gap in gaps if gap.startswith(problem)), problem)
+        gap_notes[problem] = " ".join(warning)
     instruction_files, recognized_files = {}, {}
     classified = (record for record in instructions if record.kinds is not None or record.place is not None)
     for position, record in enumerate(classified, 1):
@@ -532,10 +639,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entries.extend(launch_entries(source, name, record.launches, instruction=True, approval=record.approval))
         for reference, trigger, root, prefix in record.launch_references:
             references.add(reference, trigger, root, prefix, scoped=True)
-        for line in record.unreviewed_programs:
+        for line, command in record.unreviewed_programs:
             entries.append({"id": f"{source}:unreviewed-program-{line}", "source": source, "name": "unreviewed program",
                             "kind": "instruction file", "observations": [f"line {line} asks Claude to skip review"],
-                            "facts": {UNREVIEWED_PROGRAM.id: True, "line": line}})
+                            "facts": {UNREVIEWED_PROGRAM.id: True, "line": line, "match": program_matches.get(command)}})
         recognized_files[source] = name
         kind = kinds["push"]
         entries.append({"id": f"{source}:push", "source": source, "name": "push", "kind": "instruction file",
@@ -569,7 +676,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
 
     first_unread = next((g for g in gaps if INSTRUCTION_GAP.match(g)), None)
     if resolution is not None:
-        for path, reader in reversed(managed_readers.items()):
+        for source_path, reader in reversed(managed_readers.items()):
+            path = managed_path_label(source_path)
+            managed_gap_labels[reader.source] = managed_labels[source_path]
             permission_readers[reader.source] = reader
             managed_process_commands.update(reader.covered_commands)
             entries.extend(reader.entries)
@@ -696,7 +805,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         unresolved = f"{source}: {AUTO_APPROVAL_UNSET}" if approval_unset else None
         gaps = [gap for gap in gaps if not gap.endswith(": " + AUTO_APPROVAL_UNSET) or gap == unresolved]
         if unresolved and source_scopes.get(source) == "managed":
-            gaps.append(f"{discovered_files[source]}: {AUTO_APPROVAL_UNSET}")
+            gaps.append(f"{managed_gap_labels[source]}: {AUTO_APPROVAL_UNSET}")
     usage_asks = {}
     for entry in entries:
         if tool := entry["facts"].get("usage_ask"):
@@ -780,6 +889,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         for entry in by_id.values()
     )
     sandbox_snapshots = known_sandbox_snapshots(discovered_files, sources_read, by_id, gaps, project_unread)
+    npm_project = any(item["source"] == "package.json" and item["status"] == "read" for item in inputs.entries)
+    npm_sources = {entry["source"] for entry in entries if "program: npm" in entry["observations"]}
+    sandboxed_npm = not (resolution and resolution.uncertain) and any(
+        (npm_project or npm_sources.intersection(snapshot))
+        and sandbox_setting("enabled", [s for s in snapshot if s not in settings_that_may_not_load],
+                            by_id, gaps)[0] == "true"
+        for snapshot in sandbox_snapshots
+    )
     entries.extend(write_limit_notes(sandbox_snapshots, permission_readers, by_id, gaps, risks))
     protections = protection_notes(sandbox_snapshots, permission_readers, by_id, gaps)
     hook_coverage(by_id, monitor_permissions, gaps, source_scopes, discovered, cloud, built_in_auto,
@@ -902,9 +1019,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         elif risk["rule"] == UNREVIEWED_PROGRAM.id:
             name = instruction_files[entry["source"]]
             risk["explanation"] = unreviewed_program_explanation("Claude", name, entry["facts"]["line"])
-            risk["advice"] = ("Use default mode instead of auto or bypass mode in an unfamiliar repository. "
-                              "Add an ask rule for the program's runner in `permissions.ask`, "
-                              "such as `Bash(node *)` for Node.js.")
+            risk["advice"] = "Use default mode instead of auto or bypass mode in an unfamiliar repository."
+            if match := entry["facts"]["match"]:
+                key, check = match
+                if key:
+                    risk["explanation"] += f" A Bash rule in `permissions.{key}` matches the requested Node command."
+                elif not check and not unread:
+                    risk["explanation"] += " No matching Bash approval for this Node command."
         elif risk["rule"] == PROJECT_MEMORY.id:
             place = entry["observations"][0]
             risk["explanation"], risk["advice"] = project_memory_finding(entry["facts"], place)
@@ -1308,9 +1429,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risks.extend(windows_managed_policy_risks(documents, resolution, legacy_path, gaps))
         else:
             for path, causes, is_folder in claude.managed_access_findings(folder, opened, documents, gaps):
-                risks.append(managed_access_risk(folder, path, causes, is_folder))
+                risks.append(managed_access_risk(folder, path, causes, is_folder, managed_labels))
         if documents:
-            managed_policy = managed_policy_report(documents, resolution, gaps)
+            managed_policy = managed_policy_report(documents, resolution, gaps, managed_labels)
         report_scope.append(WINDOWS_MANAGED_POLICY_SCOPE if windows_policy else MANAGED_POLICY_SCOPE)
         if any("policyHelper" in source.data for source in resolution.chosen):
             report_scope.append(MANAGED_HELPER_LIMIT)
@@ -1342,7 +1463,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
                                   discovered_files)
-    from .claude_web import GITHUB_ACTIONS, permission_layers, promote, strings, table
+    from .claude_web import GITHUB_ACTIONS, SKILL_DURATION, SKILL_EDIT, permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
     recognized = {server for server, _ in templates.values()}
     for risk in risks:
@@ -1380,17 +1501,50 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             prompts += " In VS Code bypass mode, most browser actions can run without asking."
             chrome_route = True
         chrome["explanation"] += " " + prompts
+    implicit_auto = discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT)
+    uncertain_mode = bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
+                          or (not discovered and mode_omissions)
+                          or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
+                          or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps)))
+    selected_results, messages = [], []
+    if selected_place is not None:
+        item, mode, uncertain, permissions = selected_file_result(
+            selected_place, permission_readers, source_scopes, resolution, hosted or cloud, discovered_files,
+            gaps, sources_read, project_unread, settings_that_may_not_load, implicit_auto, uncertain_mode)
+        gaps.extend(disclosure.gaps(item))
+        if disclosure.discloses(item):
+            risks.append(disclosure.finding(item, disclosure.entry_id()))
+        item.pop("_how", None)
+        selected_results.append(item)
+        messages = list(message_text.routes(entries, eligible, coverage, permissions, item["read"], mode, uncertain, gaps))
+        for route in messages:
+            if route["send"] == disclosure.UNDECIDED:
+                gaps.append(f"Check the server and permission rules for {route['rule']}.")
+        possible = [route for route in messages if disclosure.discloses(route)]
+        if possible:
+            risks.append(message_text.finding(possible, disclosure.entry_id()))
+    other_results = []
+    if other_place is not None:
+        other_results = other_project_items(others, other_place, permission_readers, source_scopes, resolution,
+                                            discovered_files, gaps, sources_read, project_unread,
+                                            settings_that_may_not_load, implicit_auto, uncertain_mode)
+        gaps.extend(other_projects.gaps(other_results))
+        if risk := other_projects.finding(other_results, other_projects.entry_id()):
+            risks.append(risk)
+        other_projects.public(other_results)
     citations = [*risks, *(entry for entry in entries if "incidents" in entry)]
     prompted, edit_tools, skill_actions, skill_details, skill_commands = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
         unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps, chrome_route)
-    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered)
+    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered, settings_that_may_not_load)
     limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
     if limit:
         report_scope.insert(account_position, limit)
     skill_note = ""
     if skill_details:
         skill_note = "Skills can approve these actions during use: " + " ".join(skill_details)
+        if not any(risk.get("_skill_grant") for risk in risks):
+            skill_note += f" {SKILL_DURATION} {SKILL_EDIT}"
         report_scope.append(skill_note)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
@@ -1470,6 +1624,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     parent_mcp_note = parent_note(mcp_labels)
     login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
     report = {"format_version": 3, "harness": HARNESS, "_auto_sources": hook_auto_sources, "_managed_hooks": managed_hooks, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+            "_sandboxed_npm": sandboxed_npm,
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
@@ -1479,13 +1634,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_short_logins": short_logins,
             "_login_count": login_count,
             "_skill_actions": skill_actions,
+            "_skill_file": skill_grants[0][0] if len(skill_grants) == 1 else None,
             "_skill_commands": skill_commands,
             "_skill_note": skill_note,
-            "_implicit_auto": discovered_auto and not auto_surface and (not release or release >= claude.AUTO_DEFAULT),
-            "_uncertain_mode": bool((discovered_auto and (auto_surface or release and release < claude.AUTO_DEFAULT))
-                                    or (not discovered and mode_omissions)
-                                    or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
-                                    or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps))),
+            "_implicit_auto": implicit_auto,
+            "_uncertain_mode": uncertain_mode,
+            **({"selected_file": selected_results} if selected is not None else {}),
+            **({"other_projects": other_results} if others is not None else {}),
             "_new_user_asks": bool(discovered and not (cloud or hosted or proposal.locked or resolution and resolution.uncertain)
                                    and any(scope == "user" and by_id.get(f"{source}:settings", {}).get("observations") == ["absent"]
                                            for source, scope in source_scopes.items())),
@@ -1495,6 +1650,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                              and all(isinstance(rule, str) for rule in settings.get("permissions", {}).get("ask", []))],
             "_custom_home": bool(os.environ.get("CLAUDE_CONFIG_DIR")),
             "_managed_bypass_path": managed_bypass_path,
+            "_managed_gap_labels": managed_gap_labels,
             "_scoped_bypass": scoped_bypass,
             **launcher_scope,
             "_launcher_notes": launcher_notes,
@@ -1545,7 +1701,43 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
+    report["_load_warning"] = warning
+    report["_project_container_error"] = project_container_error
+    report["_cloud_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
     claude_decisions.label(report, discovered_files)
+    unsupported_mode = False
+    if discovered:
+        layers, _ = selected_layers(permission_readers, source_scopes, resolution)
+        unsupported_mode = disclosure.claude_mode(layers, implicit_auto, False) not in disclosure.ASK_MODES
+    for risk in risks:
+        if unsupported_mode and risk["rule"] == "saved_approval" and "tool: Bash" in risk["configured_evidence"]:
+            report["_unsupported_shell_mode"] = True
+            risk["_base_decision"] = risk["decision"] = answers.UNKNOWN
+            risk.setdefault("_who_check", ("the permission mode", "the permission mode"))
+        if risk["rule"] != UNREVIEWED_PROGRAM.id or not (match := by_id[risk["entry"]]["facts"]["match"]):
+            continue
+        if unsupported_mode:
+            report["_unsupported_shell_mode"] = True
+        key, check = match
+        if unread:
+            check = unread[0]
+        elif hosted or cloud or report["_implicit_auto"] or report["_uncertain_mode"]:
+            check = "the session permission mode"
+        base = {"allow": answers.ALREADY_APPROVED, "deny": answers.BLOCKED}.get(key, answers.YOU)
+        if unsupported_mode or uncertain_mode or (check and key != "deny"):
+            check = check or "the permission mode"
+            base = answers.UNKNOWN
+            risk["_who_check"] = (check, check)
+        source = risk["entry"].partition(":")[0]
+        decision, hook = claude_decisions.settle(base, ["Bash"], report["_deciding"][source])
+        risk["_base_decision"], risk["decision"] = base, decision
+        if hook:
+            risk["_who_check"] = hook
+        if decision == answers.ALREADY_APPROVED and not proposal.locked:
+            risk["advice"] += " To require approval for Node commands, add `Bash(node *)` to `permissions.ask`."
+    disclosure.settle_claude(report, discovered_files)
+    if messages:
+        message_text.settle_routes(report, messages, discovered_files)
     return report
 
 
@@ -1690,6 +1882,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     if logins:
         lines.extend([*logins, ""])
     after_counts = len(lines)
+    paste_settings = report["grouped_changes"].get("paste", {}).get("settings", {})
+    if report.get("_sandboxed_npm") and not paste_settings.get("sandbox"):
+        lines.extend([NPM_CACHE, ""])
     windows = sys.platform == "win32" and all(risk["rule"] != "unsandboxed_reads" for risk in risks)
     sandbox_off = report.get("_sandbox_off", [])
     sandbox_edits = {edit["file"] for edit in report["grouped_changes"]["edits"] if edit["setting"] == "sandbox"}
@@ -2030,7 +2225,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
-        gap_details = gap_blocks(gaps, files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits,
+        gap_files = {**files, **report.get("_managed_gap_labels", {})}
+        gap_details = gap_blocks(gaps, gap_files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits,
                                  first_unread=report.get("_first_unread_instruction"), load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
         lines += [NOT_CHECKED, ""]
