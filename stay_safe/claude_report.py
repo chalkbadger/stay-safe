@@ -1687,7 +1687,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"managed_policy": managed_policy} if managed_policy else {})}
     report["_load_warning"] = warning
     report["_project_container_error"] = project_container_error
-    report["_inline_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
+    report["_cloud_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
     claude_decisions.label(report, discovered_files)
     disclosure.settle_claude(report, discovered_files)
     if messages:

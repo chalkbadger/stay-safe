@@ -1079,7 +1079,7 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 ### Claude Code settings that may be skipped
 Tests: [test_claude_load_restrictions.py](../tests/understand_inspection_limits/test_claude_load_restrictions.py)
 
-- When stay-safe detects the wrong object or list type in project settings, the opening names the file and field to fix. The check follows the settings guide and pinned schema. Live Claude Code behavior was not checked. <!-- test_claude_load_restrictions.py::test_project_container_errors_name_the_field_until_repaired -->
+- When `hooks`, `permissions`, `permissions.allow`, `permissions.ask`, `permissions.deny`, `sandbox`, `sandbox.filesystem` or `enabledPlugins` has the wrong type in project settings, the opening names the file Claude Code may skip and the field to fix. The check follows the settings guide and pinned schema. Live Claude Code behavior was not checked. <!-- test_claude_load_restrictions.py::test_project_container_errors_name_the_field_until_repaired -->
 - I see the same correction in full reports and before the combined actions. <!-- test_claude_load_restrictions.py::test_project_container_warning_in_full_reports_and_before_combined_actions -->
 - With `--include-private`, I see the warning for a project-local file with the wrong type for `hooks`. <!-- test_claude_load_restrictions.py::test_project_local_container_warning_requires_private_inclusion -->
 - A malformed rule or unknown hook event does not trigger a warning about the whole file. <!-- test_claude_load_restrictions.py::test_individual_errors_and_nonproject_containers_do_not_warn_about_file_loading -->
