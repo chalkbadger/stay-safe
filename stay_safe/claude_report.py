@@ -364,17 +364,17 @@ def selected_file_result(place, readers, scopes, resolution, hosted, discovered_
 
 
 def other_project_items(others, place, readers, scopes, resolution, discovered_files, gaps, sources_read,
-                        project_unread, may_not_load, implicit_auto, uncertain_mode):
+                        project_unread, may_not_load, implicit_auto, uncertain_mode, hooks, release, hosted):
     layers, locked = selected_layers(readers, scopes, resolution)
+    trusted = selected_layers({k: r for k, r in readers.items() if k not in may_not_load}, scopes, resolution)[0]
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
+    mode = disclosure.claude_mode(trusted, implicit_auto, uncertain_mode)
     unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
-                  or (resolution and resolution.uncertain) or may_not_load
-                  or disclosure.claude_mode(layers, implicit_auto, uncertain_mode) not in disclosure.OTHER_PROJECT_MODES)
+                  or (resolution and resolution.uncertain) or mode not in disclosure.ASK_MODES or hosted and mode == "dontAsk")
     _, cwd, user, home = place
     folders = [cwd[:-1] + (name,) if cwd and len(cwd) > 1 else None for name in others]
-    return [other_projects.item("Claude Code", number, other_projects.claude_routes(
-        layers, locked, folder, cwd, user, home, unread=unread, placed=[]))
-        for number, folder in enumerate(folders, 1)]
+    return [other_projects.claude_item(number, trusted, layers, locked, folder, cwd, user, home, unread, mode, hooks, release)
+            for number, folder in enumerate(folders, 1)]
 
 
 def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=None, cloud=False,
@@ -1553,9 +1553,10 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         "_hooks": {entry["id"]: {key: entry["facts"][key] for key in hook_fields if key in entry["facts"]}
                    for entry in entries if entry["kind"] == "hook"}}
     selected_results, messages = [], []
-    if selected_place is not None:
+    if selected_place is not None or discovered:
         hooks = (claude_decisions.deciding_hooks(decision_context, None, files)
                  + claude_decisions.unread_evidence(decision_context, None, files))
+    if selected_place is not None:
         item, mode, uncertain, permissions = selected_file_result(
             selected_place, permission_readers, source_scopes, resolution, hosted or cloud, discovered_files,
             gaps, sources_read, project_unread, settings_that_may_not_load, implicit_auto, uncertain_mode, hooks)
@@ -1572,10 +1573,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if possible:
             risks.append(message_text.finding(possible, disclosure.entry_id()))
     other_results = []
-    if other_place is not None:
-        other_results = other_project_items(others, other_place, permission_readers, source_scopes, resolution,
+    if discovered:
+        other_results = other_project_items(others or [other_projects.INSIDE], other_place or selected_file_place((), plugin_home),
+                                            permission_readers, source_scopes, resolution,
                                             discovered_files, gaps, sources_read, project_unread,
-                                            settings_that_may_not_load, implicit_auto, uncertain_mode)
+                                            settings_that_may_not_load, implicit_auto, uncertain_mode, hooks, release, hosted or cloud)
+    if others is not None:
         gaps.extend(other_projects.gaps(other_results))
         if risk := other_projects.finding(other_results, other_projects.entry_id()):
             risks.append(risk)
@@ -1671,6 +1674,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     parent_mcp_note = parent_note(mcp_labels)
     login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
     report = {"format_version": 3, "harness": HARNESS, "_auto_sources": hook_auto_sources, **decision_context, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+            "_broad_reads": others is None and any(value == answers.ALREADY_APPROVED for row in other_results
+                                                    for key, value in row["decisions"].items() if key != "Read tool"),
             "_sandboxed_npm": sandboxed_npm,
             "_protection_notes": protections,
             "_helper_decisions": helpers,
@@ -2250,7 +2255,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             else:
                 change_lines = ["## What to change", "", *overview[2:]]
                 overview = ["Launches request fewer prompts.", ""]
-        lines[after_counts:after_counts] = ["## What Claude can do without asking you", "",
+        heading = "## What Claude can do without asking you"
+        if any(answers.ALREADY_APPROVED not in row["decisions"].values() for row in report.get("other_projects", ())):
+            heading = "## What Claude can do and what needs approval"
+        lines[after_counts:after_counts] = [heading, "",
                                             *conditions.opening(files, settings, sandbox_paragraphs,
                                                                 report["catalog"], sandbox_edit_source,
                                                                 selected=report.get("_discovered") is False,

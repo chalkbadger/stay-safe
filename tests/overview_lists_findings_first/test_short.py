@@ -1175,7 +1175,7 @@ class ShortReport(ConfigCase):
         folder.mkdir()
         for mode, rules, rows, status, extra in (
             ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 2),
-            ("default", ["Bash(*)", "Bash(git push *)"], 19, 0, 1),
+            ("default", ["Bash(*)", "Bash(git push *)"], 20, 0, 1),
         ):
             with self.subTest(mode=mode):
                 settings = {"permissions": {"defaultMode": mode, "allow": rules}}
@@ -1265,7 +1265,11 @@ class ShortReport(ConfigCase):
                 self.assertIn("configuration diagnostic", full.stdout)
                 self.assertIn("See it all: python3 -m stay_safe --full", short.stdout)
                 self.assertIn("Not checked:", short.stdout)
-                if "claude" in agents:
+                if len(agents) == 2:
+                    self.assertIn("Commands can read projects beside this one. Check one: --other-project ../NAME", short.stdout)
+                if len(agents) == 2 and "```json" not in short.stdout:
+                    self.assertIn("To change these, see the steps in --full.", short.stdout)
+                elif "claude" in agents:
                     self.assertIn("Edit ~/.claude/settings.json manually", short.stdout)
                     self.assertIn("Undo: restore that file from its first backup", short.stdout)
                 else:
@@ -2119,8 +2123,9 @@ class ShortReport(ConfigCase):
         for policy in ("", 'approval_policy="untrusted"', 'approval_policy="on-request"'):
             with self.subTest(policy=policy):
                 self.config(settings + policy, codex)
-                text = screen(prompts=[rules[0], rules[2]] if "on-request" in policy else None)
+                text = screen()
                 if "on-request" in policy:
+                    self.assertIn("Commands can read projects beside this one. Check one: --other-project ../NAME", text)
                     self.assertIn("1. Codex: Run commands with no sandbox", text)
                     self.assertNotIn("turn off the sandbox", text)
                 else:
