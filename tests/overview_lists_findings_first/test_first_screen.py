@@ -150,3 +150,17 @@ class FirstScreen(FixCase):
         (self.project / ".env").unlink()
         self.write(self.settings)
         self.assertIn("didn't find anything risky", self.screen(status=0))
+
+    # Why: #1990
+    def test_bypass_edit_names_the_setting_and_its_source_and_clears_the_warning(self):
+        self.write(self.settings)
+        for path, location in ((self.settings, "~/.claude/settings.json"), (self.shared, ".claude/settings.json")):
+            path.write_text('{"permissions":{"defaultMode":"bypassPermissions"}}')
+            text = self.screen()
+            self.assertIn(f'In {location}, set permissions.defaultMode to "default".', text.splitlines())
+            chosen = self.screen("--agent", "claude", "--config", str(path))
+            self.assertIn('In --config file 1, set permissions.defaultMode to "default".', chosen)
+            self.assertNotIn(str(path), chosen)
+            path.write_text('{"permissions":{"defaultMode":"default"}}')
+            self.assertNotIn("permissions.defaultMode", self.screen())
+            self.assertNotIn("bypass mode", self.screen())

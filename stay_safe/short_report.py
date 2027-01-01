@@ -512,6 +512,9 @@ def action_list(runs):
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
                 if claude:
+                    if risk.get("_bypass_enabled"):
+                        location = files.get(source, source.replace("settings-", "--config file "))
+                        item.setdefault("bypass", {})[location] = None
                     if actors.get(source) == "the project" and (title == "Run a program" or (
                             field.startswith("permissions.allow.") and title != "Edit files")):
                         item["reason"] = reason
@@ -769,6 +772,10 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 line += f" Check {checks.pop(0)}."
                 checks.clear()
             lines.append(line)
+        if not startup:
+            for _, item in actions:
+                for location in item.get("bypass", ()):
+                    lines.extend(screen_rows(f'In {location}, set permissions.defaultMode to "default".'))
         if sharing:
             lines.extend(sharing)
         elif not summarized:
