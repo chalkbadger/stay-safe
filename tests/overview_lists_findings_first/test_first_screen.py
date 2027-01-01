@@ -210,3 +210,8 @@ class FirstScreen(FixCase):
         skill.write_text("---\ncontext: fork\nhooks:\n  PreToolUse:\n    - hooks:\n        - type: command\n"
                          "          command: fictional-guard\n---\n")
         self.assertIn("A skill's guard hook may not run", self.screen())
+
+    # Why: #1990
+    def test_broad_unrated_approvals_say_they_run_without_asking(self):
+        self.write(self.settings, "Bash(cargo *)", "Bash(docker *)")
+        self.assertIn("2 approvals run without asking. We can't tell how risky they are.", self.screen())

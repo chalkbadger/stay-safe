@@ -22,11 +22,11 @@ class RiskGroups(FixCase):
     def test_rescan_keeps_unrated_approvals_and_project_scripts(self):
         script = "Claude can run project scripts it may be able to change."
         for rules, warning in (
-            (["cargo *", "docker *"], "We can't rate 2 other broad approvals."),
-            (["cargo build", "go vet"], "We can't rate 2 other approvals, each for one exact command."),
-            (["npm test", "cargo *", "go vet"], "We can't rate 2 other approvals: 1 for one exact command, 1 broader."),
+            (["cargo *", "docker *"], "2 approvals run without asking. We can't tell how risky they are."),
+            (["cargo build", "go vet"], "2 approvals run without asking. We can't tell how risky they are."),
+            (["npm test", "cargo *", "go vet"], "2 approvals run without asking. We can't tell how risky they are."),
             (["npm run violet"], ""),
-            (["cargo *"], "1 other approval runs without asking. We can't tell how risky it is."),
+            (["cargo *"], "1 approval runs without asking. We can't tell how risky it is."),
         ):
             with self.subTest(rules=rules):
                 self.write(self.settings, "Bash(python3 *)", *(f"Bash({rule})" for rule in rules))

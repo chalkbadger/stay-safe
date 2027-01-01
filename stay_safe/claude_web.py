@@ -561,10 +561,6 @@ def describe_deletion_controls(controls, permissions, layers, all_permissions, a
     return states
 
 
-def unrated_scope(spec):
-    return "exact" if re.fullmatch(r"[a-zA-Z0-9_./+-]+(?: [a-zA-Z0-9_./:@%+=,-]+)*", spec) else "broader"
-
-
 def approval_effects(risk, rule, blocks, web=None):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
@@ -611,11 +607,11 @@ def approval_effects(risk, rule, blocks, web=None):
         elif pattern in commands:
             risk["_approved_commands"] = {pattern: rule}
         else:
-            risk["_unrated"] = unrated_scope(match[2])
+            risk["_unrated"] = True
     elif "program: rm" in risk["configured_evidence"]:
         risk["_delete_grant"] = rule if pattern in ("rm", "rm -rf") else None
     else:
-        risk["_unrated"] = unrated_scope(match[2])
+        risk["_unrated"] = True
 
 
 def approval_label(rule, blocks):

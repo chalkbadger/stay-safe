@@ -400,6 +400,7 @@ Tests: [test_first_screen.py](../tests/overview_lists_findings_first/test_first_
 - With just inspection gaps, I see the unchecked count and the first affected settings file when known. <!-- test_first_screen.py::test_gap_alone_names_the_unchecked_setting -->
 - A domain-specific web approval says it covers approved sites only. <!-- test_first_screen.py::test_domain_rule_is_limited_unless_a_broad_grant_is_open -->
 - The first finding tells me when a skill's guard hook may not run. <!-- test_first_screen.py::test_forked_skill_names_the_guard_that_may_be_skipped -->
+- For approvals of unknown risk, I see that they run without asking. <!-- test_first_screen.py::test_broad_unrated_approvals_say_they_run_without_asking -->
 
 ### The default screen and the full report
 Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_server_warning.py), [test_project_startup.py](../tests/overview_lists_findings_first/test_project_startup.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py), [test_search_posting.py](../tests/overview_lists_findings_first/test_search_posting.py), [test_posting_tools.py](../tests/overview_lists_findings_first/test_posting_tools.py)
@@ -441,7 +442,7 @@ Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_serv
 - I see the other findings count in a quiet short report when it is positive. <!-- test_short.py::test_quiet_modes_omit_zero_and_keep_positive_counts_and_gaps -->
 - Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
 - I see one warning when Claude can run project scripts it may be able to change. <!-- test_short.py::test_project_script_approvals_share_one_private_warning -->
-- I see a warning instead of an all-clear for approvals of unknown risk. With multiple approvals of unknown risk, I see the total split into exact commands and broader rules. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only, test_short.py::test_mixed_approvals_keep_unverified_forms_counted, test_short.py::test_unknown_risk_splits_fixed_commands_from_broader_rules -->
+- I see a warning instead of an all-clear for approvals of unknown risk. I see one total for exact commands and broader rules. <!-- test_short.py::test_unrated_approvals_alone_mixed_covered_and_read_only, test_short.py::test_mixed_approvals_keep_unverified_forms_counted, test_short.py::test_unknown_risk_counts_fixed_commands_and_broader_rules_together -->
 - For the env Python and recursive removal approvals the suggested prompts match the approved rules and I can restore the original. <!-- test_short.py::test_exact_approval_edits_rescan_and_restore_the_first_user_copy -->
 - I can distinguish file-sharing approvals in settings from those that apply while a skill is in use. <!-- test_short.py::test_file_sending_distinguishes_skill_use_from_settings -->
 - A project grant from settings that may not load stays out of the file-sharing action beside a runner. <!-- test_short.py::test_file_sending_excludes_unreliable_project_grant_grouped_with_runner -->

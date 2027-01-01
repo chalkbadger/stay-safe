@@ -1291,7 +1291,7 @@ class ShortReport(ConfigCase):
                 hidden = re.search(r"^([0-9]+) more like these", short.stdout, re.M)
                 pattern = r"more like these\. ([0-9]+) other findings?\." if hidden else r"^Also found: ([0-9]+) more\."
                 other = re.search(pattern, short.stdout, re.M)
-                unrated = re.search(r"^([0-9]+) other approval", short.stdout, re.M)
+                unrated = re.search(r"^([0-9]+) approval", short.stdout, re.M)
                 self.assertEqual(int(unrated[1]) if unrated else 0, int("claude" in agents))
                 self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows))
                 self.assertIn(f"Not checked: {2 * ('claude' in agents) + ('codex' in agents)}.", short.stdout)
@@ -1305,7 +1305,7 @@ class ShortReport(ConfigCase):
         self.assertEqual(short.returncode, 3)
         self.assertRegex(short.stdout, r"Run any code +the file approves every python3 command")
         self.assertRegex(short.stdout, r"Delete files +the file approves every rm command")
-        self.assertIn("1 other approval runs without asking.", short.stdout)
+        self.assertIn("1 approval runs without asking.", short.stdout)
         self.assertIn("python3 -m stay_safe --agent claude --config FILE --fail-on-findings --full", short.stdout)
         self.assertNotIn("private", short.stdout + short.stderr)
         self.assertNotIn(str(self.root), short.stdout + short.stderr)
@@ -1682,14 +1682,13 @@ class ShortReport(ConfigCase):
         broader = ["find *", "xargs *", "timeout:*", "/bin/awk *", "awk*", "env true *",
                    "make a && echo b", "npm test ; echo b", "npm run a | cat", "npm run a *"]
         text = scan(exact + broader)
-        self.assertIn(f"We can't rate {len(exact + broader)} approvals: {len(exact)} for one exact command each, "
-                      f"{len(broader)} broader.", text)
+        self.assertIn(f"{len(exact + broader)} approvals run without asking. We can't tell how risky they are.", text)
         self.assertNotRegex(text, "Run any code|project scripts|didn't find")
         mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs *", "timeout:*",
                  "env *", "find *", "awk *", "ls *", "sort *", "example-command *"]
         text = scan(mixed)
         self.assertIn("Run any code", text)
-        self.assertIn("We can't rate 5 other broad approvals.", text)
+        self.assertIn("5 approvals run without asking. We can't tell how risky they are.", text)
         self.assertEqual(text.count("project scripts"), 1)
         self.assertNotRegex(text, "violet|didn't find")
         self.assertLessEqual(len(text), 768)
@@ -1701,7 +1700,7 @@ class ShortReport(ConfigCase):
         self.assertNotIn("didn't find", unread)
 
     # Why: #1878
-    def test_unknown_risk_splits_fixed_commands_from_broader_rules(self):
+    def test_unknown_risk_counts_fixed_commands_and_broader_rules_together(self):
         exact = ["docker version", "violet --check file.txt"]
         broader = ["docker *", "docker:*", "docker*", "docker * info", "docker '*'", r"docker \*",
                    "docker ps && violet", "docker ps | violet", "docker ps; violet", "docker $(violet)"]
@@ -1711,10 +1710,10 @@ class ShortReport(ConfigCase):
         single = "1 approval runs without asking. We can't tell how risky it is."
         for commands, expected in (
             (exact[:1], single), (broader[:1], single),
-            (exact, "We can't rate 2 approvals, each for one exact command."),
-            (broader, "We can't rate 10 broad approvals."),
-            (exact[:1] + broader, "We can't rate 11 approvals: 1 for one exact command, 10 broader."),
-            (exact + broader, "We can't rate 12 approvals: 2 for one exact command each, 10 broader."),
+            (exact, "2 approvals run without asking. We can't tell how risky they are."),
+            (broader, "10 approvals run without asking. We can't tell how risky they are."),
+            (exact[:1] + broader, "11 approvals run without asking. We can't tell how risky they are."),
+            (exact + broader, "12 approvals run without asking. We can't tell how risky they are."),
         ):
             with self.subTest(commands=commands):
                 path = self.config(settings(commands), "selected.json")
@@ -1730,7 +1729,7 @@ class ShortReport(ConfigCase):
         self.assertIn("Claude: Run any code", text)
         self.assertIn("Codex: Run any command", text)
         self.assertIn("run project scripts", text)
-        self.assertIn("We can't rate 12 other approvals: 2 for one exact command each, 10 broader.", text)
+        self.assertIn("12 approvals run without asking. We can't tell how risky they are.", text)
         self.assertNotRegex(text, "violet|didn't find")
         self.check_warning_screen(text)
 
@@ -1756,17 +1755,17 @@ class ShortReport(ConfigCase):
                     self.assertNotIn("can do 1 risky thing", held)
                     self.assertIn("Not checked: 1.", held)
                     self.assertNotIn(clear, held)
-        self.assertIn("We can't rate 5 broad approvals.", report(unknown))
+        self.assertIn("5 approvals run without asking. We can't tell how risky they are.", report(unknown))
         self.assertTrue(report([]).startswith(clear))
         controls = report(["Bash(git status)", "Bash(ls *)"])
         self.assertTrue(controls.startswith("2 findings. First: commands covered by allow rule 1. See --full."))
         self.assertNotIn("risky", controls)
         mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
-        self.assertIn("We can't rate 2 other broad approvals.", mixed)
+        self.assertIn("2 approvals run without asking. We can't tell how risky they are.", mixed)
         self.assertIn("Run any code", mixed)
         self.assertNotIn(clear, mixed)
         agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
-        self.assertIn("1 other approval runs without asking.", report(["Bash(docker run *)"]))
+        self.assertIn("1 approval runs without asking.", report(["Bash(docker run *)"]))
         settings.write_text('{"permissions":{"allow":["Bash(sudo *)"]')
         unread = self.scan().stdout
         self.assertTrue(unread.startswith("Couldn't read"), unread)
@@ -2159,14 +2158,14 @@ class ShortReport(ConfigCase):
                 if "codex" not in args:
                     self.assertIn("can't tell which mode", text)
                     self.assertIn("Delete files", text)
-                    self.assertIn("1 other approval runs without asking", text)
+                    self.assertIn("1 approval runs without asking", text)
 
         (self.project / ".claude/settings.local.json").unlink()
         self.config('{"permissions":{"defaultMode":"default","ask":["Bash(unchecked *)"]}}', self.project / ".claude/settings.json")
         text = screen("--agent", "claude", prompts=prompts)
         self.assertIn("more in --full", text)
         self.assertIn("Delete files", text)
-        self.assertIn("1 other approval runs without asking", text)
+        self.assertIn("1 approval runs without asking", text)
         self.assertNotIn("--include-private", text)
 
     # Why: #1865
@@ -2295,7 +2294,7 @@ class ShortReport(ConfigCase):
                 self.assertRegex(text.partition("more in --full")[0], r"\.claude/settings.json: (ANTHROPIC_|HTTPS_PROXY)")
                 self.assertIn("Not checked: 1 private settings file.", text)
                 self.assertIn("2 more like these.", text)
-                self.assertIn("1 other approval runs without asking", text)
+                self.assertIn("1 approval runs without asking", text)
                 self.assertIn("can't tell which mode", text)
                 self.assertLessEqual(len(text.splitlines()), 24)
                 if not startup:

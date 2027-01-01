@@ -383,7 +383,7 @@ def action_list(runs):
     qualified = {}
     checks = {}
     flags = total = gaps = local = scripts = 0
-    unrated = {"exact": 0, "broader": 0}
+    unrated = 0
     for run, (report, files) in enumerate(runs):
         claude = report["harness"] == HARNESS
         actors = setting_actors(report)
@@ -475,8 +475,8 @@ def action_list(runs):
                     continue
                 if risk.get("_project_script"):
                     scripts += 1
-                if scope := risk.get("_unrated"):
-                    unrated[scope] += 1
+                if risk.get("_unrated"):
+                    unrated += 1
                 if answer := risk.get("_database_client"):
                     title = "Run psql"
                     if answer != approval_decision.ALREADY_APPROVED:
@@ -736,8 +736,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     for report, _ in runs:
         if report.get("search_posting"):
             sharing.append("A web page could steer what Codex posts to GitHub as you. See --full.")
-    unknown = sum(unrated.values())
-    summarized = unknown + scripts
+    summarized = unrated + scripts
     chrome = any(r.get("_chrome") for report, _ in runs for r in report["risks"])
     unsupported = any(report.get("_unsupported_shell_mode") for report, _ in runs)
     if unsupported and not any(approval_decision.UNKNOWN in item.get("decisions", ()) for _, item in actions[:3]):
@@ -834,23 +833,13 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
-    if unknown:
-        noun = "other " if actions or scripts else ""
-        exact, broader = unrated["exact"], unrated["broader"]
-        if unknown == 1:
-            line = (f"We can't rate 1 {noun}approval." if unsupported else
-                    f"1 {noun}approval runs without asking. We can't tell how risky it is.")
-        elif not exact:
-            line = f"{UNRATED_PREFIX} {unknown} {noun}broad approvals."
-        elif not broader:
-            line = f"{UNRATED_PREFIX} {unknown} {noun}approvals, each for one exact command."
+    if unrated:
+        if unsupported:
+            lines.append(f"{UNRATED_PREFIX} {count(unrated, 'approval', 'approvals')}.")
+        elif unrated == 1:
+            lines.append("1 approval runs without asking. We can't tell how risky it is.")
         else:
-            line = f"{UNRATED_PREFIX} {unknown} {noun}approvals: {exact} for one exact command each, {broader} broader."
-            if exact == 1 or len(line) > 80:
-                line = line.replace(" each,", ",")
-            if len(line) > 80:
-                line = f"{UNRATED_PREFIX} {unknown} {noun}approvals: {exact} exact, {broader} broader."
-        lines.append(line)
+            lines.append(f"{unrated} approvals run without asking. We can't tell how risky they are.")
     if chrome:
         lines.append(CHROME_DEFAULT_ON)
     if not actions and total > summarized:
