@@ -3783,8 +3783,10 @@ def render_all(runs, format_name="markdown"):
         sections.append(markdown(report, files, launch_context=context, summary=summary, stories=stories,
                                  share_mcp_notice=share_notice,
                                  share_script_allowance=format_name == "markdown"))
+    if sections:
+        sections[0] = expected_repo.paragraph(runs[0][0]) + sections[0]
     notice = "".join(advice["opening"] for report, _ in runs if (advice := report.get("_local_copy_advice")))
-    text = notice + combined_opening(summary) + expected_repo.paragraph(runs[0][0]) + "\n".join(sections)
+    text = notice + combined_opening(summary) + "\n".join(sections)
     if format_name == "html":
         return page(None, text=text, title=" and ".join(report["harness"] for report, _ in runs)
                     + " configuration diagnostic")
