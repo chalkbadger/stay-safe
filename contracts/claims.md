@@ -395,6 +395,7 @@ Tests: [test_first_screen.py](../tests/overview_lists_findings_first/test_first_
 - The project gets credit for its web requests and bypass setting. <!-- test_first_screen.py::test_project_web_hooks_and_modes_do_not_credit_the_user -->
 - I see "Run a program" when the project sets a command hook. <!-- test_first_screen.py::test_project_command_events_show_the_source_without_the_command -->
 - When checks are incomplete and there is no numbered action, I can still identify the first finding. <!-- test_first_screen.py::test_first_finding_is_named_alongside_incomplete_checks -->
+- When a complete search finds no `.env` and the sandbox advice is the sole finding, I see its count on the first screen and the advice in the full report. <!-- test_first_screen.py::test_sandbox_omits_the_env_row_only_after_a_complete_empty_search -->
 
 ### The default screen and the full report
 Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_server_warning.py), [test_project_startup.py](../tests/overview_lists_findings_first/test_project_startup.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py), [test_search_posting.py](../tests/overview_lists_findings_first/test_search_posting.py), [test_posting_tools.py](../tests/overview_lists_findings_first/test_posting_tools.py)

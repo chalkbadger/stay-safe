@@ -274,7 +274,7 @@ def claude_actions(risk, hooks, implicit, actors=None):
             yield 4, "Install plugins", cause, asks
         else:
             yield 6, OVERVIEW_LABELS.get(rule, fallback_title(risk)), cause, []
-    elif rule in ("read_tool_env", "computer_use"):
+    elif rule in ("read_tool_env", "computer_use") and not risk.get("_env_absent"):
         yield 6, fallback_title(risk), "", []
 
 
@@ -790,7 +790,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             if not flags and not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
-                findings = ordered([risk for report, _ in runs for risk in report["risks"]])
+                findings = ordered([risk for report, _ in runs for risk in report["risks"] if not risk.get("_env_absent")])
                 if findings and not startup:
                     first = findings[0]
                     label = overview_label(first, first.get("title") or first.get("_title") or "")
@@ -799,7 +799,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                     prefix = "1 finding:" if total == 1 else f"{total} findings. First:"
                     lines.extend(screen_rows(f"{prefix} {label}. See --full."))
                     total = 0
-                elif not gaps and not lines:
+                elif not total and not gaps and not lines:
                     lines.append("We didn't find anything risky that your agent can do without asking.")
     if warn_startup:
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
@@ -826,7 +826,8 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         lines.append(CHROME_DEFAULT_ON)
     if not actions and total > summarized:
         agents = " and ".join(report["harness"] for report, _ in runs)
-        lines.append(f"Also found: {count(total - summarized, 'finding', 'findings')} in {agents} settings.")
+        prefix = "Also found: " if lines or routes else ""
+        lines.append(f"{prefix}{count(total - summarized, 'finding', 'findings')} in {agents} settings.")
     if qualified and lines and lines[-1]:
         lines.append("")
     for (title, state), check in qualified.items():

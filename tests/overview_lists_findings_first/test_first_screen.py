@@ -129,3 +129,24 @@ class FirstScreen(FixCase):
         self.assertIn("2 findings. First: run when the sandbox is unavailable. See --full.", text)
         self.assertIn("Some checks are incomplete.", text)
         self.assertIn("Not checked: 1.", text)
+
+    # Why: #1990
+    def test_sandbox_omits_the_env_row_only_after_a_complete_empty_search(self):
+        self.settings.write_text('{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":false,"failIfUnavailable":true},'
+                                 '"permissions":{"defaultMode":"default"}}')
+        text = self.screen(status=0)
+        self.assertNotIn("Read `.env`", text)
+        self.assertNotIn("didn't find anything risky", text)
+        self.assertIn("1 finding in Claude Code settings.", text.splitlines())
+        self.assertIn("--full", text)
+        finding, = json.loads(self.screen("--format", "json", status=0))["risks"]
+        self.assertEqual(finding["rule"], "read_tool_env")
+        self.assertIn("Read(**/.env)", self.screen("--full"))
+        with patch("stay_safe.claude_env.children", side_effect=PermissionError()):
+            self.assertIn("Read `.env`", self.screen())
+            self.assertIn("couldn't search", self.screen("--full"))
+        (self.project / ".env").touch()
+        self.assertIn("Read `.env`", self.screen(status=0))
+        (self.project / ".env").unlink()
+        self.write(self.settings)
+        self.assertIn("didn't find anything risky", self.screen(status=0))
