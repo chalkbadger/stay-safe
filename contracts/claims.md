@@ -1067,13 +1067,11 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 ### Claude Code settings that may be skipped
 Tests: [test_claude_load_restrictions.py](../tests/understand_inspection_limits/test_claude_load_restrictions.py)
 
-The project type checks follow the [settings guide](https://code.claude.com/docs/en/settings#fix-a-broken-settings-file) and [pinned schema](https://github.com/SchemaStore/schemastore/blob/5e3e9063eb6dc7aec2bbe2cbbf851533610af7b7/src/schemas/json/claude-code-settings.json). Live Claude Code behavior was not checked.
-
-- When stay-safe detects a project setting with the wrong object or list type, the opening names the file and field to fix. <!-- test_claude_load_restrictions.py::test_project_container_errors_name_the_field_until_repaired -->
+- When stay-safe detects the wrong object or list type in project settings, the opening names the file and field to fix. The check follows the settings guide and pinned schema. Live Claude Code behavior was not checked. <!-- test_claude_load_restrictions.py::test_project_container_errors_name_the_field_until_repaired -->
 - I see the same correction in full reports and before the combined actions. <!-- test_claude_load_restrictions.py::test_project_container_warning_in_full_reports_and_before_combined_actions -->
 - With `--include-private`, I see the warning for a project-local file with the wrong type for `hooks`. <!-- test_claude_load_restrictions.py::test_project_local_container_warning_requires_private_inclusion -->
 - A malformed rule or unknown hook event does not trigger a warning about the whole file. <!-- test_claude_load_restrictions.py::test_individual_errors_and_nonproject_containers_do_not_warn_about_file_loading -->
-- When I repair the project permission list, the saved command’s decision changes from uncertain to blocked. <!-- test_claude_load_restrictions.py::test_project_container_error_leaves_a_deny_uncertain -->
+- When I repair the project permission list, the report changes the saved command's decision from uncertain to blocked. <!-- test_claude_load_restrictions.py::test_project_container_error_leaves_a_deny_uncertain -->
 - When several files need attention, I see which correction goes with which file. <!-- test_claude_load_restrictions.py::test_multiple_corrections_identify_their_files_in_the_combined_screen_and_exports, test_claude_load_restrictions.py::test_combined_project_container_corrections_fit_with_three_actions_and_overflow -->
 - The opening tells me which file and setting to fix before rescanning. <!-- test_claude_load_restrictions.py::test_the_opening_names_the_file_and_setting_until_repaired -->
 - I see the project warning once in each export and before the three actions on the combined screen. <!-- test_claude_load_restrictions.py::test_project_warning_once_in_each_export_and_before_three_combined_actions -->
