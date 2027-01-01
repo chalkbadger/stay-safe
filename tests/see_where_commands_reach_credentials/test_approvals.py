@@ -293,6 +293,14 @@ class ClaudeSavedCredentials(ConfigCase):
                  'echo "DB_PASSWORD=plain"', "ssh.exe -p2222", "notmysql.exe -pplain", "mysql.exe -p plain",
                  "tool -- --api-key=plain", "tool --api-key-file path", "tool -- --api-key plain", "tool --api-key --help"]
         self.assertEqual(warned(inspect([self.config(settings([bash(c) for c in quiet]))])), [])
+        expressions = [bash(r'python3 -c "print(\"DB_PASSWORD=\" + secrets.token_hex(16))"'),
+                       'PowerShell($env:API_TOKEN = [System.Environment]::GetEnvironmentVariable("API_TOKEN", "User"))',
+                       bash('node -e "const token=await auth.signIn()"'), bash('print("ADMIN_API_KEY=", repr(x))'),
+                       bash('token=([^&]+)'), bash('dbPassword := ""')]
+        literals = ["PowerShell($env:API_TOKEN = 'await')", """Bash(ssh web "DB_PASSWORD='auth.signIn()' run")""",
+                    """Bash(ssh web "DB_PASSWORD='+' run")""", "PowerShell($env:API_TOKEN = '[System.Environment]::value')"]
+        self.assertEqual(warned(inspect([self.config(settings(expressions + literals))])),
+                         [LOCATION + str(i) for i in range(7, 11)])
 
     # Why: #1974
     def test_storage_warning_keeps_both_positions_across_modes_without_granting_powershell(self):
