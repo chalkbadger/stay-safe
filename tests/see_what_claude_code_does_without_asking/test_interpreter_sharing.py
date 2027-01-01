@@ -357,3 +357,18 @@ class InterpreterSharing(SharingCase):
                     self.assertIn(title, "\n".join(short_lines([(self.scan(data), {})])[0]))
         report = self.scan(settings("Bash(rsync *)"), settings())
         self.assertIn("file 1: rsync", "\n".join(short_lines([(report, {})])[0]))
+
+    # Why: #1973
+    def test_whole_project_python_runners_require_a_virtual_environment(self):
+        for folder in ("venv", ".venv", "./venv", "./.venv"):
+            for directory in ("bin", "Scripts"):
+                for name in ("python", "python3", "python.exe"):
+                    prefix = f"{folder}/{directory}/{name}"
+                    for suffix in (" *", ":*"):
+                        with self.subTest(prefix=prefix, suffix=suffix):
+                            report = self.scan(settings(f"Bash({prefix}{suffix})"))
+                            self.assertIn(SHARE, render(report))
+                            self.assertIn("Run any code", "\n".join(short_lines([(report, {})])[0]))
+                            self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({prefix} script.py{suffix})"))))
+        for command in ("./bin/python *", "./project/Scripts/python.exe *", "./venv/bin/python3", "venv/bin/python3.11 *"):
+            self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({command})"))))

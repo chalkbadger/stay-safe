@@ -26,6 +26,32 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1986
+    def test_rsync_delete_with_fixed_options_and_open_operands(self):
+        for spec in ("rsync -a --delete *", "rsync -a --delete:*", "rsync --delete -av *",
+                     "rsync -a --delete violet/ dst/", "rsync --delete violet/ dst/", "rsync -av --delete violet/ dst/"):
+            with self.subTest(spec=spec):
+                data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({spec})"]}}
+                result = claude_report.inspect([self.config(json.dumps(data))])
+                text = "\n".join(short_lines([(result, {})])[0])
+                self.assertIn("Delete files", text)
+                self.assertNotIn("violet", text)
+                self.assertNotIn("how risky", text)
+        for spec in ("rsync -an --delete *", "rsync -a --delete --dry-run *", "rsync -a *", "rsync -a src/ dst/"):
+            data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({spec})"]}}
+            result = claude_report.inspect([self.config(json.dumps(data))])
+            self.assertIn("how risky", "\n".join(short_lines([(result, {})])[0]))
+
+    # Why: #1972
+    def test_known_home_does_not_claim_another_users_home(self):
+        data = {"permissions": {"defaultMode": "default", "allow": ["Read(//Users/violet/**)"]}}
+        agent_home(self.root, claude=json.dumps(data))
+        run = self.scan("--agent", "claude", "--format", "json")
+        self.assertEqual(run.returncode, 2)
+        self.assertNotIn("violet", run.stdout)
+        self.assertIn("Rule 1 in permissions.allow was not checked (Read)", run.stdout)
+        self.assertNotIn("file_grant", run.stdout)
+
     # Why: #1972, #1973, #1986
     def test_saved_approval_actions_fit_both_screens_and_withhold_arguments(self):
         local = self.project / ".claude/settings.local.json"
