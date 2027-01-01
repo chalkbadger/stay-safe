@@ -118,13 +118,25 @@ class AutoContinue(ConfigCase):
                 permissions = {**allowance, "defaultMode": mode} if mode else allowance
                 report = self.scan({"permissions": permissions})
                 self.assertEqual(report.count(reminder), 1)
-                if spending in report:
-                    self.assertIn(f"{spending} {reminder}", report)
-                else:
-                    self.assertIn(f"\n\n{reminder}\n\n## Claude Code not checked", report)
-                self.assertEqual(len(self.markdown_lines(report)), 1)
+                self.assert_moved(report, reminder, spending, "on (default)")
         auto = {"permissions": {"defaultMode": "auto"}, "autoContinueAtUsageLimit": True}
-        self.assertIn(f"{spending} {reminder}", self.scan(auto, {"autoContinueAtUsageLimit": False}))
+        report = self.scan(auto, {"autoContinueAtUsageLimit": False})
+        self.assertIn(f"{spending} {reminder}", report)
+        self.assert_moved(report, reminder, spending, "on")
+
+    def assert_moved(self, report, reminder, spending, value):
+        self.assertEqual(report.count('`"autoContinueAtUsageLimit": false`'), 1)
+        self.assertEqual(report.count("[I73]("), 1)
+        self.assertIn(f"- Continue after a usage limit: {value}.", self.user_setup(report))
+        self.assertNotIn("continues it on its own", report)
+        line, = [line for line in report.splitlines() if reminder in line]
+        if spending in report:
+            self.assertIn(f"{spending} {reminder}", line)
+        else:
+            self.assertIn(f"\n\n{line}\n\n## Claude Code not checked", report)
+        for words in ("v2.1.234 or later", "up to three times", "asks for permissions as usual",
+                      "[I73](", "incidents.md#i73-", "(reported, not verified)"):
+            self.assertIn(words, line)
 
     # Why: #1935
     def test_no_reminder_without_advice_or_a_positive_continuation_result(self):
