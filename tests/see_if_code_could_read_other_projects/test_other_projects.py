@@ -474,17 +474,19 @@ class OtherProjectTests(ConfigCase, ReportRuns):
                 self.assertNotIn(private, run.stdout)
             return run.stdout, lines
 
+        claude = ("Claude Code: Commands outside the sandbox: We couldn't determine who decides. "
+                  "Read tool: You decide. Check Bash rule 1 in permissions.allow.")
         output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}")
         self.assertIn("Other project 1: Codex commands can read it without asking you.", lines)
-        self.assertIn("Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.", " ".join(output.split()))
+        self.assertIn(f"Other project 1, {claude}", " ".join(output.split()))
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
         self.assertIn("--workspace DIR --other-project ../NAME --full", output)
         output, lines = screen("--workspace", ".", "--other-project", f"../{TRADING}", "--other-project",
                                f"../{CLIENTS}")
         for line in ("Other project 1: Codex commands can read it without asking you.", "Other project 2: Codex commands can read it without asking you.",
-                     "Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.",
-                     "Other project 2, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide."):
+                     f"Other project 1, {claude}",
+                     f"Other project 2, {claude}"):
             self.assertIn(line, " ".join(output.split()))
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertTrue(any(re.fullmatch(r"\d+ more like these\.( .*)?", line) for line in lines), output)
@@ -493,8 +495,8 @@ class OtherProjectTests(ConfigCase, ReportRuns):
         shutil.rmtree(home / ".codex")
         output, lines = screen("--other-project", f"../{TRADING}", "--other-project",
                                f"../{CLIENTS}")
-        for line in ("Other project 1, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide.",
-                     "Other project 2, Claude Code: Commands outside the sandbox: You decide. Read tool: You decide."):
+        for line in (f"Other project 1, {claude}",
+                     f"Other project 2, {claude}"):
             self.assertIn(line, " ".join(output.split()))
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, output)
         self.assertIn("--other-project ../N1 --other-project ../N2 --full", output)

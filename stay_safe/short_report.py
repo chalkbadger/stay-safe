@@ -632,7 +632,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         for item in report.get("other_projects", ()):
             lines.extend(screen_rows(other_projects.screen(item)))
     if any(r.get("_broad_reads") and "other_projects" not in r and "selected_file" not in r for r, _ in runs):
-        lines.extend(["Commands can read projects beside this one without asking.", "Check a folder with --other-project ../NAME."])
+        lines.append("Commands can read projects beside this one. Check one: --other-project ../NAME")
     targets = {}
     covered = set()
     counts = lines
@@ -864,7 +864,6 @@ def short_report(runs, args):
 
 
 def short_screen(runs, args, crowded=False, helpers=True):
-    from . import report as report_text
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers)
     lead = read_failure(runs)
@@ -921,8 +920,6 @@ def short_screen(runs, args, crowded=False, helpers=True):
             screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, FULL_ACCESS_SCREEN)])
     if notice and len(screen) == 25 and not routes and "" in screen:
         screen.remove("")
-    if len(screen) > 24 and before_edit and any(report.get("_broad_reads") for report, _ in runs):
-        screen = gateway_screen(routes, [line for line in lines if line and line not in (report_text.ORDINARY_READS, SESSION)])
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
@@ -949,6 +946,4 @@ def short_screen(runs, args, crowded=False, helpers=True):
                 joined = f"{screen[index - 1]} {detail}"
                 if len(joined) <= 80 and not re.match(r"\d+\. ", screen[index - 1]):
                     screen[index - 1:index + 1] = [joined]
-        if len(screen) > 24 and any(report.get("_broad_reads") for report, _ in runs):
-            screen = [line for line in screen if line not in (report_text.ORDINARY_READS, SESSION)]
     return "\n".join([*screen, ""])

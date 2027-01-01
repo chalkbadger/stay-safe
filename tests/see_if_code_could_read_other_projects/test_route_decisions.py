@@ -4,7 +4,7 @@ import sys
 
 from tests.support import ConfigCase, fixture_pythonpath, hang_guard
 
-HINT = "Commands can read projects beside this one without asking.\nCheck a folder with --other-project ../NAME."
+HINT = "Commands can read projects beside this one. Check one: --other-project ../NAME"
 BOTH = ("--other-project", "../trading", "--other-project=../clients")
 AUTO = {"enabled": True, "autoAllowBashIfSandboxed": True}
 ASK = "Commands outside the sandbox: You decide. Read tool: You decide."
@@ -133,7 +133,7 @@ class RouteDecisions(ConfigCase):
             if allow:
                 output = " ".join(self.scan(settings, *BOTH[:2]).split())
                 self.assertIn("We couldn't determine who decides.", output)
-                self.assertIn("Check Claude's permissions and sandbox settings.", output)
+                self.assertIn("Check Bash rule 1 in permissions.allow.", output)
 
     # Why: #1964
     def test_matching_read_ask_precedes_bypass(self):
@@ -174,3 +174,24 @@ class RouteDecisions(ConfigCase):
         row, = json.loads(self.scan(settings, *BOTH[:2], "--format", "json"))["other_projects"]
         self.assertEqual(row["decisions"]["Commands in the sandbox"], approved)
         self.assertEqual(row["decisions"]["Commands outside the sandbox"], ai)
+
+    # Why: #1964
+    def test_scoped_bash_names_the_rule_without_claiming_a_prompt(self):
+        unknown = "We couldn't determine who decides."
+        for mode, rule, sandbox in (("default", "Bash(python3 *)", False), ("acceptEdits", "Bash(cat *)", False),
+                                    ("default", "Bash(private-example *)", True)):
+            for allow, ask, expected in (([], [], "You decide."), ([rule], [rule], "You decide."), ([rule], [], unknown)):
+                with self.subTest(mode=mode, rule=rule, allow=allow, ask=ask):
+                    settings = {"permissions": {"defaultMode": mode, "allow": ["Read", *allow], "ask": ask},
+                                "sandbox": {"enabled": sandbox, "autoAllowBashIfSandboxed": False}}
+                    row, = json.loads(self.scan(settings, *BOTH[:2], "--format", "json"))["other_projects"]
+                    self.assertEqual(row["decisions"]["Commands outside the sandbox"], expected)
+                    if sandbox:
+                        self.assertEqual(row["decisions"]["Commands in the sandbox"], expected)
+                    check = "Check Bash rule 2 in permissions.allow."
+                    self.assertEqual(check in row["summary"], expected == unknown)
+                    if expected == unknown:
+                        screen = " ".join(self.scan(settings, *BOTH[:2]).split())
+                        for text in (screen, row["summary"]):
+                            self.assertIn(check, text)
+                            self.assertNotIn("private-example", text)

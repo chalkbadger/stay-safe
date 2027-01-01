@@ -238,8 +238,9 @@ def claude_item(number, layers, possible, locked, folder, cwd, user, home, unrea
     bash = mode != "auto" and disclosure.whole_bash_denied(rules, "allow")
     permissions = [data for _, data in rules]
     ask = claude_decisions.limiting("Bash(*)", permissions) == "ask"
-    if mode == "dontAsk" and not bash and any(rule.startswith("Bash(") and not claude_decisions.limiting(rule, permissions)
-                                              for data in permissions for _, rule in claude_decisions.approvals(data)):
+    scoped = next((n for data in permissions for n, rule in claude_decisions.approvals(data)
+                   if rule.startswith("Bash(") and rule != "Bash(*)" and not claude_decisions.limiting(rule, permissions)), None)
+    if scoped and not bash:
         bash = None
     if any(s.get("enabled") is True for s in switches):
         required = {"sandbox": {"allowUnsandboxedCommands": False, "failIfUnavailable": True}}
@@ -262,7 +263,11 @@ def claude_item(number, layers, possible, locked, folder, cwd, user, home, unrea
     decide("Read tool", "Read", routes[FILE_TOOLS][0], folder and read("allow"), folder and read("ask"))
     if decisions["Read tool"] == answers.BLOCKED:
         routes[FILE_TOOLS] = BLOCKED, None
-    return item("Claude Code", number, routes, decisions)
+    row = item("Claude Code", number, routes, decisions)
+    if bash is None and any(value == answers.UNKNOWN for key, value in decisions.items() if key != "Read tool"):
+        row["bash_rule"] = scoped
+        row["summary"] += f" Check Bash rule {scoped} in permissions.allow."
+    return row
 
 
 def item(agent, number, routes, decisions, source=None):
@@ -289,7 +294,7 @@ def screen(row):
     if choices["Read tool"] == outside == answers.YOU and inside in (answers.ALREADY_APPROVED, answers.BLOCKED):
         action = "can read it without asking you" if inside == answers.ALREADY_APPROVED else "can't read it in the sandbox"
         return f"{label}: Claude's commands {action}. Outside the sandbox they ask first, and so does its Read tool."
-    if answers.UNKNOWN in choices.values():
+    if answers.UNKNOWN in choices.values() and "bash_rule" not in row:
         return row["summary"] + " Check Claude's permissions and sandbox settings."
     return row["summary"]
 

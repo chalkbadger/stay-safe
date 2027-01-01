@@ -1175,7 +1175,7 @@ class ShortReport(ConfigCase):
         folder.mkdir()
         for mode, rules, rows, status, extra in (
             ("auto", ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"], 24, 2, 2),
-            ("default", ["Bash(*)", "Bash(git push *)"], 21, 0, 1),
+            ("default", ["Bash(*)", "Bash(git push *)"], 20, 0, 1),
         ):
             with self.subTest(mode=mode):
                 settings = {"permissions": {"defaultMode": mode, "allow": rules}}
@@ -1266,7 +1266,7 @@ class ShortReport(ConfigCase):
                 self.assertIn("See it all: python3 -m stay_safe --full", short.stdout)
                 self.assertIn("Not checked:", short.stdout)
                 if len(agents) == 2:
-                    self.assertIn("Check a folder with --other-project ../NAME.", short.stdout)
+                    self.assertIn("Commands can read projects beside this one. Check one: --other-project ../NAME", short.stdout)
                 if len(agents) == 2 and "```json" not in short.stdout:
                     self.assertIn("To change these, see the steps in --full.", short.stdout)
                 elif "claude" in agents:
@@ -2121,7 +2121,7 @@ class ShortReport(ConfigCase):
                 self.config(settings + policy, codex)
                 text = screen()
                 if "on-request" in policy:
-                    self.assertIn("Check a folder with --other-project ../NAME.", text)
+                    self.assertIn("Commands can read projects beside this one. Check one: --other-project ../NAME", text)
                     self.assertIn("1. Codex: Run commands with no sandbox", text)
                     self.assertNotIn("turn off the sandbox", text)
                 else:
