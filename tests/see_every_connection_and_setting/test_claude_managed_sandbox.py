@@ -82,8 +82,10 @@ class ManagedSandboxTests(ManagedSettingsCase):
         report = json.loads(raw.stdout)
         self.assertEqual((raw.returncode, md.returncode), (2, 2))
         self.assertTrue(report["managed_policy"]["uncertain"])
-        self.assertTrue(any("20-unread.json" in gap for gap in report["inspection_gaps"]))
-        self.assertIn("20-unread.json", md.stdout)
+        label = "Managed drop-in 1 (name withheld)"
+        self.assertTrue(any(label in gap for gap in report["inspection_gaps"]))
+        self.assertIn(label, md.stdout)
+        self.assertNotIn("20-unread.json", raw.stdout + md.stdout)
         self.assertFalse(any(entry["name"] == ENABLED and entry["observations"] == ["true"]
                              for entry in report["catalog"]))
 
