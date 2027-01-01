@@ -145,10 +145,12 @@ def settle(base, tools, hooks, mode=None):
 def base_answer(risk, report):
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
+    state = risk.get("_github_limits", "")
+    if answers.UNKNOWN in state:
+        return answers.UNKNOWN
     if limit := risk.get("_limit"):
         return answers.BLOCKED if limit == "deny" else answers.YOU
     if "_github_limits" in risk:
-        state = risk["_github_limits"]
         if state.startswith("blocked by deny"):
             return answers.BLOCKED
         if state.startswith("ask rule, hook may approve") or "policy uncertain" in state:

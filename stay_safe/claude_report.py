@@ -573,6 +573,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
         settings_that_may_not_load, release)
+    from .claude_web import deletion_controls, deletion_route, describe_deletion_controls
+    controls = []
+    if discovered and mcp_names:
+        templates, _ = github_servers(entries)
+        readers = list(managed_readers.values())
+        if not (resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
+            readers.extend(permission_readers.values())
+        controls = deletion_controls(readers, {server for server, _ in templates.values()}, settings_that_may_not_load)
     program_matches = claude_asks.instruction_matches(
         instructions, permission_readers, source_scopes, resolution, excluded, settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
@@ -1483,10 +1491,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for risk in risks:
         if risk["rule"] != "approved_mcp_tools":
             continue
-        allowance = by_id[risk["entry"]]["facts"]["mcp_allow"]
-        if allowance["server"] in recognized and allowance["tool"] in GITHUB_ACTIONS:
-            risk["_github_action"] = GITHUB_ACTIONS[allowance["tool"]]
+        facts = by_id[risk["entry"]]["facts"]
+        allowance = facts["mcp_allow"]
+        server, tool = allowance["server"], allowance["tool"]
+        if facts["mcp_delete"]:
+            server, tool = facts["mcp_allow_name"], "delete_file"
+        if server in recognized and tool in GITHUB_ACTIONS:
+            if facts["mcp_delete"]:
+                risk["_github_route"] = deletion_route(server, recognized, allowance["server"] is None, risk["entry"])
+            risk["_github_action"] = GITHUB_ACTIONS[tool]
             risk["_unchecked_rule"] = any(item[3] == "unchecked" for item in allowance["competing"])
+    if controls:
+        readable = {key: reader for key, reader in permission_readers.items() if key not in settings_that_may_not_load}
+        layers, permissions, _ = permission_layers(readable, source_scopes, resolution)
+        all_layers, all_permissions, _ = permission_layers(permission_readers, source_scopes, resolution)
+        controls = describe_deletion_controls(controls, permissions, layers, all_permissions, all_layers,
+                                              recognized, eligible, resolution, entries, local_unread)
     chrome = next((r for r in risks if r.get("_chrome")), None)
     chrome_route = False
     if chrome:
@@ -1652,6 +1672,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_skill_actions": skill_actions,
             "_skill_file": skill_grants[0][0] if len(skill_grants) == 1 else None,
             "_skill_commands": skill_commands,
+            "_github_controls": controls,
             "_skill_note": skill_note,
             "_implicit_auto": implicit_auto,
             "_uncertain_mode": uncertain_mode,
@@ -1795,7 +1816,7 @@ def qualify_settings_load(risk, entry, uncertain_sources):
 
 
 def append_finding_explanation(risk, settings_file_read, cloud):
-    if "_web_group" in risk:
+    if "_web_group" in risk or answers.UNKNOWN in risk.get("_github_limits", ""):
         return
     rule = risk["rule"]
     if rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id,

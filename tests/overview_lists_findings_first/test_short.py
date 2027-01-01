@@ -26,6 +26,95 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1914
+    def test_github_deletion_does_not_rely_on_unchecked_settings(self):
+        rule = "mcp__forge__delete_file"
+        title = "Delete a GitHub repository file"
+        self.github_server()
+        agent_home(self.root, claude="")
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        project.write_text(json.dumps({"permissions": {"allow": [rule]}}))
+        user = self.home / ".claude/settings.json"
+        for key in ("ask", "deny"):
+            data = {"permissions": {"defaultMode": "default", key: [rule]}, "cleanupPeriodDays": "soon"}
+            user.write_text(json.dumps(data))
+            result = self.scan()
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Not checked:", result.stdout)
+            self.assertIn(title + "  policy uncertain", result.stdout)
+            self.assertNotRegex(self.scan("--full").stdout, title + r".{0,40}(asks first|blocked by deny)")
+        self.github_server("gh")
+        account = self.home / ".claude.json"
+        servers = json.loads(account.read_text())["mcpServers"]
+        servers["forge"] = servers["gh"]
+        account.write_text(json.dumps({"mcpServers": servers}))
+        user.write_text(json.dumps({"permissions": {"defaultMode": "default"}}))
+        private = project.with_name("settings.local.json")
+        private.write_text(json.dumps({"permissions": {"ask": ["mcp__gh__delete_file"]}}))
+        text = self.scan("--include-private").stdout
+        self.assertIn("1. " + title, text)
+        self.assertIn("permissions.ask.1: asks first", text)
+        self.assertNotIn("via gh", text)
+        private.write_text("{}")
+        account.write_text(json.dumps({"mcpServers": servers, "projects": {
+            str(self.project.resolve()): {"disabledMcpServers": "invalid"}}}))
+        user.write_text(json.dumps({"permissions": {"defaultMode": "default", "ask": ["mcp__gh__delete_file"]}}))
+        text = self.scan("--include-private").stdout
+        self.assertIn("via gh: asks first, server state unknown", text)
+        self.assertIn("via forge: server state unknown", text)
+        self.assertIn("Not checked:", text)
+
+    # Why: #1914
+    def test_moved_project_deletion_keeps_its_identity_and_rule_position(self):
+        self.github_server()
+        agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
+        directory = self.project / ".claude"
+        directory.mkdir()
+        path = directory / "settings.json"
+        for args in ((), ("--include-private",)):
+            for field, state in (("allow", "approved through MCP"), ("ask", "asks first"), ("deny", "blocked by deny")):
+                with self.subTest(args=args, field=field):
+                    path.write_text(json.dumps({"permissions": {field: ["mcp__forge__delete_file"]}}))
+                    result = self.scan(*args)
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("Delete a GitHub repository file  " + state, result.stdout)
+                    if field != "allow":
+                        self.assertIn(f"permissions.{field}.1", self.scan(*args, "--full").stdout)
+            if not args:
+                path = path.rename(directory / "settings.local.json")
+
+    # Why: #1914
+    def test_github_deletion_keeps_agent_scope_overflow_and_gaps(self):
+        rule = "mcp__forge__delete_file"
+        title = "Delete a GitHub repository file"
+        self.github_server()
+        permissions = {"defaultMode": "default", "allow": [rule, "Bash(rm -rf *)", "Bash(npm install *)"]}
+        agent_home(self.root, claude=json.dumps({"permissions": permissions}),
+                   codex='approval_policy="on-request"\nsandbox_mode="workspace-write"\n'
+                         '[apps.github.tools.create_issue]\napproval_mode="approve"')
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.check_warning_screen(result.stdout)
+        self.assertIn("Claude: " + title, result.stdout)
+        self.assertIn("Codex: Open a GitHub issue", result.stdout)
+        self.assertEqual(re.findall(r"^(\d+)\. ", result.stdout, re.M), ["1", "2", "3"])
+        self.assertIn("2 more like these", result.stdout)
+        other = self.config(json.dumps({"permissions": {"defaultMode": "default", "deny": [rule]}}), "other.json")
+        path = self.home / ".claude/settings.json"
+        selected = self.scan("--agent", "claude", "--config", str(path), "--config", str(other))
+        self.assertNotIn(title, selected.stdout)
+        self.assertIn("Use a server tool", selected.stdout)
+        for disabled, status in ((["forge"], "server off"), ("invalid", "server state unknown")):
+            self.github_server(disabled=disabled)
+            result = self.scan("--agent", "claude")
+            self.assertIn(title + "  " + status, result.stdout)
+            self.assertIn("Delete files", result.stdout)
+            self.assertIn("Install packages", result.stdout)
+            if disabled == "invalid":
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Not checked:", result.stdout)
+
     # Why: #1905
     def test_codex_reviewer_stays_visible_beside_three_actions_and_overflow(self):
         rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)", "Read(~/.ssh/**)"]
