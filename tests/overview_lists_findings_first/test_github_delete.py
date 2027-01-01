@@ -105,6 +105,21 @@ class GithubDelete(SharingCase):
             self.assertIn(TITLE + "  " + state, screen(report))
 
     # Why: #1914
+    def test_deletion_decision_is_undetermined_in_dontask_and_plan(self):
+        unknown = "We couldn't determine who decides."
+        for mode in ("dontAsk", "plan"):
+            for rule in ("allow", "ask", "deny"):
+                with self.subTest(mode=mode, rule=rule):
+                    report = self.github(settings(defaultMode=mode, **{rule: [DELETE]}), "team.git")
+                    text = screen(report)
+                    self.assertIn(TITLE + "  " + unknown, text)
+                    self.assertNotRegex(text, r"(?m)^\d+\. " + TITLE)
+                    full = render(report, "plain")
+                    self.assertIn(unknown, full)
+                    self.assertIn("delete_file", full)
+                    self.assertNotRegex(full, r"(?im)^.*delete_file.*(?:without asking|asks first|blocked by deny)")
+
+    # Why: #1914
     def test_only_recognized_exact_writable_deletion_is_ranked(self):
         actions = ["mcp__team_git__" + name for name in ("get_file_contents", "merge_pull_request")]
         text = screen(self.github(settings(DELETE, *actions), "team.git"))

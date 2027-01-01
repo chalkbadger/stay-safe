@@ -1,6 +1,6 @@
 import re
 
-from . import claude
+from . import approval_decision, claude, disclosure
 from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
@@ -310,7 +310,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
         actions.append("sharing through GitHub MCP")
     if api:
         actions.append("sharing through a GitHub write")
-    if active and not blanket:
+    if disclosure.claude_mode(layers, False, False) not in disclosure.ASK_MODES:
+        text = " Saved rules cover " + series(actions) + "."
+    elif active and not blanket:
         text = " Also approved outside auto mode: " + series(actions) + "."
     else:
         text = " Together, your settings allow " if active else "Your settings allow "
@@ -353,9 +355,9 @@ def sharing(candidates, active, blocks, wildcard, servers, layers):
     return members, direct, api, text, advice, covered, blanket, prompts, uncertain, open_steps, interpreter
 
 
-def permission_layers(readers, scopes, resolution, source=None):
+def permission_layers(readers, scopes, resolution, source=None, exclude=()):
     layers = [(scopes.get(key), reader.web_settings) for key, reader in readers.items()
-              if (not source or source == key) and scopes.get(key) != "managed"]
+              if key not in exclude and (not source or source == key) and scopes.get(key) != "managed"]
     layers.sort(key=lambda item: item[0] == "project")
     if resolution and not resolution.uncertain:
         layers.extend(("managed", document.data) for policy in reversed(resolution.chosen)
@@ -516,7 +518,19 @@ def deletion_controls(readers, recognized, may_not_load):
     return controls
 
 
-def describe_deletion_controls(controls, permissions, recognized, eligible, resolution, entries, local_unread):
+def deletion_limit(risk, rule, permissions, layers, all_permissions, all_layers, servers, resolution):
+    mode = disclosure.claude_mode(layers, False, False)
+    if mode not in disclosure.ASK_MODES or disclosure.claude_mode(all_layers, False, False) != mode:
+        route = risk.get("_github_route")
+        return f"via {route}: {approval_decision.UNKNOWN}" if route else approval_decision.UNKNOWN
+    state = github_limits(risk, rule, permissions, servers, resolution)
+    if state != github_limits(risk, rule, all_permissions, servers, resolution):
+        return github_limits(dict(risk, _unchecked_rule=True), rule, permissions, servers, resolution)
+    return state
+
+
+def describe_deletion_controls(controls, permissions, layers, all_permissions, all_layers,
+                               recognized, eligible, resolution, entries, local_unread):
     granting = local_unread or any(granting_hook(entry) for entry in entries)
     states = []
     server_notes = {claude.mcp_tool_name(entry["facts"]["mcp_toggle_name"]): entry.get("state_note")
@@ -527,8 +541,9 @@ def describe_deletion_controls(controls, permissions, recognized, eligible, reso
         context = {"_granting_hook": granting, "_unchecked_rule": unchecked,
                    "_github_route": deletion_route(server, recognized, reader.private, f"{reader.source}:{name}"),
                    "state_note": server_notes.get(server)}
-        state = github_limits(context, rule, permissions, eligible, resolution)
-        note = f"`{name}` names `delete_file`. {GITHUB_DELETE}: {state}."
+        state = deletion_limit(context, rule, permissions, layers, all_permissions, all_layers, eligible, resolution)
+        ending = "" if state.endswith(".") else "."
+        note = f"`{name}` names `delete_file`. {GITHUB_DELETE}: {state}{ending}"
         entries.append({"id": f"{reader.source}:{name}", "source": reader.source, "name": name,
                         "kind": "setup note", "observations": [note], "facts": {}})
         states.append((GITHUB_DELETE, state))
@@ -543,6 +558,8 @@ def approval_effects(risk, rule, blocks, web=None):
     if allowed := claude.mcp_rule(rule):
         if any(claude.mcp_reach(other, allowed) == "all" for block in blocks if (other := claude.mcp_rule(block))):
             return
+        if re.fullmatch(r"mcp__[A-Za-z0-9_-]+?__[A-Za-z0-9_-]+", rule) and not rule.endswith("__*"):
+            risk["_mcp_tool"] = claude.name_digest(rule)
         risk["_mcp_grant"] = ("all" if allowed[1] is None else
                               "pull" if allowed[1] == "create_pull_request" else "single")
         return
@@ -602,6 +619,11 @@ def approval_label(rule, blocks):
     if not names and tool == "Bash" and (spec or "").removesuffix(":*").split()[:1] == ["rm"]:
         names = ["rm"]
     return " / ".join(names or [tool]) + " (arguments withheld)"
+
+
+SKILL_DURATION = ("In the main conversation, skill approvals clear when you send a message "
+                  "after the turn that uses the skill ends.")
+SKILL_EDIT = "Narrow or remove `allowed-tools` in the skill file."
 
 
 def skill_actions(grants, layers, blocks, shown, gaps):
@@ -687,7 +709,7 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
                 shown.add((location, rule))
             label = "GitHub MCP write" if rule.startswith("mcp__") else approval_label(rule, blocks)
             labels.append(f"`{label}`" + ("" if risk is anchor else f" at `{risk['entry']}`"))
-        text = (f"`allowed-tools` in `{location}` applies only during the turn that uses this skill. "
+        text = (f"Skill approval from `allowed-tools` in `{location}`. {SKILL_DURATION} "
                 f"Approvals outside auto mode: {', '.join(labels)}.")
         if condition and shell:
             text += " " + condition
@@ -729,11 +751,12 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     edit_locations.setdefault(rule, f"{source}:permissions.allow.{number}")
     if discovered and grants and not locked:
         groups.setdefault(None, [])
-    if may_not_load:
-        reliable = {key: reader for key, reader in readers.items() if key not in may_not_load}
-        _, checked, _ = permission_layers(reliable, scopes, resolution)
     for source, candidates in groups.items():
         layers, permissions, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
+        reliable_layers, reliable, _ = (
+            permission_layers(readers, scopes, resolution, source, may_not_load)
+            if may_not_load else (layers, permissions, blocks)
+        )
         auto = auto_mode(layers)
         for risk, rule in candidates:
             if rule in EDIT_RULES and steps(rule, blocks):
@@ -741,13 +764,16 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             if risk and rule in FETCH:
                 risk["_fetch_open"] = rule in web
             if risk and "_github_action" in risk:
-                state = github_limits(risk, rule, permissions, servers, resolution)
-                if "_github_route" in risk and may_not_load:
-                    if state != github_limits(risk, rule, checked, servers, resolution):
-                        state = github_limits(dict(risk, _unchecked_rule=True), rule, checked, servers, resolution)
-                risk["_github_limits"] = state
-                if risk["_github_action"][1] == GITHUB_DELETE and risk["_github_limits"]:
-                    risk["explanation"] += f" {GITHUB_DELETE} (`delete_file`): {risk['_github_limits']}."
+                if risk["_github_action"][1] == GITHUB_DELETE:
+                    state = deletion_limit(risk, rule, reliable, reliable_layers, permissions, layers, servers, resolution)
+                    risk["_github_limits"] = state
+                    if approval_decision.UNKNOWN in state:
+                        risk["explanation"] = "An allow rule names the GitHub file deletion tool (`delete_file`)."
+                        risk["advice"] = "To withdraw this approval, remove the rule from `permissions.allow`."
+                    elif state:
+                        risk["explanation"] += f" {GITHUB_DELETE} (`delete_file`): {state}."
+                else:
+                    risk["_github_limits"] = github_limits(risk, rule, reliable, servers, resolution)
             program = claude.dropped_code(rule, auto)
             if program and rule not in web and risk and not (blocked_allowance(risk) or blocked_elsewhere(risk)):
                 risk["_auto_code"] = program
@@ -774,10 +800,17 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         skill = None
         if discovered and grants and not locked:
             shown = set()
-            skill = skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries, edit_locations, shown)
-            actions, details, skill_commands = skill_actions(grants, layers, blocks, shown, gaps)
+            skill_layers, skill_permissions, skill_blocks, skill_web = layers, permissions, blocks, web
+            if may_not_load:
+                reliable = {key: reader for key, reader in readers.items() if key not in may_not_load}
+                skill_layers, skill_permissions, skill_blocks, skill_web, _, _ = context(reliable, scopes, resolution, hosted)
+                skill_web |= web
+            skill = skill_path(grants, candidates, skill_layers, skill_blocks, skill_web, servers, hosted,
+                               entries, edit_locations, shown)
+            actions, details, skill_commands = skill_actions(grants, skill_layers, skill_blocks, shown, gaps)
             if skill:
                 anchor, active, path = skill
+                permissions = skill_permissions
                 if anchor["entry"] not in by_entry:
                     risks.append(anchor)
         if not active and not path:
@@ -799,7 +832,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         curl_only = not path and shell and all(web_command(rule) == "curl" for rule in rules)
         if skill:
             title, explanation, setup = "", "", ""
-            action = "Narrow `allowed-tools` in the skill."
+            action = SKILL_EDIT
             advice = ""
         elif active:
             title, explanation, action, setup, advice = message(
@@ -843,6 +876,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
             if skill:
+                action = "Check `allowed-tools` in the skill file."
                 active = [(anchor, "allowed-tools")]
                 consumed.update(id(risk) for risk, _ in members if risk is not anchor)
                 consumed.discard(id(anchor))
