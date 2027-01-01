@@ -634,6 +634,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     if any(r.get("_broad_reads") and "other_projects" not in r and "selected_file" not in r for r, _ in runs):
         lines.append("Commands can read projects beside this one. Check one: --other-project ../NAME")
     if not startup:
+        possible = {item["id"]: item for report, _ in runs for item in report.get("_possible_warnings", ())}
         warnings = {}
         for report, _ in runs:
             for risk in report["risks"]:
@@ -641,10 +642,11 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 if matches:
                     total -= 1
                     warnings.update((item["id"], item) for item in matches)
-        for item in warnings.values():
+        for key, item in {**warnings, **possible}.items():
             title = item["title"].removeprefix("Your installed ")
+            uncertain = "" if key in warnings else " The server may still be enabled."
             stop = " Stop it." if item["action"].startswith("Stop the server") else ""
-            lines.extend(screen_rows(f"Warning: {title}.{stop} See --full."))
+            lines.extend(screen_rows(f"Warning: {title}.{uncertain}{stop} See --full."))
     targets = {}
     covered = set()
     counts = lines

@@ -3604,9 +3604,10 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
 def mcp_decision(name, settings, files, scopes):
     def label(source):
         return files.get(source, source)
-    for entry in settings:
-        if name in entry["facts"].get("mcp_names", ()) and entry["name"] == "disabledMcpjsonServers":
-            return MCP_REJECTED.format(label(entry["source"])), None, False, ()
+    disabled = [entry["source"] for entry in settings
+                if entry["name"] == "disabledMcpjsonServers" and name in entry["facts"].get("mcp_names", ())]
+    if disabled:
+        return MCP_REJECTED.format(label(disabled[0])), None, False, disabled
     lists = [entry for entry in settings
              if entry["name"] == "enabledMcpjsonServers" and name in entry["facts"]["mcp_names"]]
     switches = [entry for entry in settings if entry["name"] == "enableAllProjectMcpServers"]
@@ -3977,7 +3978,7 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "message_provider": message_provider(server, transport) if "from_plugin" not in plugin else None,
                                          "mcp_toggle_name": prefix + name, "mcp_helper_gap": helper_gap,
                                          "mcp_named": named, "mcp_approval": approval,
-                                         **({"settings_dependencies": dependencies} if dependencies else {}),
+                                         **({"settings_dependencies" if active else "mcp_disables": dependencies} if dependencies else {}),
                                          "literal_start": start,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          "mcp_catalog_candidate": catalog_candidate,
