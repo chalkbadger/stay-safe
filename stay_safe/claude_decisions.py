@@ -1,4 +1,4 @@
-from . import approval_decision as answers, claude
+from . import approval_decision as answers, claude, disclosure
 from .claude_report_context import LOCAL_GAPS
 from .claude_report_permissions import classifies_all_shell
 from .claude_web import PSQL_RULES, approvals, excluded, permission_layers, sharing_gaps, strings, table
@@ -274,10 +274,13 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
                   for block in blocks)
     grants = {f"{origin}:permissions.allow.{position}" for origin, kind, position in routes if kind == "allow"}
     matches = [item for item in report["risks"] if item["entry"] in grants and item["rule"] == "saved_approval"]
-    if gap or partial:
+    unsupported = disclosure.claude_mode(layers, report["_implicit_auto"], False) not in disclosure.ASK_MODES
+    if gap or partial or unsupported:
         for grant in matches:
             grant["_base_decision"] = grant["decision"] = answers.UNKNOWN
-    if matches and not limit:
+    if unsupported:
+        answer, check = answers.UNKNOWN, ("the permission mode", "the permission mode")
+    elif matches and not limit:
         answer, check = action_decision(matches[0], "Run psql", report)
     else:
         base = answers.UNKNOWN if gap or partial or not limit else base_answer({"rule": "saved_approval", "_limit": limit}, report)
