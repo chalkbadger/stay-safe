@@ -153,8 +153,6 @@ class LoadRestrictionTests(ConfigCase):
 
     # Why: #1954
     def test_project_container_errors_name_the_field_until_repaired(self):
-        # https://code.claude.com/docs/en/settings#fix-a-broken-settings-file
-        # https://github.com/SchemaStore/schemastore/blob/5e3e9063eb6dc7aec2bbe2cbbf851533610af7b7/src/schemas/json/claude-code-settings.json
         for field in ("hooks", "permissions", "permissions.allow", "permissions.ask", "permissions.deny",
                       "sandbox", "sandbox.filesystem", "enabledPlugins"):
             with self.subTest(field=field):

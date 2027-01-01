@@ -3621,6 +3621,10 @@ def export_notes(risk):
 
 def public(report):
     result = {key: value for key, value in report.items() if not key.startswith("_")}
+    if gap := report.get("_inline_load_gap"):
+        notes = result["gap_notes"] = report["gap_notes"].copy()
+        message = gap + " " + notes.pop(gap)
+        result["inspection_gaps"] = [message if item == gap else item for item in report["inspection_gaps"]]
     result["risks"] = [
         {**{key: value for key, value in risk.items() if not key.startswith("_")},
          **({"decision_check": risk["_who_check"][0]} if "_who_check" in risk else {}),

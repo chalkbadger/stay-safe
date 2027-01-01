@@ -541,9 +541,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             warning += ["A file like this can make an unsafe project look safe.",
                         "If you didn't write it, find out who did before you open the project."]
         warning.extend(steps)
-        # Deferred permission gaps can gain a cloud note when the reader finishes.
         problem = next(iter(load_problems))
-        gap_notes[next((gap for gap in gaps if gap.startswith(problem)), problem)] = " ".join(warning)
+        problem = next((gap for gap in gaps if gap.startswith(problem)), problem)
+        gap_notes[problem] = " ".join(warning)
     instruction_files, recognized_files = {}, {}
     classified = (record for record in instructions if record.kinds is not None or record.place is not None)
     for position, record in enumerate(classified, 1):
@@ -1592,6 +1592,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             **({"managed_policy": managed_policy} if managed_policy else {})}
     report["_load_warning"] = warning
     report["_project_container_error"] = project_container_error
+    report["_inline_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
     claude_decisions.label(report, discovered_files)
     return report
 

@@ -1740,13 +1740,9 @@ class SettingsReader(Reader):
     memory_configured = False
     defer_permission_gaps = False
     hooks_checked = True
-    container_errors = None
+    container_errors = ()
 
     web_settings = {}
-
-    def container_error(self, field):
-        if self.container_errors is not None:
-            self.container_errors.append(field)
 
     def remote_settings(self, data, claimed=None):
         for key in REMOTE_SETTINGS:
@@ -1975,7 +1971,7 @@ class SettingsReader(Reader):
     def permissions(self, value):
         table = self.table(value, "permissions")
         if table is not value:
-            self.container_error("permissions")
+            self.container_errors += ("permissions",)
         self.has_permission_rules = False
         misplaced = {key for key in set(table) - PERMISSIONS - OTHER_DOCUMENTED_PERMISSIONS
                      if isinstance(table[key], dict) and {"allow", "ask", "deny"}.intersection(table[key])}
@@ -2030,7 +2026,7 @@ class SettingsReader(Reader):
         for key in ("deny", "ask"):
             value = table.get(key, [])
             if not isinstance(value, list):
-                self.container_error(f"permissions.{key}")
+                self.container_errors += (f"permissions.{key}",)
                 rule_gaps.append((f"permissions.{key} must be a list of rule strings. Its rules were not evaluated.", False))
                 continue
             exception = last_read_exception(value) if key == "deny" else 0
@@ -2129,7 +2125,7 @@ class SettingsReader(Reader):
                 unchecked_rules[key] = (unchecked, git_example)
         rules = table.get("allow", [])
         if not isinstance(rules, list):
-            self.container_error("permissions.allow")
+            self.container_errors += ("permissions.allow",)
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
             rules = []
         for number, rule in enumerate(rules, 1):
@@ -2314,7 +2310,7 @@ class SettingsReader(Reader):
             return
         value = data["enabledPlugins"]
         if not isinstance(value, dict):
-            self.container_error("enabledPlugins")
+            self.container_errors += ("enabledPlugins",)
             self.gap(PLUGINS_NOT_AN_OBJECT)
             return
         for position, (plugin, enabled) in enumerate(value.items(), 1):
@@ -2487,7 +2483,7 @@ class SettingsReader(Reader):
         from .project_launches import hook_command
 
         if not isinstance(value, dict):
-            self.container_error("hooks")
+            self.container_errors += ("hooks",)
             self.gap("hooks is not an object of hook events; its hooks were not evaluated.")
             return []
         found, problems = [], {}
@@ -2550,7 +2546,7 @@ class SettingsReader(Reader):
 
     def sandbox(self, value):
         if not isinstance(value, dict):
-            self.container_error("sandbox")
+            self.container_errors += ("sandbox",)
             self.gap("sandbox must be a table.")
             return
         network = value.get("network", {})
@@ -2567,7 +2563,7 @@ class SettingsReader(Reader):
         other_fields = set(value) - SANDBOX
         if "filesystem" in other_fields:
             if not isinstance(filesystem, dict):
-                self.container_error("sandbox.filesystem")
+                self.container_errors += ("sandbox.filesystem",)
                 self.gap(SANDBOX_FILESYSTEM_OBJECT)
                 other_fields.remove("filesystem")
             elif filesystem.keys() == {"denyRead"}:
@@ -3447,7 +3443,6 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
               container_errors=None):
     reader = SettingsReader(source)
     reader.private = private
-    reader.container_errors = container_errors
     reader.defer_permission_gaps = permission_readers is not None
     reader.http_inputs = HttpHookInputs() if http_inputs is None else http_inputs
     reader.scope = scope
@@ -3510,6 +3505,8 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
     result = reader.read(data)
+    if container_errors is not None:
+        container_errors.extend(reader.container_errors)
     if private and reader.gaps and not reader.entries:
         inventory.record(outcome, "skipped", UNREADABLE)
         return result
