@@ -281,6 +281,8 @@ def unread_origin(plugin, origins):
 
 
 def open_folder(name, parent=None):
+    from .other_projects import FOLDERS
+    FOLDERS.check(name, parent)
     if os.name == "nt":
         from .windows_readers import checked_directory
 
