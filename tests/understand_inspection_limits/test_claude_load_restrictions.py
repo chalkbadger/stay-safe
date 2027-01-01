@@ -61,7 +61,7 @@ class LoadRestrictionTests(ConfigCase):
                 raw = (self.scan(combined=True) if fmt == "combined" else self.scan("--save") if fmt == "html"
                        else self.scan("--format", fmt))
                 text = " ".join(raw.split())
-                self.assertIn("Claude Code may skip ~/.claude/settings.json and couldn't read .claude/settings.json", text)
+                self.assertIn("Claude Code may skip ~/.claude/settings.json and we couldn't read .claude/settings.json", text)
                 field = "cleanupPeriodDays" if fmt == "html" else "`cleanupPeriodDays`"
                 self.assertIn(f"Fix or remove {field} in ~/.claude/settings.json, then rescan.", text)
                 self.assertIn("Check .claude/settings.json, then rescan.", text)

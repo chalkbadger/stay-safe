@@ -358,7 +358,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     settings_that_may_not_load = set()
     load_problems = {}
     if project_unread:
-        load_problems[PROJECT_FOLDER_GAP] = ("Couldn't read .claude/settings.json", "Check the file, then rescan.")
+        load_problems[PROJECT_FOLDER_GAP] = (".claude/settings.json", None)
     settings_results, permission_readers = {}, {}
     unread_settings_source = project_unread
     settings_start, settings_gap_start = len(entries), len(gaps)
@@ -379,13 +379,13 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         label = (discovered_files or {}).get(source) or source
         if problems:
             settings_that_may_not_load.add(source)
-            fields = [field for field in ("cleanupPeriodDays", "httpProxyPort", "socksProxyPort")
+            fields = [f"`{field}`" for field in ("cleanupPeriodDays", "httpProxyPort", "socksProxyPort")
                       if any(field in gap for gap in problems)]
             problem = private[source] if outcome["status"] == "skipped" and source in private else problems[0]
-            load_problems[problem] = (f"Claude Code may skip {label}", f"Fix or remove {series(fields)}, then rescan.")
+            load_problems[problem] = (label, series(fields))
         elif file_scope == "project" and outcome["status"] == "skipped":
             problem = private[source] if source in private else missing[0]
-            load_problems[problem] = (f"Couldn't read {label}", "Check the file, then rescan.")
+            load_problems[problem] = (label, None)
         if source in private and outcome["status"] != "read":
             gaps.append(private[source])
             missing = []
@@ -520,12 +520,20 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     gap_notes.update(hook_notes(entries, gaps))
     warning = []
     if load_problems:
-        causes, steps = zip(*load_problems.values())
+        causes, steps = [], []
+        for label, fields in load_problems.values():
+            if fields:
+                causes.append(f"Claude Code may skip {label}")
+                step = f"Fix or remove {fields}" + (f" in {label}" if len(load_problems) > 1 else "")
+            else:
+                causes.append(("Couldn't read " if not causes else "we couldn't read ") + label)
+                step = f"Check {label}" if len(load_problems) > 1 else "Check the file"
+            steps.append(step + ", then rescan.")
         warning = [series(causes, " and ") + ", so this can't tell what your agent can do without asking."]
         if project_unread or any(source_scopes.get(key) == "project" for key in settings_that_may_not_load):
             warning += ["A file like this can make an unsafe project look safe.",
                         "If you didn't write it, find out who did before you open the project."]
-        warning.extend(dict.fromkeys(steps))
+        warning.extend(steps)
         gap_notes[next(iter(load_problems))] = " ".join(warning)
     instruction_files, recognized_files = {}, {}
     classified = (record for record in instructions if record.kinds is not None or record.place is not None)
