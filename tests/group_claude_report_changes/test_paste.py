@@ -69,6 +69,13 @@ class Paste(ConfigCase):
         manifest.unlink()
         self.assertNotIn("cache=.npm-cache", scan().stdout)
 
+        # With the sandbox already on, only the filesystem rule needs adding.
+        manifest.write_text("{}", encoding="utf-8")
+        (home / ".claude/settings.json").write_text(json.dumps({"sandbox": SANDBOX}), encoding="utf-8")
+        partial = scan()
+        self.assertEqual(self.block(partial.stdout)["sandbox"], {"filesystem": HOME_ENV})
+        self.assertEqual(partial.stdout.count("cache=.npm-cache"), 1)
+
     # Why: #1933
     def test_npm_cache_uses_one_loadable_snapshot(self):
         npm = {"permissions": {"defaultMode": "default", "allow": ["Bash(npm i:*)"]}}
