@@ -548,6 +548,7 @@ def short_content(runs, startup="", crowded=False):
     targets = {}
     covered = set()
     counts = lines
+    skill = next((report for report, _ in runs if report.get("_skill_actions")), None)
     sharing = [] if startup else sharing_lines(runs)
     unknown = sum(unrated.values())
     summarized = unknown + scripts
@@ -592,7 +593,7 @@ def short_content(runs, startup="", crowded=False):
             lines.extend(sharing)
         elif not summarized:
             lines.append("")
-        counts = [] if routes and targets else lines
+        counts = [] if (routes and targets) or skill else lines
         if len(actions) > 3:
             more = f"{len(actions) - 3} more like these."
             for (_, label), item in actions[3:]:
@@ -640,12 +641,11 @@ def short_content(runs, startup="", crowded=False):
         lines.extend([line] if len(line) <= 80 else [title, f"  {state}"])
     if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
         lines.extend(screen_rows(f"Check {checks[0]}."))
-    for report, _ in runs:
-        if report.get("_skill_actions"):
-            location = report.get("_skill_file")
-            edit_line = f"Narrow or remove allowed-tools in {location}."
-            lines.append(edit_line if location and len(edit_line) <= 80 else
-                         "Narrow or remove allowed-tools in the skill files listed in --full.")
+    if skill:
+        location = skill["_skill_file"]
+        edit_line = f"Narrow or remove allowed-tools in {location}."
+        lines.append(edit_line if location and len(edit_line) <= 80 else
+                     "Narrow or remove allowed-tools in the skill files listed in --full.")
     if flags:
         counts.append(f"Startup flags: {flags}.")
     if any(report.get("_private_requested") for report, _ in runs):
