@@ -859,6 +859,7 @@ def short_report(runs, args):
 
 
 def short_screen(runs, args, crowded=False, helpers=True):
+    from . import report as report_text
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers)
     lead = read_failure(runs)
@@ -922,8 +923,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
     if notice and len(screen) == 25 and not routes and "" in screen:
         screen.remove("")
     if len(screen) > 24 and before_edit and any(report.get("_broad_reads") for report, _ in runs):
-        before_edit = [line for line in before_edit if line not in (ORDINARY_READS, SESSION)]
-        screen = gateway_screen(routes, [line for line in lines if line and line not in (ORDINARY_READS, SESSION)])
+        screen = gateway_screen(routes, [line for line in lines if line and line not in (report_text.ORDINARY_READS, SESSION)])
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
@@ -949,4 +949,6 @@ def short_screen(runs, args, crowded=False, helpers=True):
                 joined = " ".join(screen[index - 1:index + 1])
                 if len(joined) <= 80 and not re.match(r"\d+\. ", screen[index - 1]):
                     screen[index - 1:index + 1] = [joined]
+        if len(screen) > 24 and any(report.get("_broad_reads") for report, _ in runs):
+            screen = [line for line in screen if line not in (report_text.ORDINARY_READS, SESSION)]
     return "\n".join([*screen, ""])
