@@ -1565,14 +1565,15 @@ def read_home(spec, discovered):
     home = user_home()
     if not home or not home.is_absolute():
         return False
-    if home.drive:
-        drive_path = home.as_posix().replace(":", "", 1)
+    path = str(home)
+    if sys.platform == "win32":
+        drive_path = path.replace("\\", "/").replace(":", "", 1)
         return (drive_path.lower() + "/").startswith(folder.lower() + "/")
-    return (home.as_posix() + "/").startswith("/" + folder + "/")
+    return (path + "/").startswith("/" + folder + "/")
 
 
 def credential_paths(tool, spec, scope, *, allow=False, discovered=False):
-    if tool == "Read" and (allow or spec is not None) and read_home(spec, discovered):
+    if tool == "Read" and discovered is not None and (allow or spec is not None) and read_home(spec, discovered):
         if not discovered and spec not in (None, "//**"):
             return (spec,)
         return ("~/.ssh/**", "~/.aws/**")
@@ -1867,7 +1868,7 @@ def setting_gap_prefix(source, field):
 
 
 class SettingsReader(Reader):
-    discovered = False
+    discovered = None
     blanket_powershell = False
     private = False
 
@@ -2372,7 +2373,7 @@ class SettingsReader(Reader):
         keys = ["permissions", "allow", str(number)]
         if found[1] in ("Read", "Edit", "Write"):
             self.rule_scope("allow", *found.groups())
-            if rule == "Read(*)":
+            if rule == "Read(*)" and self.discovered is not None:
                 return
             paths = credential_paths(found[1], found[2], self.scope, allow=True, discovered=self.discovered)
             if paths:
