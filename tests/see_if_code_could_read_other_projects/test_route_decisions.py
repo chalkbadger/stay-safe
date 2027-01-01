@@ -29,7 +29,7 @@ class RouteDecisions(ConfigCase):
             self.assertNotIn(value, run.stdout)
         return run.stdout
 
-    # Why: #1964, release scenario 2. See harnesses/claude-code.md, Sandbox Bash approval.
+    # Why: #1964
     def test_plain_hint_needs_unprompted_reads(self):
         self.assertIn(HINT, self.scan({"sandbox": AUTO}))
         self.assertNotIn("--other-project", self.scan({"permissions": {"defaultMode": "default"}}))
@@ -55,7 +55,7 @@ class RouteDecisions(ConfigCase):
         self.assertIn("Other project 1, Claude Code: Commands in the sandbox: Blocked. Read tool: Blocked.", output)
         self.assertIn(f"Other project 2, Claude Code: {open_route} Read tool: You decide.", output)
 
-    # Why: #1964, harnesses/claude-code.md permission modes
+    # Why: #1964
     def test_dontask_respects_saved_approval_and_denial(self):
         for deny, answer in (([], "Already approved."), (["Bash"], "Blocked.")):
             settings = {"permissions": {"defaultMode": "dontAsk", "allow": ["Bash"], "deny": deny}}
@@ -73,7 +73,7 @@ class RouteDecisions(ConfigCase):
         self.assertIn("other_project_reads", [risk["rule"] for risk in report["risks"]])
         self.assertEqual(report["other_projects"][0]["summary"].count("We couldn't determine who decides."), 2)
 
-    # Why: #1964, harnesses/codex.md sandbox modes and permission profiles
+    # Why: #1964
     def test_codex_snapshots_keep_ordinary_reads_separate_from_an_unresolved_profile(self):
         first, second = self.home / "first.toml", self.home / "second.toml"
         first.write_text('approval_policy="never"\nsandbox_mode="read-only"\n', encoding="utf-8")
