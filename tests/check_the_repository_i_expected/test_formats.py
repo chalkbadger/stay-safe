@@ -30,7 +30,7 @@ class RepositoryFormatTests(ExpectedRepoCase):
                                        env={"EXPECT_REPO_TEST_MODULE": module},
                                        status=self.status(status, agents)).stdout
                     self.assert_once(screen, result)
-                    self.assertRegex(screen, r"(?m)^1\. Claude: Run a program +the project sets a hook at startup$")
+                    self.assertRegex(screen, r"(?m)^1\. Claude: Run a program +the project sets a hook at startup\. See --full\.$")
                     self.assertLessEqual(len(screen.splitlines()), 24, screen)
                     self.assertLessEqual(max(map(len, screen.splitlines())), 80, screen)
                     self.assertTrue(screen.splitlines()[-1].endswith("--full") or screen.splitlines()[-1].endswith(

@@ -660,6 +660,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     unsupported = any(report.get("_unsupported_shell_mode") for report, _ in runs)
     if unsupported and not any(approval_decision.UNKNOWN in item.get("decisions", ()) for _, item in actions[:3]):
         lines.append(f"Claude Code shell commands: {approval_decision.UNKNOWN}")
+    warn_startup = not startup and any(project_startup_hook(report) for report, _ in runs)
     if actions:
         amount = count(len(actions), "risky thing", "risky things")
         heading = f"Review {amount}:" if unsupported else f"Your agent can do {amount} without asking you:"
@@ -674,6 +675,9 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             decision = decisions[number - 1]
             if decision == approval_decision.ALREADY_APPROVED or decision == shared:
                 decision = None
+            if warn_startup and item["reason"] == "the project sets a hook at startup":
+                item["reason"] += ". See --full."
+                warn_startup = False
             reason = screen_reason(decision, item["reason"])
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
             if decision == approval_decision.AI and any(row.get("direct_rm") for _, row in actions[:3]):
@@ -721,7 +725,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
             elif not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
                 lines.append("We didn't find anything risky that your agent can do without asking.")
-    if not startup and any(project_startup_hook(report) for report, _ in runs):
+    if warn_startup:
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
     if scripts:
         lines.append(PROJECT_SCRIPT_WARNING)
