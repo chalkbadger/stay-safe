@@ -359,11 +359,12 @@ def selected_file_result(place, readers, scopes, resolution, hosted, discovered_
 
 
 def other_project_items(others, place, readers, scopes, resolution, discovered_files, gaps, sources_read,
-                        project_unread, may_not_load):
+                        project_unread, may_not_load, implicit_auto, uncertain_mode):
     layers, locked = selected_layers(readers, scopes, resolution)
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
     unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
-                  or (resolution and resolution.uncertain) or may_not_load)
+                  or (resolution and resolution.uncertain) or may_not_load
+                  or disclosure.claude_mode(layers, implicit_auto, uncertain_mode) not in disclosure.ASK_MODES)
     _, cwd, user, home = place
     folders = [cwd[:-1] + (name,) if cwd and len(cwd) > 1 else None for name in others]
     return [other_projects.item("Claude Code", number, other_projects.claude_routes(
@@ -1465,7 +1466,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if other_place is not None:
         other_results = other_project_items(others, other_place, permission_readers, source_scopes, resolution,
                                             discovered_files, gaps, sources_read, project_unread,
-                                            settings_that_may_not_load)
+                                            settings_that_may_not_load, implicit_auto, uncertain_mode)
         gaps.extend(other_projects.gaps(other_results))
         if risk := other_projects.finding(other_results, other_projects.entry_id()):
             risks.append(risk)
