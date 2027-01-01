@@ -115,3 +115,41 @@ class TerminalTokens(ConfigCase):
                 self.assertIn('inherit = "core"', detail)
                 self.assertIn("ignore_default_excludes: false (explicit)", detail)
                 self.assertIn("final environment not checked", detail)
+
+    # Why: #1975
+    def test_mcp_labels_show_the_edit_for_the_remaining_auto_setting(self):
+        server = ('approval_policy = "on-request"\n' + STORY + '[mcp_servers.jotter]\n'
+                  'command = "python3"\nargs = ["~/jotter-mcp/server.py"]\n')
+        prompt = 'default_tools_approval_mode = "prompt"\n'
+        tool = '[mcp_servers.jotter.tools.delete_note]\napproval_mode = "auto"\n'
+        for suffix, field, count in (("", "default_tools_approval_mode", 1), (prompt, None, 1),
+                                     (prompt + tool, "approval_mode", 1), (tool, "default_tools_approval_mode", 2),
+                                     (prompt + tool.replace("auto", "prompt"), None, 1),
+                                     ('default_tools_approval_mode = "writes"', None, 2)):
+            self.config(server + suffix, self.user)
+            for args in ((), ("--include-private",), ("--config", str(self.user))):
+                with self.subTest(suffix=suffix, args=args):
+                    text = self.scan(*args)
+                    self.assertIn(f"Also found: {count} more.", text)
+                    self.assertIn(ACTION, text)
+                    self.assertNotIn("daemon restart", text)
+                    rows = [line for line in text.splitlines() if "MCP labels" in line]
+                    self.assertEqual(rows, [f'MCP labels may bypass Codex prompts. Set {field} = "prompt"'] if field else [])
+
+    # Why: #1975
+    def test_shared_mcp_row_keeps_the_two_agent_actions_and_remaining_counts(self):
+        rules = ["Bash(python3 *)", "Bash(git push *)", "Bash(rm *)"]
+        (self.home / ".claude").mkdir()
+        self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}),
+                    self.home / ".claude/settings.json")
+        servers = STORY + '[mcp_servers."team.notes"]\ncommand="notes"\n[mcp_servers.archive]\ncommand="archive"\n'
+        args = "--agent", "codex", "--agent", "claude"
+        self.config(servers + 'default_tools_approval_mode="prompt"\n', self.user)
+        single = self.scan(*args)
+        self.config(servers, self.user)
+        text = self.scan(*args)
+        self.assertEqual(text, single)
+        self.assertEqual(text.count('MCP labels may bypass Codex prompts. Set default_tools_approval_mode = "prompt"'), 1)
+        for part in ("1. Claude: Run any code", "2. Claude: Publish code", "3. Claude: Delete files",
+                     "1 more like these. 2 other findings.", "Back up once", "Undo:", "--full"):
+            self.assertIn(part, text)

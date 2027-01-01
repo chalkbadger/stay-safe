@@ -414,6 +414,7 @@ Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_serv
 - I see Claude's sharing warning and publishing approval alongside the Codex warning on a crowded screen. <!-- test_search_posting.py::test_combined_screen_preserves_sharing_publishing_and_overflow -->
 - The combined screen shows the Claude approvals in `dontAsk`, leaves them undetermined in `plan` and still shows the configured Codex issue approval or prompt. <!-- test_search_posting.py::test_combined_screen_keeps_dontask_and_plan_separate_from_codex -->
 
+- On the first screen I see how to request prompts when MCP labels may bypass them, with only unsummarized findings left in overflow. <!-- test_terminal_tokens.py::test_mcp_labels_show_the_edit_for_the_remaining_auto_setting, test_terminal_tokens.py::test_shared_mcp_row_keeps_the_two_agent_actions_and_remaining_counts -->
 - When the scan flags Codex's environment inheritance, I see how to limit it on the first screen if the action fits. Otherwise, the overflow counts the action and the full report names the finding. <!-- test_terminal_tokens.py::test_terminal_names_tokens_until_i_restrict_inheritance, test_terminal_tokens.py::test_combined_screen_counts_tokens_after_existing_actions, test_terminal_tokens.py::test_selected_project_needs_explicit_all_and_invalid_policy_keeps_gap -->
 - Two selected Codex files with the same inheritance risk share a single action and keep separate sources in the details. <!-- test_terminal_tokens.py::test_filtered_and_default_snapshots_share_one_action_but_keep_both_sources -->
 
@@ -1539,6 +1540,7 @@ Tests: [test_environment.py](../tests/see_where_commands_reach_credentials/test_
 ### Codex environment variables passed to commands
 Tests: [test_codex_environment_risks.py](../tests/see_where_commands_reach_credentials/test_codex_environment_risks.py), [test_what_to_do.py](../tests/see_where_commands_reach_credentials/test_what_to_do.py)
 
+- If I use the Codex app-server daemon, the inheritance check tells me when and how to restart it. <!-- test_codex_environment_risks.py::test_daemon_restart_stays_in_the_inheritance_check -->
 - I see whether Codex passes environment variables to commands by default or by my setting, and what a command could do with `GITHUB_TOKEN`. <!-- test_codex_environment_risks.py::test_each_file_names_the_source_of_inheritance_in_the_overview_and_finding -->
 - I'm told to run `--check-env` in my Codex session. The usage guide also has a manual command that prints names without values. <!-- test_what_to_do.py::test_environment_warning_offers_the_private_check_in_the_selected_session, test_what_to_do.py::test_environment_check_lists_variable_names_without_values -->
 - Policy fields stay-safe doesn't read are listed under Not checked, because they can change which variables reach commands. <!-- test_codex_environment_risks.py::test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown -->
@@ -3102,6 +3104,7 @@ Tests: [test_local_mcp_advisories.py](../tests/see_what_plugins_and_mcp_servers_
 ### Codex MCP server tool approval
 Tests: [test_connected_tool_approval.py](../tests/see_what_plugins_and_mcp_servers_add/test_connected_tool_approval.py)
 
+- For MCP tools in `auto`, I see the server label conditions and the applicable prompt edit without a live-run caveat. <!-- test_connected_tool_approval.py::test_mcp_auto_keeps_label_conditions_and_distinct_edits_without_live_run_caveat -->
 - When a server's mode lets tools run without asking, I see how to set it to `prompt`. <!-- test_connected_tool_approval.py::test_server_modes_explain_their_distinct_approval_conditions_and_edit -->
 - With the server set to `prompt`, a tool's own `approve` still gets a finding. <!-- test_connected_tool_approval.py::test_requesting_approval_for_the_server_keeps_only_the_tool_override_until_edited -->
 - With `approval_policy` set to `never` and the sandbox at `danger-full-access`, Codex skips a requested tool prompt, and I see both settings. <!-- test_connected_tool_approval.py::test_global_prompt_exception_names_both_settings_and_clears_when_either_changes -->
