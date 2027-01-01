@@ -774,3 +774,12 @@ observations, not source readings. The environment Check lists variable names wi
 [hook-stdin]: https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/tools/handlers/unified_exec/write_stdin.rs#L150-L155
 [terminal-sandbox]: https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/unified_exec/process_manager.rs#L549-L562
 [terminal-write]: https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/unified_exec/process_manager.rs#L1127-L1142
+
+### Command values and Downloads trust
+
+The [configuration reference](https://developers.openai.com/codex/config-reference) defines
+`shell_environment_policy.set` as a string map. [Environment construction](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/shell_environment.rs#L145-L171)
+applies it after exclusions, even with core inheritance. A later `include_only` filter can remove those values.
+[Project trust](https://developers.openai.com/codex/config-basic) affects whether Codex loads project layers.
+The Downloads note compares the [project trust key](https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/core/src/config/mod.rs#L2573-L2591)
+with the absolute Downloads path under the scanned home without inspecting that folder.

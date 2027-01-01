@@ -356,6 +356,11 @@ def unresolved_home_alias(target, home):
 
 IGNORED_PROJECT_KEYS = "Codex ignores these project settings: "
 PROJECT_INHERIT_UNSET = "inherit: unset in this project file (effective value unknown)"
+ENV_SET = ('Commands Codex runs can receive the values under [shell_environment_policy.set], '
+           'even with inherit = "core".')
+ENV_FILTER = "Keep logins out of it. The include_only filter can remove values."
+DOWNLOADS = "Downloads is marked trusted in projects."
+DOWNLOADS_EDIT = "Remove that entry from projects if you open other people's files there."
 ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
            "which variables commands receive.")
 APPS_SERVER_OFF = "disabled by mcp_servers.codex_apps.enabled = false"
@@ -425,6 +430,7 @@ class Reader:
         self.gaps = set()
         self.settings = ()
         self.named_by = {}
+        self.gap_notes = {}
 
     def gap(self, message, *settings):
         text = f"{self.source}: {message}"
@@ -658,7 +664,11 @@ class Reader:
             return
         unchecked = bool(policy.keys() - {"inherit", "ignore_default_excludes"})
         if unchecked:
+            values = policy.get("set")
+            configured = isinstance(values, dict) and values and all(isinstance(v, str) for v in values.values())
             self.gap(ENV_GAP)
+            if configured:
+                self.gap_notes[f"{self.source}: {ENV_GAP}"] = f"{ENV_SET} {ENV_FILTER}"
         inherit = policy.get("inherit", None if self.project_only_config else "all")
         ignore = policy.get("ignore_default_excludes", True)
         inherit_valid = inherit is None or (isinstance(inherit, str) and inherit in {"all", "core", "none"})
@@ -1039,7 +1049,13 @@ class Reader:
                     self.gap(UNTRUSTED_PROJECT_SKILLS)
                 if not isinstance(trust, str) or trust not in {"trusted", "untrusted"} or project.keys() - {"trust_level"}:
                     incomplete = True
-            self.gap(f"projects contains {count} recognized trusted declarations; project settings were not inspected.")
+            home = user_home()
+            downloads = projects.get(str(home / "Downloads")) if home and home.is_absolute() else None
+            trusted = isinstance(downloads, dict) and downloads.get("trust_level") == "trusted"
+            message = f"projects contains {count} recognized trusted declarations; project settings were not inspected."
+            self.gap(message)
+            if trusted:
+                self.gap_notes[f"{self.source}: {message}"] = f"{DOWNLOADS} {DOWNLOADS_EDIT}"
         if incomplete:
             self.gap("projects contains malformed or unsupported data; its declarations could not be fully assessed.")
 
@@ -1678,7 +1694,7 @@ def invalid_json_constant(token):
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
               blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
-              goal_budgets=None, outcome=None, selected=None, others=None):
+              goal_budgets=None, outcome=None, selected=None, others=None, gap_notes=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     if goal_budgets is not None and not hooks_file:
@@ -1752,6 +1768,8 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
         if goal_budgets is not None:
             goal_budgets[source] = budget
     result = reader.read_hooks_file(data) if hooks_file else reader.read(data, plugins_pinned=plugins_pinned)
+    if gap_notes is not None:
+        gap_notes.update(reader.gap_notes)
     if coverage is not None:
         coverage[source] = reader.top_level(data, HOOKS_FILE if hooks_file else TOP_LEVEL)
     return result

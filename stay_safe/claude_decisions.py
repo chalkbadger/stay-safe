@@ -1,13 +1,18 @@
 from . import approval_decision as answers, claude, claude_asks, disclosure
 from .claude_report_context import LOCAL_GAPS
 from .claude_report_permissions import classifies_all_shell
-from .claude_web import PSQL_RULES, approvals, excluded, permission_layers, sharing_gaps, strings, table
+from .claude_web import PSQL_RULES, approvals, excluded, permission_layers, sharing_gaps, table
 
 
-def limiting(rule, permissions):
+def limiting(rule, permissions, *, checked=None):
     for key in ("deny", "ask"):
-        if any(covers(block, rule) for data in permissions for block in strings(table(data.get("permissions")).get(key))):
-            return key
+        for data in permissions:
+            rules = claude.read_list(table(data.get("permissions")).get(key))
+            for position, block in enumerate(rules, 1):
+                if isinstance(block, str) and covers(block, rule):
+                    if checked is not None and id(data) in checked and claude.code_approval(block) == claude.PROJECT_PYTHON:
+                        checked[id(data)].add((key, position))
+                    return key
     return None
 
 
@@ -33,7 +38,27 @@ def covers(block, rule):
     return trailing(approved).startswith(denied[:-1])
 
 
-def limit_allowances(risks, readers, scopes, resolution, discovered, may_not_load, unread, hosted, release):
+def project_python_limits(readers, scopes, resolution, discovered, may_not_load):
+    limits = {}
+    if resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES):
+        return limits
+    checked = {id(reader.web_settings): reader.checked_rules for reader in readers.values()}
+    permissions = None
+    for source, reader in readers.items():
+        if source in may_not_load:
+            continue
+        if not discovered:
+            permissions = None
+        for number, rule in approvals(reader.web_settings):
+            if rule.startswith("Bash(/") or claude.code_approval(rule) != claude.PROJECT_PYTHON:
+                continue
+            if permissions is None:
+                _, permissions, _ = permission_layers(readers, scopes, resolution, None if discovered else source, may_not_load)
+            limits[f"{source}:permissions.allow.{number}"] = limiting(rule, permissions, checked=checked)
+    return limits
+
+
+def limit_allowances(risks, readers, scopes, resolution, discovered, may_not_load, unread, hosted, release, python_limits):
     by_entry = {risk["entry"]: risk for risk in risks}
     for source in [None] if discovered else list(readers):
         layers, permissions, blocks = permission_layers(readers, scopes, resolution, source, may_not_load)
@@ -49,7 +74,7 @@ def limit_allowances(risks, readers, scopes, resolution, discovered, may_not_loa
                 risk = by_entry.get(f"{name}:permissions.allow.{number}")
                 if not risk:
                     continue
-                limit = limiting(rule, permissions)
+                limit = python_limits[risk["entry"]] if risk["entry"] in python_limits else limiting(rule, permissions)
                 if limit:
                     risk["_limit"] = limit
                 if mode == "dontAsk":
@@ -107,7 +132,10 @@ def risk_tools(risk):
     if risk.get("_mcp_grant") or "_github_action" in risk or risk.get("rule") == "approved_mcp_tools":
         return exact_tool(risk) or "mcp"
     tools = [note.removeprefix("tool: ") for note in notes if note.startswith("tool: ")]
-    if any(risk.get(key) for key in ("_approved_commands", "_delete_grant", "_install_grant", "_web_command")):
+    commands = risk.get("_approved_commands", {})
+    if "PowerShell" in commands:
+        tools.append("PowerShell")
+    if commands.keys() - {"PowerShell"} or any(risk.get(key) for key in ("_delete_grant", "_install_grant", "_web_command")):
         tools.append("Bash")
     return tools or "any"
 
@@ -117,7 +145,7 @@ def exact_tool(risk):
 
 
 BASH_TITLES = {"Run any code", "Publish code", "Merge code", "Publish and merge code", "Install packages",
-               "Send your files out", "Delete files", "Share code", "Install plugins", "Run any command"}
+               "Send your files out", "Read your GitHub login", "Delete files", "Share code", "Install plugins", "Run any command"}
 TITLE_TOOLS = {"Edit files": ["Edit", "Write"], "Read your SSH keys": ["Read"], "Read credential files": ["Read"],
                "Fetch web pages": ["WebFetch"]}
 
@@ -128,6 +156,8 @@ def action_decision(risk, title, report):
     if risk.get("_base_decision") == answers.UNKNOWN or risk["decision"] == answers.BLOCKED:
         return risk["decision"], risk.get("_who_check")
     tools = ["Bash"] if title in BASH_TITLES and title != "Run any command" else TITLE_TOOLS.get(title, risk_tools(risk))
+    if title == "Run any code" and "PowerShell" in risk.get("_approved_commands", {}):
+        tools = risk_tools(risk)
     if title == "Run any command":
         tools = "any"
     return settle(risk["_base_decision"], tools, report["_deciding"].get(risk["entry"].partition(":")[0], []))
@@ -216,6 +246,9 @@ def label(report, files=None):
         source = risk["entry"].partition(":")[0]
         if source not in hooks:
             hooks[source] = deciding_hooks(report, source, files) + unread_evidence(report, source, files)
+        if (risk["rule"] == "saved_approval" and "tool: PowerShell" in risk["configured_evidence"]
+                and claude.credential_note(risk["configured_evidence"])):
+            continue
         base = answers.UNKNOWN if risk.get("_mode_gap") else base_answer(risk, report)
         risk["_base_decision"] = base
         decision, check = settle(base, risk_tools(risk), hooks[source], risk.get("_permission_mode"))

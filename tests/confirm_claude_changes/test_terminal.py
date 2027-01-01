@@ -44,7 +44,7 @@ class Terminal(FixCase):
     # Why: #1839
     @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
     def test_all_questions_and_mixed_answers_include_hidden_and_local_rules(self):
-        self.write(self.settings, "Bash(env python3 *)", "Bash(sudo *)", "Bash(git *)", "Edit")
+        self.write(self.settings, "Bash(env python3 *)", "Bash(sudo systemctl status *)", "Bash(git *)", "Edit")
         self.write(self.shared, "Bash(rm -rf *)")
         self.write(self.local, "Bash(gh pr merge *)")
         unchanged = self.shared.read_bytes(), self.local.read_bytes()

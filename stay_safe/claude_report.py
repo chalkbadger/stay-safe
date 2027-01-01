@@ -63,7 +63,7 @@ from .claude_report_opening import (
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
-    read_tool_risks, UNREAD_LAUNCHES,
+    read_tool_risks, SPENDING, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     write_limit_notes, saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice, helper_decisions,
 )
@@ -73,7 +73,7 @@ from .claude_report_sandbox import (
     socket_risks, unread_settings, whole_bash_deny,
 )
 from .claude_report_configuration import (
-    auto_continue, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
+    auto_continue, AUTO_CONTINUE_ON, auto_memory, background_bypass_risk, CLOUD_CONTEXT, CLOUD_SCOPE, COMPUTER_USE_ADVICE, computer_use_headline,
     explain_workspace_trust, gap_blocks, INHERITED_CREDENTIALS_INCIDENT, INSTRUCTION_GAP, managed_access_risk,
     managed_path_label, MANAGED_HELPER_LIMIT, managed_policy_markdown, managed_policy_report, managed_settings_readers, MANAGED_POLICY_SCOPE,
     MCP_HIGHER_PARENTS_UNCHECKED, MCP_PARENT_GAP, MCP_PARENT_UNCHECKED, MCP_PARENTS_UNKNOWN,
@@ -526,8 +526,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                  for entry in entries if entry["kind"] == "MCP server"}
     version, launcher_scope, launcher_risks = claude_launcher.inspect() if check_launcher else (None, {}, [])
     release = claude_launcher.release_key(version) if version else None
-    if discovered:
-        claude.file_grants(permission_readers.values(), release)
     documents, resolution = [], None
     managed_bypass_path = None
     managed_readers, managed_approval_path = {}, None
@@ -569,6 +567,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if resolution is not None:
         managed_readers, managed_approval_path = managed_settings_readers(
             resolution, permission_readers, source_scopes, hosted or cloud, env_matches.managed_checked, managed_labels)
+    if discovered:
+        readers = list(managed_readers.values())
+        if not (resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
+            readers.extend(permission_readers.values())
+        claude.file_grants(readers, release)
+        for path, reader in managed_readers.items():
+            for entry in reader.entries:
+                entry["configured_in"] = managed_path_label(path)
     startup_scope, startup_risks, startup_gaps, excluded = claude_startup.inspect(discovered)
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
@@ -585,6 +591,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         instructions, permission_readers, source_scopes, resolution, excluded, settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
+    python_limits = claude_decisions.project_python_limits(
+        permission_readers, source_scopes, resolution, discovered, settings_that_may_not_load)
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
@@ -763,6 +771,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         facts = entry["facts"]
         if credential := entry.pop("credential", None):
             entry["observations"].append(credential)
+            facts["saved_approval"] = True
         if facts.get("configured_program") and mcp_read_only.kubernetes_package(facts.get("mcp_tool")):
             facts[KUBERNETES_MCP.id] = True
     local_advisories, advisory_gaps = advisories or ({}, ())
@@ -938,7 +947,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
     claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered,
-                                      settings_that_may_not_load, unread, hosted or cloud, release)
+                                      settings_that_may_not_load, unread, hosted or cloud, release, python_limits)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -946,6 +955,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+        if (risk["rule"] == "saved_approval" and "tool: PowerShell" in entry["observations"]
+                and (note := claude.credential_note(entry["observations"]))):
+            number = entry["name"].rsplit(".", 1)[1]
+            risk["title"] = f"PowerShell allow rule {number}"
+            risk["explanation"] = f"Rule {number} in permissions.allow {note}."
+            continue
         if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
             risk["interpretation_source"] = source_link(revision, mcp_advisories.INTERPRETATION)
             continue
@@ -1261,6 +1276,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk["advice"] = f"{kept} You can remove rule {number} from `permissions.allow` without lifting {block}."
                 if COLON_TEXT in risk["configured_evidence"]:
                     risk["advice"] += " " + COLON_EDIT
+            elif "tool: PowerShell" in risk["configured_evidence"]:
+                risk["advice"] = WHAT["saved_approval", None]
             elif scope(risk) == "broad: every command":
                 reminder = bash_allowance_reminder(entry["source"], by_id, gaps, discovered_files, project_unread)
                 risk["_sandbox_reminder"] = reminder
@@ -2027,6 +2044,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
     session = []
     explanations = set()
     first_keychain = None
+    token_rules = {}
+    for item in report["risks"]:
+        if item.get("_github_token"):
+            origin, _, key = item["entry"].partition(":")
+            token_rules.setdefault(origin, []).append(key.rsplit(".", 1)[-1])
     keychain_fixes = set()
     shortcut = WHAT["saved_approval", None]
     shared_shortcut = sum(1 for risk in report["risks"] if risk["rule"] == "saved_approval"
@@ -2140,6 +2162,13 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
             else:
                 change, check = approval_edit(position, path)
                 footer = f"{change}\n\n{check}\n\n{footer}"
+        if note := risk.get("_github_token"):
+            lead = lead.removesuffix(" " + note)
+            if positions := token_rules.pop(source, None):
+                if len(positions) > 1:
+                    numbers = series(sorted(positions, key=int), " and ")
+                    note = f"Allow rules {numbers} cover `gh auth token`, which can print your GitHub token."
+                footer = f"{note}\n\n{footer}"
         if fix := risk.get("_keychain"):
             from .claude_web import ITEM_PROMPTS, KEYCHAIN, KEYCHAIN_NOTE
             note = KEYCHAIN_NOTE
@@ -2188,6 +2217,8 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 step = step.removeprefix(f"*What to do:* {shortcut}\n\n").replace(" " + shortcut, "")
             shortcut_shown = True
         lead = titled_lead(title, lead)
+        if note := risk.get("_github_token"):
+            lead = lead.replace(" " + note, "", 1)
         if "_server_warnings" in risk:
             lead, step = server_warning(risk, lead, step)
             title = overview_label(risk, title)
@@ -2291,6 +2322,19 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines += [f"## {HARNESS} findings", "",
                   "None of stay-safe's rules matched your Claude Code settings. That doesn't mean your setup is safe: "
                   "see what stay-safe didn't check and what this report can't see, below.", ""]
+    continuation = next((entry for entry in report["catalog"] if entry["name"] == claude.AUTO_CONTINUE
+                         and AUTO_CONTINUE_ON in entry["observations"]), None)
+    with_spending = any(SPENDING in gap for gap in gaps)
+    moved = continuation and (with_spending or any(entry["kind"] == "allow rule" for entry in report["catalog"]))
+    if moved:
+        link = report["incident_links"].get("I73")
+        incident = f"[I73]({link})" if link else "I73"
+        reminder = ('On a claude.ai subscription, an open interactive session can resume your task automatically '
+                    'after a usage limit resets unless you set `"autoContinueAtUsageLimit": false`. '
+                    'Claude Code v2.1.234 or later · up to three times · still asks for permissions as usual · '
+                    f'{incident} (unapproved workflow resumed) ({report["incident_status"]})')
+        if not with_spending:
+            lines += [reminder, ""]
     lines += [f"## {HARNESS} not checked", ""]
     if gaps:
         by_id = {entry["id"]: entry for entry in report["catalog"]}
@@ -2298,8 +2342,10 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         gap_details = gap_blocks(gaps, gap_files, by_id, report.get("gap_notes", {}), mode_edits=hook_mode_edits,
                                  first_unread=report.get("_first_unread_instruction"), load_notes=load_notes)
         gap_details = [conditions.bash_advice(detail, gap) for gap, detail in enumerate(gap_details, 1)]
-        lines += [NOT_CHECKED, ""]
-        lines += ["\n\n---\n\n".join(gap_details), ""]
+        details = "\n\n---\n\n".join(gap_details)
+        if moved and with_spending:
+            details = details.replace(SPENDING, f"{SPENDING} {reminder}", 1)
+        lines += [NOT_CHECKED, "", details, ""]
         if (advice := report.get("_local_copy_advice")) and advice["link"]:
             lines += [advice["link"], ""]
     elif not script_scope:
@@ -2343,7 +2389,11 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                                            or entry.get("configured_in")):
             continue
         group = groups.setdefault(entry["source"], [])
-        line = setup_line(entry, files, cloud, report)
+        if moved and entry is continuation:
+            value = "on (default)" if entry["observations"][0] == "true (default)" else "on"
+            line = f"- Continue after a usage limit: {value}."
+        else:
+            line = setup_line(entry, files, cloud, report)
         if entry["name"] == claude.BYPASS_ACCEPTANCE and entry.get("advice") and claude_launches:
             links = series([f"[project launch {number}](#{finding_target(number)})" for number in claude_launches], " and ")
             line = line.replace(UNREAD_LAUNCHES,

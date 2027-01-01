@@ -182,3 +182,41 @@ class EnvironmentInheritanceTests(ConfigCase):
                         self.assertIn('(reported, not verified)', run.stdout)
                         self.assertRegex(run.stdout, r'\[I23\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/incidents.md#i23-')
                         self.assertIn('/harnesses/codex.md)', run.stdout)
+
+    # Why: #1975
+    def test_daemon_restart_stays_in_the_inheritance_check(self):
+        restart = "codex app-server daemon restart"
+        for policy in ("", "all", "core", "none"):
+            report = inspect([self.config(BASE + (f'shell_environment_policy.inherit = "{policy}"' if policy else ""))])
+            for fmt in ("plain", "markdown", "html", "json", "sarif"):
+                with self.subTest(policy=policy, fmt=fmt):
+                    text = render(report, fmt)
+                    shown = policy in ("", "all") and fmt in ("plain", "markdown", "html")
+                    self.assertEqual(text.count(restart), int(shown))
+                    if shown:
+                        line = next(line for line in text.splitlines() if restart in line)
+                        self.assertIn("--check-env", line)
+                        self.assertIn("Codex can keep a helper running after you close it.", line)
+                        self.assertIn("After you remove a token or change this setting, run", line)
+                        if fmt == "markdown":
+                            self.assertTrue(line.startswith("*Check:*"))
+                            self.assertLessEqual(len(line.split("that command.")[1]), 150)
+
+    # Why: #1989
+    def test_set_can_pass_values_even_with_core_but_filters_remain_unchecked(self):
+        note = ('Commands Codex runs can receive the values under [shell_environment_policy.set], '
+                'even with inherit = "core".')
+        for policy in ('[shell_environment_policy]\ninherit="core"\ninclude_only=["OTHER"]\nset={PRIVATE_NAME="private-value"}',
+                       'shell_environment_policy.inherit="core"\n[shell_environment_policy.set]\nPRIVATE_NAME="private-value"'):
+            report = inspect([self.config(BASE + policy)])
+            for fmt in ("markdown", "json", "sarif"):
+                text = render(report, fmt)
+                self.assertIn("shell_environment_policy.set", text)
+                self.assertIn(note, " ".join(text.replace(r'\"', '"').split()))
+                self.assertIn("include_only", text)
+                self.assertNotIn("PRIVATE_NAME", text)
+                self.assertNotIn("private-value", text)
+                self.assertNotIn("OTHER", text)
+        for value in ("{}", "false", '{X="a", Y=2}'):
+            report = inspect([self.config(BASE + 'shell_environment_policy.set=' + value)])
+            self.assertNotIn("Commands Codex runs can receive", render(report))

@@ -7,11 +7,11 @@ import stat
 from . import approval_decision, disclosure, other_projects
 from .claude_decisions import local_answer, with_decision
 from .provenance import Inventory
-from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, managed_admin_groups, managed_mode_causes
+from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, credential_note, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
 from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
-                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, EMPTY_PROFILES, ENV_GAP, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, DOWNLOADS, DOWNLOADS_EDIT, EMPTY_PROFILES, ENV_FILTER, ENV_GAP, ENV_SET, EXCLUDED_ACCOUNT, HEADER_ACTION,
                     GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
                     HELPER_ENTRY, HELPER_ERROR, HELPER_NAMES, HELPER_REQUEST, HELPER_SOURCE,
                     HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
@@ -399,6 +399,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
         if path.name == "config.toml":
             bases.setdefault(path.absolute().parent, []).append(f"config-{index}")
     layers = {}
+    gap_notes = {}
     for index, path in enumerate(paths, 1):
         source = f"config-{index}"
         if re.fullmatch(r"[a-zA-Z0-9_-]+\.config\.toml", path.name):
@@ -407,7 +408,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                 layers.setdefault(base, []).append(source)
         home_config = instruction_home is not None and index == 1
         found, missing = read_file(path, source, discovered=discovered, workspace=workspace,
-                                   check_header_credentials=check_header_credentials, coverage=coverage,
+                                   check_header_credentials=check_header_credentials, coverage=coverage, gap_notes=gap_notes,
                                    suppress_ruled_out=suppress_ruled_out, managed_hooks=source == managed_hooks_source,
                                    blocked_settings=blocked_settings,
                                    discovery_settings=discovery_settings if home_config else None,
@@ -653,6 +654,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
             "incident_links": links,
+            **({"gap_notes": gap_notes} if gap_notes else {}),
             "inspection_gaps": gaps}
 
 
@@ -1043,7 +1045,8 @@ ADVICE = {
                 "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
         "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
         "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
-        "check": ENVIRONMENT_CHECK},
+        "check": ENVIRONMENT_CHECK + " Codex can keep a helper running after you close it. After you remove a token or "
+                 "change this setting, run `codex app-server daemon restart`."},
     ("saved_approval", "prefix_rule", 2): {
         "what": "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. "
                 "To narrow it, add words to its `pattern`, for example `[\"git\", \"status\"]` instead of `[\"git\"]`. "
@@ -1821,6 +1824,11 @@ SUBJECTS = {("mcp_servers", 2): "your {0} MCP server", ("mcp_servers", 4): "the 
             ("hooks", 2): "your {0} hooks", ("notify", 1): "your `notify` setting"}
 
 
+def mcp_auto(risk):
+    return (risk["rule"] == "self_described_tools" and risk["entry"].partition(":")[2].startswith("mcp_servers.")
+            and any(value in ("tool approval: auto", "tool approval: auto (default)") for value in risk["configured_evidence"]))
+
+
 def tool_approval_copy(risk, full_profile, ai_reviewer):
     table = risk["entry"].partition(":")[2]
     if table == "approval_policy":
@@ -1861,7 +1869,7 @@ def tool_approval_copy(risk, full_profile, ai_reviewer):
     if mode == "auto":
         cause += (" A read-only label can clear this check. Without it, the server must explicitly say the tool "
                   "is non-destructive and closed to outside interactions (open-world hint false).")
-    if mode != "approve":
+    if mode != "approve" and not mcp_auto(risk):
         cause += " " + SOURCE_ONLY
     scope = "for this tool" if tool else "by default"
     edit = f'To request approval {scope}, set `{field} = "prompt"` under `[{table}]`.'
@@ -2073,7 +2081,7 @@ def filter_location(message):
         return match[1] if match[1].endswith("(name withheld)") else f"`{match[1]}`"
 
 
-def gap(text, absent, files, contexts=None, profile_findings=None, config_name="Codex config"):
+def gap(text, absent, files, contexts=None, profile_findings=None, config_name="Codex config", note=None):
     if text.startswith(PROJECT_UNREAD_PREFIX):
         return f"**Not checked: {text}**"
     source, separator, message = text.partition(": ")
@@ -2131,11 +2139,19 @@ def gap(text, absent, files, contexts=None, profile_findings=None, config_name="
             step = SANDBOX_CHOICE.format(first="read-only", second="workspace-write")
     if lead is None or step is None:
         lead, step = UNKNOWN_GAP[0].format(cell(message)), UNKNOWN_GAP[1]
+    if note and message == ENV_GAP:
+        step = ENV_FILTER
+        note = ENV_SET.replace(", even", ",\neven")
+    elif note and message.startswith("projects contains "):
+        step = DOWNLOADS_EDIT
+        note = DOWNLOADS
+    if note:
+        lead += "\n\n" + note
     file = gap_file(source, message, files) if source else None
     return f"{lead}\n\n*What to do:* {step}" + (f"\n\n*File `{file}`*" if file else "")
 
 
-def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name):
+def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name, notes):
     filters = {}
     for text in gaps:
         source, _, message = text.partition(": ")
@@ -2144,7 +2160,7 @@ def gap_blocks(gaps, absent, files, contexts, profile_findings, config_name):
     first = next(iter(filters), None)
     for text in gaps:
         if len(filters) < 2 or text not in filters:
-            yield gap(text, absent, files, contexts, profile_findings, config_name)
+            yield gap(text, absent, files, contexts, profile_findings, config_name, notes.get(text))
         elif text == first:
             lines = ["**Not checked: tool availability.** These MCP servers have invalid tool lists."]
             previous = None
@@ -2363,6 +2379,7 @@ def made_by(provenance):
     return label + " (release archive)" if provenance["source_status"] == "release archive commit" else label
 
 
+MCP_LABELS = ("MCP tool labels", ("depends on MCP tool labels", "depend on MCP tool labels"), ())
 GROUPS = (
     ("A known worm's startup command", ("is a known worm's startup command", "are known worms' startup commands"),
      ("known_worm_hook",)),
@@ -2394,6 +2411,7 @@ GROUPS = (
      ("configured_program",)),
     ("Claude Code release advisory", ("concerns the Claude Code release", "concern the Claude Code release"),
      (CLAUDE_RELEASE_ADVISORY.id,)),
+    MCP_LABELS,
     ("Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
      "That does not make them minor.",
      ("rests on Codex's source code alone", "rest on Codex's source code alone"),
@@ -2421,6 +2439,8 @@ def source_order(source):
 
 
 def overview_place(risk):
+    if mcp_auto(risk):
+        return GROUPS.index(MCP_LABELS), 0
     return PLACE[risk.get("_overview_rule", risk["rule"])]
 
 
@@ -2578,6 +2598,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     name = risk["entry"].partition(":")[2]
     if name.startswith("permissions.allow."):
         number = name.rsplit(".", 1)[1]
+        if "tool: PowerShell" in risk["configured_evidence"] and credential_note(risk["configured_evidence"]):
+            return title
         if "blocked by deny rule" in " ".join(risk["configured_evidence"]):
             return f"Deny rule blocks allow rule {number}"
         if program := risk.get("_auto_code"):
@@ -3473,7 +3495,7 @@ def harness_markdown(report, files=None, *, launch_context=None, share_script_al
     lines += [f"## Not checked ({len(gaps)})", ""]
     if gaps:
         lines += [NOT_CHECKED, ""]
-        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings, config_name)), ""]
+        lines += ["\n\n---\n\n".join(gap_blocks(gaps, absent, files, contexts, profile_findings, config_name, report.get("gap_notes", {}))), ""]
     elif problems:
         lines += ["No other checks are outstanding.", ""]
     else:
@@ -3704,7 +3726,7 @@ def sarif_run(report):
         else:
             fields = ("workspace_trust", *fields)
         if (risk.get("_project_proxy") or "_web_group" in risk or risk.get("_keychain") or rule in ("file_grant", "read_tool_env")
-                or risk.get("_gemini_hook_signature")
+                or risk.get("_gemini_hook_signature") or (risk.get("_github_token") and risk.get("_managed_advice"))
                 or risk.get("_include_mode_advice") or risk.get("_login_advice") or risk.get("_possible_import") or risk.get("_broad_launcher")):
             fields += ("advice",)
         if risk["entry"] in report.get("_hooks", {}):
@@ -3826,6 +3848,10 @@ def public(report):
          ])}
         for risk in report["risks"]
     ]
+    for risk, item in zip(report["risks"], result["risks"]):
+        if note := risk.get("_github_token"):
+            item["credential_warning"] = note
+            item["explanation"] = item["explanation"].replace(" " + note, "", 1)
     return result
 
 

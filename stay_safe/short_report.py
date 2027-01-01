@@ -13,7 +13,7 @@ from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
-from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, ordered, overview_label, parts
+from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, mcp_auto, ordered, overview_label, parts
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -173,14 +173,14 @@ def approval_actions(risk, actors):
     code = sorted((name for name in commands if name not in SHARED), key=lambda name: name == "npm")
     if code:
         reason = approval_reason(((source(name), name) for name in code), "every {} command")
-        yield 0, "Run any code", reason, [commands[name] for name in code]
+        yield 0, "Run any code", reason, [commands[name] for name in code if commands[name]]
     share = [name for name in SHARED if name in commands]
     if share:
         title = "Publish and merge code" if len(share) == 2 and claude.MERGE_COMMAND in share else (
             "Merge code" if share == [claude.MERGE_COMMAND] else "Publish code")
         causes = ["every git command" if name == claude.PUSH_COMMAND and risk.get("_broad_git") else name for name in share]
         reason = approval_reason((source(name), cause) for name, cause in zip(share, causes))
-        yield 1, title, reason, [commands[name] for name in share]
+        yield 1, title, reason, [commands[name] for name in share if commands[name]]
 
 
 SEND_FILES = "Send your files out"
@@ -201,7 +201,7 @@ def sending_reason(commands, width):
             prefix = "settings: "
         else:
             prefix = snapshot + ": "
-        labels.extend(prefix + name for key, name in (("curl", "curl"), ("gh api", "GitHub CLI"), ("wget", "wget"))
+        labels.extend(prefix + name for key, name in (("curl", "curl"), ("gh api", "GitHub CLI"), ("wget", "wget"), ("rsync", "rsync"))
                       if key in names)
     reason = ", ".join(labels)
     if len(reason) > width:
@@ -218,12 +218,16 @@ def claude_actions(risk, hooks, implicit, actors=None):
     who = actors.get(source, "the file")
     mode = "you chose " if who == "you" else who + " sets "
     yield from approval_actions(risk, actors)
+    if risk.get("_token_action"):
+        yield 5, "Read your GitHub login", approval_prefix(who) + "gh", []
     rule = risk["rule"]
     notes = risk.get("configured_evidence", ())
     if risk.get("_install_grant") or risk.get("_sharing_install"):
         yield 4, "Install packages", approval_prefix(actors.get(risk.get("_sharing_install"), who)) + "package installs", []
     if risk.get("_web_commands"):
         yield 4, SEND_FILES, "", []
+    if "_delete_command" in risk:
+        yield 2, "Delete files", approval_prefix(who) + risk["_delete_command"], []
     if "_delete_grant" in risk:
         approved = risk["_delete_grant"]
         reason = "matching rm commands"
@@ -671,9 +675,10 @@ def gap_summary(runs, gaps):
     return f"Not checked: {gaps}."
 
 
-def short_content(runs, startup="", crowded=False, helpers=True):
+def short_content(runs, startup="", crowded=False, helpers=True, labels=()):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
+    total -= len(labels)
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
     if runs[0][0].get("_no_setup") and [risk["rule"] for risk in runs[0][0]["risks"]] == ["environment_inheritance"]:
@@ -814,14 +819,15 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         position = len(counts)
     else:
         lines.extend(sharing)
-        if not summarized and not chrome and (not lines or total and not (startup or uncertain or read_failure(runs))):
+        if not summarized and not chrome and (not lines or (total or labels) and not (startup or uncertain or read_failure(runs))):
             if gaps or flags:
                 lines.append("Some checks are incomplete." if gaps else "Check the startup flags below.")
-            if gaps and not (total or qualified or routes or flags or local or startup):
+            if gaps and not (labels or total or qualified or routes or flags or local or startup):
                 lines.extend(screen_rows(gap_summary(runs, gaps)))
                 gaps = 0
             if not flags and not routes and not any(state == approval_decision.UNKNOWN for _, state in qualified):
-                findings = ordered([risk for report, _ in runs for risk in report["risks"] if not risk.get("_env_absent")])
+                findings = ordered([risk for report, _ in runs for risk in report["risks"]
+                                    if not risk.get("_env_absent") and risk not in labels])
                 if findings and not startup:
                     first = findings[0]
                     label = overview_label(first, first.get("title") or first.get("_title") or "")
@@ -832,7 +838,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                     prefix = "1 finding:" if total == 1 else f"{total} findings. First:"
                     lines.extend(screen_rows(f"{prefix} {label}. See --full."))
                     total = 0
-                elif not total and not gaps and not lines:
+                elif not labels and not total and not gaps and not lines:
                     lines.append("We didn't find anything risky that your agent can do without asking.")
     if warn_startup:
         lines.append("Project SessionStart hook may run. See --full to review with hooks off.")
@@ -969,20 +975,66 @@ def can_read_logins(runs):
     return False
 
 
+def make_room_for_labels(screen, helpers):
+    if "" in screen:
+        screen.remove("")
+        return True
+    for i, line in enumerate(screen):
+        if not re.match(r"\d+ more like these\.|Also found: \d+ more\.|Not checked: \d+\.", line):
+            continue
+        if i and len(screen[i - 1]) + len(line) < 80 and not re.match(r"\d+\. ", screen[i - 1]):
+            screen[i - 1:i + 1] = [screen[i - 1] + " " + line]
+            return True
+        summary, _, gap = line.partition(" Not checked: ")
+        for j, target in enumerate(screen):
+            if target not in helpers and not target.startswith(("See it all:", "Full:")):
+                continue
+            if len(summary) + len(target) >= 80:
+                continue
+            if gap:
+                check = " Not checked: " + gap
+                slot = next((k for k, row in enumerate(screen) if k != j and len(row + check) <= 80
+                             and (row in helpers or re.match(r"\d+ approvals? runs? without asking", row))), None)
+                if slot is None:
+                    continue
+                screen[slot] += check
+            screen[j] = summary + " " + target
+            del screen[i]
+            return True
+    return False
+
+
 def short_report(runs, args):
-    plain = short_screen(runs, args, helpers=False)
+    baseline = short_screen(runs, args, helpers=False)
     extra = set(helper_lines(runs))
-    if not extra:
-        return plain
-    shown = short_screen(runs, args)
-    rows = shown.splitlines()
-    unchanged = [line for line in rows if line and line not in extra] == list(filter(None, plain.splitlines()))
-    return shown if len(rows) <= 24 and unchanged else plain
+    helpers = False
+    if extra:
+        shown = short_screen(runs, args)
+        rows = shown.splitlines()
+        unchanged = [line for line in rows if line and line not in extra] == list(filter(None, baseline.splitlines()))
+        if len(rows) <= 24 and unchanged:
+            baseline = shown
+            helpers = True
+    labels = [risk for report, _ in runs if report["harness"] == "Codex" for risk in report["risks"] if mcp_auto(risk)]
+    if not labels:
+        return baseline
+    screen = short_screen(runs, args, helpers=helpers, labels=labels).splitlines()
+    position = next((i for i, line in enumerate(screen) if line.startswith(("Also found:", "Not checked:", "See it all:", "Full:"))
+                     or "more like these." in line), len(screen))
+    if len(screen) == 24 and any(risk.get("_token_action") for report, _ in runs for risk in report["risks"]):
+        extra.add(CHROME_DEFAULT_ON)
+    if len(screen) > 24 or (len(screen) == 24 and not make_room_for_labels(screen, extra)):
+        return baseline
+    screen.insert(position, "Codex may use tools without asking if their server calls them safe. See --full.")
+    return "\n".join([*screen, ""])
 
 
-def short_screen(runs, args, crowded=False, helpers=True):
+def short_screen(runs, args, crowded=False, helpers=True, labels=()):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
-    lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers)
+    lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers, labels=labels)
+    skill_warning = any(risk.get("_skill_warning") for report, _ in runs for risk in report["risks"])
+    if skill_warning:
+        lines.append("A skill has an approved command that may run on load. See --full.")
     lead = read_failure(runs)
     start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
     lines[start:start] = short_lines_for_repository(runs)
@@ -1039,6 +1091,14 @@ def short_screen(runs, args, crowded=False, helpers=True):
             screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, FULL_ACCESS_SCREEN)])
     if notice and len(screen) == 25 and not routes and "" in screen:
         screen.remove("")
+    if skill_warning and len(screen) == 25:
+        if "" in screen:
+            screen.remove("")
+        elif f"Rescan: {rescan}" in screen:
+            index = screen.index(f"Rescan: {rescan}")
+            steps = "  ".join(screen[index:index + 2])
+            if len(steps) <= 80:
+                screen[index:index + 2] = [steps]
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
@@ -1054,7 +1114,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
-        return short_screen(runs, args, crowded=True, helpers=helpers)
+        return short_screen(runs, args, crowded=True, helpers=helpers, labels=labels)
     if len(screen) > 24 and (args.other_project or any(r.get("_project_container_error") or r.get("_broad_reads") for r, _ in runs)):
         screen = list(filter(bool, screen))
         for index in range(len(screen) - 1, 0, -1):

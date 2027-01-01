@@ -99,8 +99,7 @@ class PowerShellRules(ConfigCase):
     # Why: #699, #1502
     def test_not_checked_note_says_powershell_rules_were_read_only_for_the_peer_warning(self):
         for allow, gaps in ((["PowerShell(private-marker *)"], [NOTE]),
-                            (["PowerShell"], [NOTE]),
-                            (["PowerShell(private-marker *)", "Read"], [NOTE, READ_GAP])):
+                            (["PowerShell(private-marker *)", "Read(~/private-marker/**)"], [NOTE, READ_GAP])):
             with self.subTest(allow=allow):
                 report = self.selected({"permissions": {"defaultMode": "default", "allow": allow}})
                 self.assertEqual(report["risks"], [])

@@ -26,6 +26,106 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1986
+    def test_rsync_delete_with_fixed_options_and_open_operands(self):
+        for spec in ("rsync -a --delete *", "rsync -a --delete:*", "rsync --delete -av *",
+                     "rsync -a --delete violet/ dst/", "rsync --delete violet/ dst/", "rsync -av --delete violet/ dst/"):
+            with self.subTest(spec=spec):
+                data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({spec})"]}}
+                result = claude_report.inspect([self.config(json.dumps(data))])
+                text = "\n".join(short_lines([(result, {})])[0])
+                self.assertIn("Delete files", text)
+                self.assertEqual("Send your files out" in text, spec.endswith("*"))
+                self.assertNotIn("violet", text)
+                self.assertNotIn("how risky", text)
+        for spec in ("rsync -an --delete *", "rsync -a --delete --dry-run *", "rsync -a *", "rsync -a src/ dst/"):
+            data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({spec})"]}}
+            result = claude_report.inspect([self.config(json.dumps(data))])
+            self.assertIn("how risky", "\n".join(short_lines([(result, {})])[0]))
+
+    # Why: #1972
+    def test_known_home_does_not_claim_another_users_home(self):
+        data = {"permissions": {"defaultMode": "default", "allow": ["Read(//Users/violet/**)"]}}
+        agent_home(self.root, claude=json.dumps(data))
+        run = self.scan("--agent", "claude", "--format", "json")
+        self.assertEqual(run.returncode, 2)
+        self.assertNotIn("violet", run.stdout)
+        self.assertIn("Rule 1 in permissions.allow was not checked (Read)", run.stdout)
+        self.assertNotIn("file_grant", run.stdout)
+
+    # Why: #1972, #1973, #1986
+    def test_saved_approval_actions_fit_both_screens_and_withhold_arguments(self):
+        local = self.project / ".claude/settings.local.json"
+        local.parent.mkdir()
+        data = {"permissions": {"defaultMode": "default"}}
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}),
+                   codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+        home = self.home.as_posix()
+        absolute = "//" + (home[0].lower() + home[2:] if home[1:2] == ":" else home.lstrip("/"))
+        for rule, action in (("Read", "Read your SSH keys"), (f"Read({absolute}/**)", "Read your SSH keys"),
+                             ("Read(//**)", "Read your SSH keys"), ("Bash(xargs *)", "Run any code"),
+                             ("PowerShell(*)", "Run any code"), ("Bash(git clean -fd)", "Delete files"),
+                             ("Bash(git push -f origin violet)", "Publish code"), ("Bash(rsync *)", "Send your files out")):
+            data["permissions"]["allow"] = [rule]
+            local.write_text(json.dumps(data))
+            for args in (("--agent", "claude"), ()):
+                with self.subTest(rule=rule, args=args):
+                    result = self.scan(*args, "--include-private")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(action, result.stdout)
+                    self.assertNotIn("violet", result.stdout)
+                    self.assertNotIn(home, result.stdout)
+                    self.assertLessEqual(len(result.stdout.splitlines()), 24)
+                    self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+        local.write_text(json.dumps({"permissions": {"allow": [f"Read({absolute}/violet/**)"]}}))
+        self.assertNotIn("Read your SSH keys", self.scan("--include-private").stdout)
+
+    # Why: #1986
+    def test_saved_deletion_publication_and_transfer_rows_follow_covered_commands(self):
+        def screen(spec, **extra):
+            data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({spec})"], **extra}}
+            report = claude_report.inspect([self.config(json.dumps(data))])
+            return "\n".join(short_lines([(report, {})])[0])
+        delete, publish, send = "Delete files", "Publish code", "Send your files out"
+        for prefix, titles in (("git reset", [delete]), ("git reset --hard", [delete]), ("git clean", [delete]),
+                               ("git push --force", [publish]), ("git push -f", [publish]),
+                               ("git push --force-with-lease", [publish]), ("rsync", [delete, send])):
+            for end in (" *", ":*"):
+                with self.subTest(prefix=prefix, end=end):
+                    text = screen(prefix + end)
+                    self.assertNotIn("how risky", text)
+                    for title in titles:
+                        self.assertIn(title, text)
+                        for key in ("ask", "deny"):
+                            self.assertNotIn(title, screen(prefix + end, **{key: [f"Bash({prefix} *)"]}))
+        for spec, title in (("git reset --hard", delete), ("git reset --hard HEAD~1", delete),
+                            ("git clean -fd", delete), ("git push origin --force violet", publish),
+                            ("git push --force-with-lease", publish), ("git push -f", publish),
+                            ("rsync -a --delete src/ dst/", delete), ("rsync -a src/ violet:dst/", send)):
+            with self.subTest(spec=spec):
+                self.assertIn(title, screen(spec))
+                self.assertNotIn("violet", screen(spec))
+                self.assertNotIn(title, screen(spec, deny=[f"Bash({spec})"]))
+        for spec in ("git reset --soft", "git clean -n", "git clean -nfd", "git push -f --dry-run",
+                     "rsync -a src/ dst/", "rsync --delete --dry-run src/ dst/", "git reset", "git clean",
+                     "find *", "watch *", "source *", "xargs grep *", "sudo systemctl status *"):
+            with self.subTest(spec=spec):
+                self.assertIn("how risky", screen(spec))
+
+    # Why: #1972, #1973
+    def test_selected_home_and_runner_paths_do_not_identify_the_reader(self):
+        for rule, title in (("Read(//Users/violet/**)", "Read credential files"),
+                            ("Bash(/home/violet/.venv/bin/python *)", "Run any code")):
+            data = {"permissions": {"defaultMode": "default", "allow": [rule]}}
+            result = claude_report.inspect([self.config(json.dumps(data))])
+            lines, repairs = short_lines([(result, {})])
+            self.assertFalse(repairs)
+            text = "\n".join(lines)
+            self.assertIn(title, text)
+            self.assertNotIn("your SSH keys", text)
+            for fmt in ("markdown", "html", "json", "sarif"):
+                self.assertNotIn("violet", text + report.render(result, fmt))
+
     # Why: #1914
     def test_github_deletion_does_not_rely_on_unchecked_settings(self):
         rule = "mcp__forge__delete_file"
@@ -147,9 +247,10 @@ class ShortReport(ConfigCase):
         self.project = self.root / "project"
         self.project.mkdir()
 
-    def scan(self, *args):
+    def scan(self, *args, claude_dir=False):
         return subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
-                              env={"HOME": str(self.home), "USERPROFILE": str(self.home),
+                              env={**({"CLAUDE_CONFIG_DIR": str(self.home / ".claude")} if claude_dir else {}),
+                                   "HOME": str(self.home), "USERPROFILE": str(self.home),
                                    "PATH": str(self.home / ".local/bin") + os.pathsep + os.defpath,
                                    "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath()},
                               capture_output=True, text=True, timeout=hang_guard())
@@ -1245,7 +1346,64 @@ class ShortReport(ConfigCase):
         self.assertIn("without asking you", text)
         self.assertNotIn("approval_policy", text)
 
-    # Why: #1507
+    # Why: #1975
+    def test_mcp_labels_stay_counted_when_notify_fills_the_screen(self):
+        fixtures = ROOT / "tests/report_size_fixtures"
+        settings = 'notify=["dummy"]\n' + (fixtures / "codex-ww.toml").read_text(encoding="utf-8")
+        agent_home(self.root, codex=settings, claude=(fixtures / "cc-auto.json").read_text(encoding="utf-8"))
+        edit = 'default_tools_approval_mode = "prompt"'
+        path = self.home / ".codex/config.toml"
+        self.config(settings + "\n" + edit, path)
+        args = "--agent", "claude", "--agent", "codex"
+        fixed = self.scan(*args).stdout
+        self.config(settings, path)
+        text = self.scan(*args).stdout
+        self.assertIn("the local `notify` program", text)
+        self.assertIn("6 more like these. 4 other findings.", fixed)
+        self.assertLessEqual(len(text.splitlines()), 24)
+        self.assertLessEqual(max(map(len, text.splitlines())), 80)
+        if len(fixed.splitlines()) == 24 and "" not in fixed.splitlines():
+            self.assertEqual(text, fixed.replace("4 other findings.", "5 other findings."))
+        else:
+            self.assertIn("Codex may use tools without asking if their server calls them safe. See --full.", text)
+            self.assertIn("4 other findings.", text)
+        self.assertIn(edit, self.scan("--full").stdout)
+        compact = self.scan().stdout
+        for part in ("Codex may use tools without asking if their server calls them safe. See --full.",
+                     "6 more like these. 4 other findings.", "Not checked: 3.", "the local `notify` program", "Undo:"):
+            self.assertIn(part, compact)
+        self.assertLessEqual(len(compact.splitlines()), 24)
+        self.assertLessEqual(max(map(len, compact.splitlines())), 80)
+
+    # Why: #1975
+    def test_mcp_labels_keep_helper_advice_and_skill_edits_beside_the_counts(self):
+        fixtures = ROOT / "tests/report_size_fixtures"
+        settings = (fixtures / "codex-ww.toml").read_text(encoding="utf-8")
+        agent_home(self.root, codex=settings, claude=(fixtures / "cc-auto.json").read_text(encoding="utf-8"))
+        path = self.home / ".codex/config.toml"
+        for skill in (False, True):
+            if skill:
+                location = self.project / ".claude/skills/release/SKILL.md"
+                location.parent.mkdir(parents=True)
+                self.config("---\nname: release\nallowed-tools: Bash(git push *)\n---\n", location)
+            config = settings if skill else 'notify=["dummy"]\n' + settings
+            self.config(config + '\ndefault_tools_approval_mode = "prompt"', path)
+            fixed = self.scan(claude_dir=True).stdout
+            self.config(config, path)
+            text = self.scan(claude_dir=True).stdout
+            self.assertIn("Codex may use tools without asking if their server calls them safe. See --full.", text)
+            self.assertLessEqual(len(text.splitlines()), 24)
+            self.assertLessEqual(max(map(len, text.splitlines())), max(80, max(map(len, fixed.splitlines()))))
+            for part in ("Claude Code subagents:", "Claude Code workflows:", "Check Claude Code spending:",
+                         "4 other findings.", "Not checked: 3.", "Narrow or remove allowed-tools" if skill else "the local `notify`"):
+                self.assertIn(part, text)
+            for line in fixed.splitlines():
+                if "more like these." in line:
+                    self.assertIn(line.partition(" Not checked:")[0], text)
+                elif line:
+                    self.assertIn(line, text)
+
+    # Why: #1507, #1975
     def test_typical_screens_count_the_json_findings_and_link_to_full_markdown(self):
         for agents in (("claude",), ("codex",), ("claude", "codex")):
             with self.subTest(agents=agents):
@@ -1293,7 +1451,9 @@ class ShortReport(ConfigCase):
                 other = re.search(pattern, short.stdout, re.M)
                 unrated = re.search(r"^([0-9]+) approval", short.stdout, re.M)
                 self.assertEqual(int(unrated[1]) if unrated else 0, int("claude" in agents))
-                self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows))
+                labels = short.stdout.count('Codex may use tools without asking if their server calls them safe. See --full.')
+                self.assertEqual(labels, int("codex" in agents))
+                self.assertEqual(sum(int(item[1]) for item in (other, hidden, unrated) if item), total - len(rows) - labels)
                 self.assertIn(f"Not checked: {2 * ('claude' in agents) + ('codex' in agents)}.", short.stdout)
 
     # Why: #1507
@@ -1679,12 +1839,12 @@ class ShortReport(ConfigCase):
             return self.scan("--agent", "claude", "--config", str(path), *extra).stdout
         exact = ["env true", "awk 1", "powershell -Version", "timeout 5 true", "npm run -h", "make -n",
                  "make a=b", "sort -o out", "sed -i x", "sed 1e", "git -c a=b", "find . -delete", "rg --pre x"]
-        broader = ["find *", "xargs *", "timeout:*", "/bin/awk *", "awk*", "env true *",
+        broader = ["find *", "xargs grep *", "timeout:*", "/bin/awk *", "awk*", "env true *",
                    "make a && echo b", "npm test ; echo b", "npm run a | cat", "npm run a *"]
         text = scan(exact + broader)
         self.assertIn(f"{len(exact + broader)} approvals run without asking. We can't tell how risky they are.", text)
         self.assertNotRegex(text, "Run any code|project scripts|didn't find")
-        mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs *", "timeout:*",
+        mixed = ["npm test", "npm run violet", "make violet", "bash *", "xargs grep *", "timeout:*",
                  "env *", "find *", "awk *", "ls *", "sort *", "example-command *"]
         text = scan(mixed)
         self.assertIn("Run any code", text)
@@ -1741,7 +1901,7 @@ class ShortReport(ConfigCase):
         def report(allow, **extra):
             settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": allow, **extra}}))
             return self.scan().stdout
-        unknown = ["Bash(sudo *)", "Bash(docker run *)", "Bash(find *)", "Bash(xargs *)", "Bash(make *)"]
+        unknown = ["Bash(sudo systemctl status *)", "Bash(docker run *)", "Bash(find *)", "Bash(xargs grep *)", "Bash(make *)"]
         for rule in unknown:
             with self.subTest(rule=rule):
                 text = report([rule])
@@ -1761,7 +1921,7 @@ class ShortReport(ConfigCase):
         self.assertTrue(controls.startswith("2 findings. First: commands covered by allow rule 1. See --full."))
         self.assertNotIn("risky", controls)
         mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
-        self.assertIn("2 approvals run without asking. We can't tell how risky they are.", mixed)
+        self.assertNotIn("how risky", mixed)
         self.assertIn("Run any code", mixed)
         self.assertNotIn(clear, mixed)
         agent_home(self.root, codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')

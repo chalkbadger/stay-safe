@@ -200,10 +200,13 @@ GAPS = {
     "permissions.defaultMode is unsupported or invalid; its value was withheld.": (
         "**Not checked: `permissions.defaultMode`.** Its value isn't one stay-safe recognizes.",
         "Set it to one of the modes in Claude Code's permission docs."),
-    "permissions.allow contains rules for tools outside reader coverage; they were not evaluated.": (
+    claude.UNCHECKED_ALLOW: (
         "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash`, "
         "`WebFetch`, supported file rules and single MCP servers or tools. This includes `mcp__*` and partial MCP wildcards.",
         "Review `permissions.allow` yourself."),
+    claude.POWERSHELL_SCOPE: (
+        "**Not checked: PowerShell allow rules, except for messages from your other sessions.**",
+        "Review the `PowerShell` rules in `permissions.allow` yourself."),
     POWERSHELL_READ: (
         "**Not checked: PowerShell allow rules, except for messages from your other sessions.** stay-safe read "
         "`PowerShell` allow rules only to check whether a message from another of your sessions can run them without "
@@ -774,13 +777,24 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
         for document in reversed(source.documents):
             if document.gap:
                 continue
-            path = managed_path_label(document.path)
             reader = claude.SettingsReader(f"{claude.MANAGED_POLICY_SOURCE}{len(readers) + 1}")
+            reader.discovered = True
             reader.web_settings = document.data
             reader.permissions({})
             for position, rule in approvals(document.data):
-                if web_command(rule) or rule in FETCH or (rule in supplemental and rule.startswith("Bash(")):
+                match = claude.RULE.fullmatch(rule)
+                if (web_command(rule) or rule in FETCH or rule in claude.POWERSHELL_ALL
+                        or rule in supplemental and rule.startswith("Bash(")
+                        or match and match[1] == "Bash" and (claude.destructive_approval(match[2])
+                            or claude.code_approval(rule) in (*claude.ADDITIONAL_RUNNERS, claude.PROJECT_PYTHON))
+                        or match and match[1] == "Read" and claude.read_home(match[2], True)):
                     reader.allow(position, rule)
+                elif match and match[1] in ("Bash", "PowerShell") and match[2]:
+                    if credential := claude.approval_credential(match[2].strip().removesuffix(":*")):
+                        reader.add(["permissions", "allow", str(position)], "allow rule",
+                                   [f"tool: {match[1]}"], credential=credential)
+                        if match[1] == "PowerShell":
+                            reader.gap(claude.POWERSHELL_SCOPE)
             raw_sandbox = document.data.get("sandbox", {})
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):
@@ -790,7 +804,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                 if key in sandbox and key not in claimed:
                     claimed.add(key)
                     if key == MANAGED_BASH_AUTO_APPROVAL:
-                        managed_approval_path = path
+                        managed_approval_path = managed_path_label(document.path)
                         if not isinstance(sandbox[key], bool):
                             reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{labels[document.path]}: sandbox.{key}"))
                         continue
@@ -821,6 +835,9 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                         if not isinstance(rule, str) or not (match := claude.RULE.fullmatch(rule)):
                             continue
                         tool, specifier = match.groups()
+                        if key != "allow" and tool == "Read":
+                            for target in claude.credential_paths(tool, specifier, reader.scope, discovered=True):
+                                reader.file_blocks.append((key, number, tool, target))
                         anchor = reader.rule_scope(key, tool, specifier)
                         if anchor:
                             reader.write_paths.append(f"{number} {tool} ({anchor})")
@@ -847,9 +864,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
             usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
                      or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
             if (reader.has_deny or reader.entries or reader.gaps or reader.covered_commands or usage
-                    or any(rule in supplemental for _, rule in approvals(document.data))):
-                for entry in reader.entries:
-                    entry["configured_in"] = path
+                    or reader.file_allows or reader.file_blocks or any(rule in supplemental for _, rule in approvals(document.data))):
                 readers[document.path] = reader
     return readers, managed_approval_path
 
@@ -935,6 +950,8 @@ def gap_parts(text, files, entries, gaps, mode_edits=None, *, first_unread=None,
     if label and message.replace(label, MCP_FILE, 1) in (MCP_UNREAD, MCP_NOT_AN_OBJECT):
         message = message.replace(label, MCP_FILE, 1)
     lead_step = GAPS.get(message)
+    if message == f"{claude.UNCHECKED_ALLOW} {claude.CRON_NOTE} {claude.CRON_EDIT}":
+        lead_step = (GAPS[claude.UNCHECKED_ALLOW][0] + "\n" + claude.CRON_NOTE, claude.CRON_EDIT)
     startup_key = next((key for key in (*STARTUP_KEYS, *claude.REMOTE_SETTINGS)
                         if message == STARTUP_INVALID.format(key)), None)
     if startup_key is not None:
