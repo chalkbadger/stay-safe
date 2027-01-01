@@ -101,6 +101,13 @@ SELECTED_FILE = Rule(
 )
 
 
+OTHER_PROJECTS = Rule(
+    "other_project_reads",
+    "Code you run in this project could read the folders you selected beside it.",
+    ("credentials-bf682e",),
+)
+
+
 CREDENTIAL_SERVICES = {
     "ANTHROPIC_API_KEY": "Anthropic",
     "ANTHROPIC_AUTH_TOKEN": "Anthropic",
@@ -426,6 +433,7 @@ RULES = (
          "Sharing this file would share the configured bearer token. Anyone who gets a working token can use the access it grants.",
          ("I7",)),
     SELECTED_FILE,
+    OTHER_PROJECTS,
     Rule("network_access",
          "The configuration permits network access; injected instructions could send private data to an outside service.",
          ("I15", "I21")),

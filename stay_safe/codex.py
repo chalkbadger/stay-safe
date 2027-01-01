@@ -405,8 +405,9 @@ def mcp_package(entry, server, catalog):
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
                  managed_hooks=False, blocked_settings=None, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
-                 selected=None):
+                 selected=None, others=None):
         self.selected = selected
+        self.others = others
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
@@ -1202,6 +1203,10 @@ class Reader:
             read, network = codex_state(data, self.selected, Path(self.workspace).absolute(),
                                         Path(home).absolute() if home else None)
             self.add(["selected_file"], SELECTED_KIND, [], {"selected_read": read, "selected_network": network})
+        if self.others is not None and self.workspace is not None:
+            from .other_projects import KIND, codex_routes
+            self.add(["other_projects"], KIND, [], {"other_routes": codex_routes(
+                data, self.others, Path(self.workspace), os.environ.get("HOME"))})
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full_profile = full_access_profile(data)
         full = full_profile or (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
@@ -1368,6 +1373,8 @@ def exclude_account_files(read_file):
 
 def open_input(path, *, dir_fd=None):
     selected_file.GUARD.check(path, dir_fd)
+    from .other_projects import FOLDERS
+    FOLDERS.check(path, dir_fd)
     if os.name == "nt":
         from .windows_readers import open_input as open_windows_input
 
@@ -1664,7 +1671,7 @@ def invalid_json_constant(token):
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
               blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
-              goal_budgets=None, outcome=None, selected=None):
+              goal_budgets=None, outcome=None, selected=None, others=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     if goal_budgets is not None and not hooks_file:
@@ -1675,7 +1682,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
                     suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
                     blocked_settings=blocked_settings, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
-                    read_only_catalog=read_only_catalog, selected=selected)
+                    read_only_catalog=read_only_catalog, selected=selected, others=others)
     try:
         try:
             data, info, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE, parse_json=hooks_file)
