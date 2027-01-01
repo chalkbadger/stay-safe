@@ -364,6 +364,11 @@ class ClaudeSavedCredentials(ConfigCase):
                 claude, "read_managed_documents", return_value=[document]):
             report = inspect(paths, discovered=True, scopes=["user", "project"],
                              discovered_files={"settings-1": "user", "settings-2": "project"})
+            managed = inspect([self.config(settings([]), "empty.json")], discovered=True, scopes=["user"],
+                              discovered_files={"settings-1": "user"})
+        self.assertIn("managed-policy-1: permissions.allow contains PowerShell rules; "
+                      "only the peer-message check evaluates what they allow.", managed["inspection_gaps"])
+        self.assertCountEqual(warned(managed), ["managed-policy-1:permissions.allow.2", "managed-policy-1:permissions.allow.3"])
         self.assertCountEqual(warned(report), [f"{source}:permissions.allow.{number}"
                                                for source in ("settings-1", "settings-2", "managed-policy-1")
                                                for number in (2, 3)])
@@ -376,6 +381,7 @@ class ClaudeSavedCredentials(ConfigCase):
         commands = ['echo "DB_PASSWORD=blue-harbor-42" > .env', 'tool "password=%s"',
                     r'tool \"Password=blue-harbor-42\"', 'printf "password=%s" "$VALUE" > .env',
                     'printf "password=blue-harbor-42" > .env', 'printf "password=blue-harbor-42"',
-                    'echo "DB_PASSWORD=blue-harbor-42"', 'printf "password=%s" "$VALUE"']
+                    'echo "DB_PASSWORD=blue-harbor-42"', 'printf "password=%s" "$VALUE"',
+                    'echo "DB_PASSWORD=blue-harbor-42 > .env"', "printf 'password=blue-harbor-42 > .env'"]
         self.assertEqual(warned(inspect([self.config(settings([bash(c) for c in commands]))])),
                          [LOCATION + "1", LOCATION + "3", LOCATION + "5"])
