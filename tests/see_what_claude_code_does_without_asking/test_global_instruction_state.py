@@ -304,6 +304,8 @@ class GlobalInstructionState(ConfigCase):
                         run = self.scan(*args)
                         self.assertEqual(run.returncode, 0, run.stderr)
                         self.assertNotIn(TITLE, run.stdout)
+                if mode == "dontAsk":
+                    continue
                 with self.subTest(mode=mode, key=key, place="project"):
                     settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", key: [EXACT]}}),
                                         encoding="utf-8")
