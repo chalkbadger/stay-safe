@@ -101,12 +101,12 @@ class WhoDecides(ConfigCase):
     # Why: #1905
     def test_each_claude_action_shows_who_decides_beside_its_cause(self):
         for config, title, answer, cause in (
-            (settings(["Bash(rm -rf *)"]), "Delete files", APPROVED, "you approved rm -rf"),
-            (settings(["Bash(rm:*)"]), "Delete files", APPROVED, "you approved every rm command"),
-            (settings(["Bash"]), "Run any code", APPROVED, "you approved all shell commands"),
-            (settings(["mcp__fictional"]), "Use every tool on a server", APPROVED, "you approved it through MCP"),
-            (settings(["mcp__fictional__lookup"]), "Use a server tool", APPROVED, "you approved it through MCP"),
-            (settings(mode="bypassPermissions"), "Run any command", APPROVED, "you chose bypass mode"),
+            (settings(["Bash(rm -rf *)"]), "Delete files", APPROVED, "the file approves rm -rf"),
+            (settings(["Bash(rm:*)"]), "Delete files", APPROVED, "the file approves every rm command"),
+            (settings(["Bash"]), "Run any code", APPROVED, "the file approves all shell commands"),
+            (settings(["mcp__fictional"]), "Use every tool on a server", APPROVED, "the file approves it through MCP"),
+            (settings(["mcp__fictional__lookup"]), "Use a server tool", APPROVED, "the file approves it through MCP"),
+            (settings(mode="bypassPermissions"), "Run any command", APPROVED, "the file sets bypass mode"),
             (settings(mode="auto"), "Delete files", AI, "auto mode can approve it"),
             (settings(mode="auto"), "Share code", AI, "auto mode can approve it"),
         ):

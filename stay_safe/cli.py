@@ -843,7 +843,15 @@ def main(argv=None):
         paths = [Path(p) for p in args.config or []]
         if "claude" in agents:
             hosted = os.environ.get("CLAUDE_CODE_REMOTE") == "true"
-            runs = [(claude_report.inspect(paths, hosted=hosted, advisories=advisories), {})]
+            report = claude_report.inspect(paths, hosted=hosted, advisories=advisories)
+            home, _, _ = claude_home()
+            for number, path in enumerate(paths, 1):
+                if path.absolute() == Path(".claude/settings.local.json").absolute() or (
+                        home and path.absolute() == (home / "settings.json").absolute()):
+                    report.setdefault("_screen_scopes", {})[f"settings-{number}"] = "user"
+                elif path.absolute() == Path(".claude/settings.json").absolute():
+                    report.setdefault("_screen_scopes", {})[f"settings-{number}"] = "project"
+            runs = [(report, {})]
         else:
             runs = [codex_run(args, advisories=advisories, selected=selected, others=others)]
     else:

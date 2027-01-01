@@ -73,7 +73,8 @@ class ShortReport(ConfigCase):
         directory.mkdir()
         path = directory / "settings.json"
         for args in ((), ("--include-private",)):
-            for field, state in (("allow", "approved through MCP"), ("ask", "asks first"), ("deny", "blocked by deny")):
+            approval = "you approved it through MCP" if args else "the project approves it through MCP"
+            for field, state in (("allow", approval), ("ask", "asks first"), ("deny", "blocked by deny")):
                 with self.subTest(args=args, field=field):
                     path.write_text(json.dumps({"permissions": {field: ["mcp__forge__delete_file"]}}))
                     result = self.scan(*args)
@@ -180,7 +181,7 @@ class ShortReport(ConfigCase):
                 self.assertNotIn(".invalid", result.stdout)
                 self.assertEqual("Not checked:" in result.stdout, gap)
                 rows = re.findall(r"^\d+\. Send your files out +(.+)$", result.stdout, re.M)
-                self.assertEqual(rows, ["you approved " + reason] if reason else [])
+                self.assertEqual(rows, ["the file approves " + reason] if reason else [])
 
     # Why: #1906
     def test_separate_file_sending_approvals_and_unread_snapshot(self):
@@ -509,7 +510,7 @@ class ShortReport(ConfigCase):
                     self.assertRegex(result.stdout, r"1\. Share code +Claude Code starts in auto mode by default")
                     self.assertNotIn("you approved every git command", result.stdout)
                 else:
-                    self.assertRegex(result.stdout, r"1\. Publish code +you approved every git command")
+                    self.assertRegex(result.stdout, r"1\. Publish code +the project approves every git command")
                     self.assertNotIn("Share code", result.stdout)
 
     # Why: #1857
@@ -540,7 +541,7 @@ class ShortReport(ConfigCase):
                         expected = [prefix + title] if runner else []
                         if not field:
                             expected.insert(int(title == "Run any code"), prefix + merge_title)
-                            self.assertRegex(text, merge_title + " +approved through MCP")
+                            self.assertRegex(text, merge_title + " +the project approves it through MCP")
                         else:
                             self.assertIn(prefix + merge_title + "  " + state, text)
                         if prefix:
@@ -648,7 +649,7 @@ class ShortReport(ConfigCase):
         self.assertIn("Your agent can do 3 risky things without asking you:", text)
         for number, title in enumerate(("Merge a GitHub pull request", "Post a GitHub issue comment",
                                         "Read a GitHub repository file"), 1):
-            self.assertRegex(text, rf"(?m)^{number}\. {title} +approved through MCP$")
+            self.assertRegex(text, rf"(?m)^{number}\. {title} +you approved it through MCP$")
         permissions["allow"].append("Bash(git push *)")
         (self.home / ".claude/settings.json").write_text(json.dumps({"permissions": permissions}))
         text = self.scan().stdout
@@ -683,7 +684,7 @@ class ShortReport(ConfigCase):
                 if title:
                     self.assertEqual(result.returncode, 0)
                     self.assertIn("1 risky thing", text)
-                    self.assertIn(f"1. {title}  approved through MCP", text)
+                    self.assertIn(f"1. {title}  you approved it through MCP", text)
                     self.assertNotIn("Also found", text)
                     self.assertNotIn("GitHub", self.scan("--agent", "claude", "--config",
                                                        str(self.home / ".claude/settings.json")).stdout)
@@ -1302,8 +1303,8 @@ class ShortReport(ConfigCase):
         args = ["--agent", "claude", "--config", str(path), "--fail-on-findings"]
         short = self.scan(*args)
         self.assertEqual(short.returncode, 3)
-        self.assertRegex(short.stdout, r"Run any code +you approved every python3 command")
-        self.assertRegex(short.stdout, r"Delete files +you approved every rm command")
+        self.assertRegex(short.stdout, r"Run any code +the file approves every python3 command")
+        self.assertRegex(short.stdout, r"Delete files +the file approves every rm command")
         self.assertIn("1 other approval runs without asking.", short.stdout)
         self.assertIn("python3 -m stay_safe --agent claude --config FILE --fail-on-findings --full", short.stdout)
         self.assertNotIn("private", short.stdout + short.stderr)

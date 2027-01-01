@@ -1,0 +1,98 @@
+import io
+import json
+from unittest.mock import patch
+
+from stay_safe import claude, cli
+from tests.fix_support import FixCase
+from tests.support import agent_home
+
+
+class FirstScreen(FixCase):
+    def screen(self, *args, status=None):
+        with patch("sys.stdout", new_callable=io.StringIO) as out, patch("sys.stderr", new_callable=io.StringIO):
+            code = cli.main(list(args))
+        text = out.getvalue()
+        if status is not None:
+            self.assertEqual(code, status, text)
+        if "--full" not in args and "--format" not in args:
+            self.assertLessEqual(len(text.splitlines()), 24, text)
+            self.assertLessEqual(max(map(len, text.splitlines())), 80, text)
+        return text
+
+    # Why: #1990
+    def test_approval_source_follows_the_rule_and_selected_location(self):
+        self.write(self.settings)
+        self.write(self.local, "Bash(git push *)")
+        for args in (("--include-private",), ("--agent", "claude", "--config", str(self.local))):
+            with self.subTest(args=args):
+                text = self.screen(*args)
+                self.assertIn("you approved git push", text)
+                self.assertNotIn("the project approves", text)
+        self.local.unlink()
+        selected = self.project / "copy.json"
+        for rule, reason in (
+            ("Bash(git push *)", "git push"), ("Bash(git push:*)", "git push"),
+            ("Bash(git:*)", "every git command"), ("Bash(*)", "all shell commands"),
+            ("Bash(rm:*)", "every rm command"), ("Bash(rm -rf *)", "rm -rf"),
+            ("Bash(npm install *)", "package installs"), ("Bash(node:*)", "every node command"),
+            ("Read(~/.ssh/**)", "it"), ("Edit(*)", "Edit"), ("Write", "Write"),
+            ("WebFetch", "web requests"), ("WebFetch(domain:*)", "web requests"),
+            ("mcp__fixture__lookup", "it through MCP"),
+        ):
+            with self.subTest(rule=rule):
+                self.write(self.shared, rule)
+                self.assertIn("the project approves " + reason, self.screen())
+                self.write(self.settings, rule)
+                self.assertIn("the project approves " + reason, self.screen())
+                self.shared.unlink()
+                self.assertIn("you approved " + reason, self.screen())
+                self.write(self.settings)
+        self.shared.write_text('{"permissions":{"defaultMode":"acceptEdits","allow":["WebFetch"]}}')
+        for path, actor in ((self.shared, "the project"), (self.settings, "you"), (selected, "the file")):
+            path.write_bytes(self.shared.read_bytes())
+            text = self.screen("--agent", "claude", "--config", str(path))
+            self.assertIn(actor + (" chose" if actor == "you" else " sets") + " Accept Edits", text)
+            self.assertIn(actor + (" approved" if actor == "you" else " approves") + " web requests", text)
+
+    # Why: #1990
+    def test_grouped_reasons_keep_their_own_sources_and_surviving_routes(self):
+        curl, api = "Bash(curl *)", "Bash(gh api *)"
+        self.write(self.settings, "Bash(python3 *)")
+        self.write(self.shared, "Bash(git push *)", "WebFetch")
+        for combined in (False, True):
+            if combined:
+                agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"')
+            text = self.screen()
+            self.assertIn("you approved every python3 command", text)
+            self.assertIn("the project approves git push", text)
+            self.assertIn("the project approves web requests", text)
+        for left, right, ask in ((True, False, []), (False, True, []), (True, True, []),
+                                 (True, True, [curl]), (True, True, [api]), (True, True, [curl, api])):
+            self.write(self.settings, *([curl] if left else []), ask=ask)
+            self.write(self.shared, *([api] if right else []))
+            text = self.screen()
+            self.assertEqual("you approved curl" in text, left and curl not in ask, text)
+            self.assertEqual("the project approves GitHub CLI" in text, right and api not in ask, text)
+            self.assertEqual("Send your files out" in text, len(ask) != 2)
+        self.write(self.settings, curl, "Bash(node *)")
+        self.shared.write_text(json.dumps({"permissions": {"allow": [api]}, "cleanupPeriodDays": "invalid"}))
+        text = self.screen(status=2)
+        self.assertIn("you approved curl", text)
+        self.assertNotIn("GitHub CLI", text)
+
+    # Why: #1990
+    def test_project_web_hooks_and_modes_do_not_credit_the_user(self):
+        self.write(self.settings)
+        for data, reason in (
+            ({"permissions": {"allow": ["Bash(curl:*)", "Bash(wget *)"]}}, "approves curl and wget"),
+            ({"permissions": {"defaultMode": "bypassPermissions"}}, "sets bypass mode"),
+            ({"hooks": {"PostToolUse": [{"hooks": [{"type": "http", "url": "https://fixture.invalid"}]}]}},
+             "configures a web request"),
+        ):
+            with self.subTest(reason=reason):
+                self.shared.write_text(json.dumps(data))
+                for args in ((), ("--agent", "claude", "--config", str(self.shared))):
+                    text = self.screen(*args)
+                    self.assertIn("the project " + reason, text)
+                    self.assertNotIn("you chose", text)
+                    self.assertNotIn("fixture.invalid", text)

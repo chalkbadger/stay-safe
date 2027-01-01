@@ -387,6 +387,13 @@ Tests: [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.p
 - Files I select are checked separately, each with its own rules. <!-- test_sharing_path.py::test_api_prefix_supplies_both_steps_once_and_keeps_arguments_private, test_web_approvals.py::test_wildcard_scope_and_sandbox_leave_only_open_prefixes, test_web_approvals.py::test_discovery_respects_scope_and_managed_rules_but_selections_are_independent -->
 - When my project-local approvals are unread, the combined report says so before the finding count. <!-- test_web_approvals.py::test_unread_local_notice_precedes_count_and_explicit_local_scan_leads_with_web_finding, test_saved_approvals.py::test_combined_discovery_warns_before_the_group_count_and_keeps_project_rules_separate -->
 
+### Sources and next steps on the first screen
+Tests: [test_first_screen.py](../tests/overview_lists_findings_first/test_first_screen.py)
+
+- I can tell whether an approval comes from the project, my own settings or a file I selected. <!-- test_first_screen.py::test_approval_source_follows_the_rule_and_selected_location -->
+- When a sharing warning groups rules, I see which settings supply the approvals that remain open. <!-- test_first_screen.py::test_grouped_reasons_keep_their_own_sources_and_surviving_routes -->
+- The project gets credit for its web requests and bypass setting. <!-- test_first_screen.py::test_project_web_hooks_and_modes_do_not_credit_the_user -->
+
 ### The default screen and the full report
 Tests: [test_server_warning.py](../tests/overview_lists_findings_first/test_server_warning.py), [test_project_startup.py](../tests/overview_lists_findings_first/test_project_startup.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py), [test_app_approvals.py](../tests/overview_lists_findings_first/test_app_approvals.py), [test_terminal_tokens.py](../tests/overview_lists_findings_first/test_terminal_tokens.py), [test_search_posting.py](../tests/overview_lists_findings_first/test_search_posting.py), [test_posting_tools.py](../tests/overview_lists_findings_first/test_posting_tools.py)
 

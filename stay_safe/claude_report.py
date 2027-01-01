@@ -1712,6 +1712,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_local_copy_advice": local_copy_advice,
             "_private_included": bool(private and local_copy_advice),
             "_private_requested": bool(private),
+            "_private_sources": tuple(private),
             "_sandbox_off": sandbox_off,
             "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,

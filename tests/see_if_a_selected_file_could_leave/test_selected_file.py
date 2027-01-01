@@ -385,7 +385,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         self.assertEqual([item["agent"] for item in items], ["Claude Code"])
         self.assertIn("Codex: the selected file needs --workspace DIR and wasn't checked.", reports[0]["inspection_gaps"])
 
-    # Why: #1908
+    # Why: #1908, #1990
     def test_combined_short_screen_fits_with_three_actions_and_overflow(self):
         project = {"permissions": {"allow": ["Bash(git push:*)", "Bash(rm:*)", "Bash(npm install:*)",
                                              "Bash(curl:*)", "Edit"]}}
@@ -402,7 +402,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         self.assertIn("Codex can read the selected file and send it by command without asking you.", lines)
         self.assertIn("Claude can read the selected file and send it by command without asking you.", lines)
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, run.stdout)
-        self.assertIn("Claude: Send files: you approved curl", lines)
+        self.assertIn("Claude: Send files: the project approves curl", lines)
         self.assertIn("4 more like these.", run.stdout)
         self.assertIn("--records FILE", run.stdout)
         for private in PRIVATE:
