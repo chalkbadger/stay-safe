@@ -1730,6 +1730,57 @@ class HttpHookInputs:
     addresses: dict = field(default_factory=dict)
 
 
+PROJECT_TYPES_5e3e9063eb6d = {
+    **dict.fromkeys((
+        "$schema", "advisorModel", "agent", "apiKeyHelper", "askUserQuestionTimeout", "autoMemoryDirectory",
+        "autoUpdatesChannel", "awsAuthRefresh", "awsCredentialExport", "browserExternalPageTools", "claudeMd",
+        "defaultShell", "diffTool", "disableAutoMode", "disableDeepLinkRegistration", "editorMode", "effortLevel",
+        "forceLoginGatewayUrl", "forceLoginMethod", "gcpAuthRefresh", "language", "minimumVersion", "model",
+        "otelHeadersHelper", "outputStyle", "parentSettingsBehavior", "plansDirectory", "pluginTrustMessage",
+        "prUrlTemplate", "preferredNotifChannel", "processWrapper", "requiredMaximumVersion",
+        "requiredMinimumVersion", "teammateMode", "theme", "tui", "viewMode", "workflowSizeGuideline",
+    ), (str,)),
+    **dict.fromkeys((
+        "agentPushNotifEnabled", "allowAllClaudeAiMcps", "allowManagedHooksOnly", "allowManagedMcpServersOnly",
+        "allowManagedPermissionRulesOnly", "alwaysThinkingEnabled", "autoCompactEnabled", "autoConnectIde",
+        "autoInstallIdeExtension", "autoMemoryEnabled", "autoScrollEnabled", "awaySummaryEnabled",
+        "axScreenReader", "channelsEnabled", "disableAgentView", "disableAllHooks", "disableArtifact",
+        "disableBrowserExternalNavigation", "disableBundledSkills", "disableClaudeAiConnectors",
+        "disableMobileSimulatorTools", "disableRemoteControl", "disableSideloadFlags",
+        "disableSkillShellExecution", "disableWorkflows", "emojiCompletionEnabled", "enableAllProjectMcpServers",
+        "enableArtifact", "enforceAvailableModels", "externalEditorContext", "fastMode",
+        "fastModePerSessionOptIn", "fileCheckpointingEnabled", "forceRemoteSettingsRefresh",
+        "includeCoAuthoredBy", "includeGitInstructions", "inputNeededNotifEnabled", "permissionExplainerEnabled",
+        "prefersReducedMotion", "remoteControlAtStartup", "requireCoworkFullVmSandbox", "respectGitignore",
+        "respondToBashCommands", "showClearContextOnPlanAccept", "showThinkingSummaries", "showTurnDuration",
+        "skipDangerousModePermissionPrompt", "skipWebFetchPreflight", "spinnerTipsEnabled",
+        "syntaxHighlightingDisabled", "terminalProgressBarEnabled", "useAutoModeDuringPlan", "verbose",
+        "voiceEnabled", "wheelScrollAccelerationEnabled", "workflowKeywordTriggerEnabled",
+        "wslInheritsWindowsSettings",
+    ), (bool,)),
+    **dict.fromkeys((
+        "autoMode", "env", "extraKnownMarketplaces", "fileSuggestion", "modelOverrides", "pluginConfigs",
+        "policyHelper", "skillOverrides", "spinnerTipsOverride", "spinnerVerbs", "statusLine",
+        "subagentStatusLine", "vimInsertModeRemaps", "voice", "worktree",
+    ), (dict,)),
+    **dict.fromkeys((
+        "allowedChannelPlugins", "allowedHttpHookUrls", "allowedMcpServers", "availableModels",
+        "blockedMarketplaces", "claudeMdExcludes", "companyAnnouncements", "deniedMcpServers",
+        "disabledMcpjsonServers", "enabledMcpjsonServers", "fallbackModel", "footerLinksRegexes",
+        "httpHookAllowedEnvVars", "pluginSuggestionMarketplaces", "skippedMarketplaces", "skippedPlugins",
+        "sshConfigs", "sshHostAllowlist", "strictKnownMarketplaces",
+    ), (list,)),
+    **dict.fromkeys((
+        "feedbackSurveyRate", "skillListingBudgetFraction", "skillListingMaxDescChars",
+    ), (int, float)),
+    "attribution": (dict, bool),
+    "forceLoginOrgUUID": (str, list),
+    "managedMcpServers": (list, dict),
+    "strictPluginOnlyCustomization": (bool, list),
+    "teammateDefaultModel": (str, type(None)),
+}
+
+
 class SettingsReader(Reader):
     private = False
 
@@ -3510,6 +3561,11 @@ def read_file(path, source, *, discovered=False, fixing=False, private=False, sc
                 command = item["serverCommand"]
                 if isinstance(command, list) and all(isinstance(word, str) for word in command):
                     blocked_commands.add(tuple(command))
+    if container_errors is not None:
+        for field, types in PROJECT_TYPES_5e3e9063eb6d.items():
+            if field in data and type(data[field]) not in types:
+                reader.gap(f"{field} has the wrong type.")
+                reader.container_errors += (field,)
     result = reader.read(data)
     if container_errors is not None:
         container_errors.extend(reader.container_errors)
