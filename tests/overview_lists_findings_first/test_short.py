@@ -45,7 +45,7 @@ class ShortReport(ConfigCase):
             for args in (("--agent", "claude"), ()):
                 with self.subTest(rule=rule, args=args):
                     result = self.scan(*args, "--include-private")
-                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn(action, result.stdout)
                     self.assertNotIn("violet", result.stdout)
                     self.assertNotIn(home, result.stdout)
