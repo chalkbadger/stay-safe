@@ -400,7 +400,7 @@ class ReportSizeTests(unittest.TestCase):
                     "codex-tools.toml": {"environment_inheritance", "inline_bearer_token"}}
         for name, rules in expected.items():
             with self.subTest(fixture=name):
-                _, (_, report, _, screen) = report_size.measure(ROOT, report_size.FIXTURES / name)
+                _, (_, report, _, screen) = report_size.measure(ROOT, ROOT / "tests" / "report_comparison_fixtures" / name)
                 self.assertLessEqual(rules, {risk["rule"] for risk in report["risks"]})
                 self.assertIn("See it all:", screen)
 

@@ -7,8 +7,6 @@ from stay_safe.rules import RULES
 
 SOURCE = Path(__file__).resolve().parents[1] / "stay_safe" / "rules.py"
 
-# The rules still defined in stay_safe/rules.py, under the claim each one will move to (#1513).
-# Delete a rule here in the pull request that moves it.
 RULES_TO_MOVE = {
     "1. What my agent does without asking": (
         "auto_mode_pushes", "auto_mode_deletes", "auto_mode_plugin_installs", "accept_edits",

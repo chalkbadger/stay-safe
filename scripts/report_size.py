@@ -254,8 +254,10 @@ def main():
         parser.error("--require-release-note requires --base")
     if args.fail_on_repeat_increase and not args.base:
         parser.error("--fail-on-repeat-increase requires --base")
-    fixtures = sorted([*FIXTURES.glob("*.json"), *FIXTURES.glob("*.toml"),
-                       *(path for path in FIXTURES.glob("cc-*") if path.is_dir())])
+    folders = (FIXTURES, FIXTURES.with_name("report_comparison_fixtures"))
+    fixtures = sorted((path for folder in folders for path in (
+        *folder.glob("*.json"), *folder.glob("*.toml"), *(path for path in folder.glob("cc-*") if path.is_dir()))),
+        key=lambda path: path.name)
     if not fixtures:
         parser.error(f"no report-size fixtures in {FIXTURES}")
 

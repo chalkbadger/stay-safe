@@ -90,7 +90,7 @@ bullet does not count.
 
 For a change that only moves code, add `--require-same-reports`. It fails when the first screen,
 Markdown, JSON, SARIF or an exit status changes on any fixture. First check that a fixture shows each
-finding you are moving.
+finding you are moving. Add missing ones to `tests/report_comparison_fixtures`, which only this comparison reads.
 
 - **Characters** counts the Markdown characters, including formatting, after removing commit hashes from repository link targets.
 - **Findings** counts the findings in the JSON report.
