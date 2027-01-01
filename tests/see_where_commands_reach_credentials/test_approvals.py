@@ -291,7 +291,7 @@ class ClaudeSavedCredentials(ConfigCase):
         quiet = ["grep password= app.conf", "cat password=reset.md", "cat ./password=reset.md",
                  'tool --token "$TOKEN"', """curl -d '{"password":""}'""", "echo 'prefix APP_TOKEN=plain'",
                  'echo "DB_PASSWORD=plain"', "ssh.exe -p2222", "notmysql.exe -pplain", "mysql.exe -p plain",
-                 "tool --api-key-file path", "tool -- --api-key plain", "tool --api-key --help"]
+                 "tool -- --api-key=plain", "tool --api-key-file path", "tool -- --api-key plain", "tool --api-key --help"]
         self.assertEqual(warned(inspect([self.config(settings([bash(c) for c in quiet]))])), [])
 
     # Why: #1974
@@ -305,6 +305,7 @@ class ClaudeSavedCredentials(ConfigCase):
                 self.assertTrue(any("PowerShell" in gap for gap in report["inspection_gaps"]))
                 row, = [r for r in report["risks"] if r["entry"] == LOCATION + "2" and r["rule"] == "saved_approval"]
                 self.assertIn("tool: PowerShell", row["configured_evidence"])
+                self.assertNotIn("decision", row)
                 self.assertNotRegex(json.dumps(row), "Bash|skip prompts|without asking|blocked by deny|orchid-value")
 
     # Why: #1974
@@ -327,6 +328,7 @@ class ClaudeSavedCredentials(ConfigCase):
                     output = (checkout / REPORT).read_text(encoding="utf-8") if fmt == "save" else run.stdout
                     extra = run.stdout + run.stderr
                 self.assertNotRegex(output + extra, "orchid|fern-value|private-script|private-host|private-command|DB_PASSWORD|env:API_KEY")
+                self.assertNotIn("Commands covered by allow rule 1", output)
                 for number in (1, 2):
                     self.assertIn(f"Rule {number} in permissions.allow may contain a credential", output)
 
@@ -338,3 +340,25 @@ class ClaudeSavedCredentials(ConfigCase):
         self.assertEqual((run.returncode, run.stderr), (0, ""))
         self.assertNotIn("orchid", run.stdout)
         self.assertEqual(warned(json.loads(run.stdout)), [LOCATION + "1"])
+
+    # Why: #1974
+    def test_discovery_keeps_user_project_and_managed_storage_positions(self):
+        import sys
+        from stay_safe import claude
+        from stay_safe.report import render
+        rules = ["PowerShell(Get-Date)", "PowerShell($env:API_KEY='orchid-value')",
+                 'Bash(ssh web "DB_PASSWORD=fern-value npm start")']
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                          {"permissions": {"allow": rules}})
+        paths = [self.config(settings(rules), name) for name in ("user.json", "project.json")]
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            report = inspect(paths, discovered=True, scopes=["user", "project"],
+                             discovered_files={"settings-1": "user", "settings-2": "project"})
+        self.assertCountEqual(warned(report), [f"{source}:permissions.allow.{number}"
+                                               for source in ("settings-1", "settings-2", "managed-policy-1")
+                                               for number in (2, 3)])
+        text = render(report, "markdown")
+        self.assertIn("managed-settings.json", text)
+        self.assertNotRegex(text, "orchid-value|fern-value")
