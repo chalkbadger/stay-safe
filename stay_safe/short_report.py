@@ -11,6 +11,7 @@ from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVA
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
+from .expected_repo import short_lines as short_lines_for_repository
 from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
@@ -53,7 +54,8 @@ def options(args):
         parts.extend(["--config", "FILE" if len(args.config) == 1 else f"FILE{number + 1}"])
     for value, option, label in ((args.rules, "--rules", "RULES"), (args.workspace, "--workspace", "DIR"),
                                  (args.records, selected_file.OPTION, selected_file.PLACEHOLDER),
-                                 (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA")):
+                                 (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA"),
+                                 (args.expect_repo, "--expect-repo", "OWNER/REPO")):
         if value is not None:
             parts.extend([option, label])
     others = args.other_project or ()
@@ -821,6 +823,9 @@ def can_read_logins(runs):
 def short_report(runs, args, crowded=False):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded)
+    lead = read_failure(runs)
+    start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
+    lines[start:start] = short_lines_for_repository(runs)
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
@@ -849,8 +854,10 @@ def short_report(runs, args, crowded=False):
     if fix:
         lines.append(f"Fix these:    {command_without_options()} fix")
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
-    if len(full) > 80 and (notice or sandbox and len(args.config or ()) > 1 or args.other_project):
+    if len(full) > 80 and (notice or args.expect_repo or sandbox and len(args.config or ()) > 1 or args.other_project):
         full = f"Full: {rescan} --full"
+    if len(full) > 80 and args.expect_repo and not args.other_project:
+        full = "See it all: run the same command with --full."
     lines.extend(continued(full) if args.other_project else [full])
     if can_read_logins(runs):
         if len(lines) >= 24 and lines[-2] == "":

@@ -5,6 +5,7 @@
 - When `hooks`, `permissions`, `permissions.allow`, `permissions.ask`, `permissions.deny`, `sandbox`, `sandbox.filesystem` or `enabledPlugins` has the wrong type in project settings, stay-safe names the field and warns that Claude Code may skip the file. This follows the [settings guide](https://code.claude.com/docs/en/settings#fix-a-broken-settings-file) and [schema](https://github.com/SchemaStore/schemastore/blob/5e3e9063eb6dc7aec2bbe2cbbf851533610af7b7/src/schemas/json/claude-code-settings.json). Live Claude Code behavior was not checked.
 
 - The short report flags Claude Code project `SessionStart` commands that may run at startup and points to `--full` for reviewing the branch with hooks off.
+- `--expect-repo OWNER/REPO` compares the checkout's configured GitHub `origin` with the repository you meant to open, reading Git's configuration files only. Every format shows whether it matches, differs or wasn't compared, on its own line apart from the startup hook warnings. A difference exits 3.
 - Claude Code inspection gaps now use the source list’s labels for managed settings. An unreadable drop-in is identified by number without exposing its filename or location.
 
 - The short report counts WebFetch and GitHub merge approvals separately from running code or installing packages, counts overlapping Git publishing actions once and shows how to create and undo a first Claude Code settings file.
