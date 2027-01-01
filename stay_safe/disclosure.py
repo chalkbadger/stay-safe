@@ -1,7 +1,7 @@
 import re
 
 from . import approval_decision, claude, codex_permissions
-from .rules import SELECTED_FILE
+from .rules import LIVE_SEARCH_DISCLOSURE_INCIDENT, SELECTED_FILE
 from .selected_file import NAME, SKIPPED, WILDCARDS, covers
 
 ALLOWED, BLOCKED, UNDECIDED = "allowed", "blocked", "not decided"
@@ -41,6 +41,14 @@ def finding(item, entry):
             "configured_evidence": [f"read {item['read']}", f"send {item['send']}"], "_footer": NAME,
             "incidents": list(SELECTED_FILE.incidents),
             "advice": CLAUDE_ADVICE if agent == "Claude Code" else CODEX_ADVICE}
+
+
+def live_search(item, risk):
+    item["outside_input"] = "Live search results, if available, could influence sending this file."
+    risk["explanation"] += " " + item["outside_input"]
+    risk["configured_evidence"].append('web_search = "live"')
+    risk["incidents"] = [LIVE_SEARCH_DISCLOSURE_INCIDENT]
+    risk["advice"] += ' To remove this input, set `web_search = "disabled"`.'
 
 
 def combine(*steps):
@@ -323,7 +331,10 @@ def skip(report):
         prefix = f"{source}: " if source else ""
         if prefix + READ_GAP in gaps:
             gaps.remove(prefix + READ_GAP)
-        report["selected_file"][index] = result(item["agent"], UNDECIDED, item["send"], item["decision"], source)
+        if "provider" in item:
+            item["read"] = UNDECIDED
+        else:
+            report["selected_file"][index] = result(item["agent"], UNDECIDED, item["send"], item["decision"], source)
     if SKIPPED not in gaps:
         gaps.append(SKIPPED)
     report["file_inspection"] = "incomplete"

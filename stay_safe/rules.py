@@ -101,6 +101,13 @@ SELECTED_FILE = Rule(
 )
 
 
+OTHER_PROJECTS = Rule(
+    "other_project_reads",
+    "Code you run in this project could read the folders you selected beside it.",
+    ("credentials-bf682e",),
+)
+
+
 CREDENTIAL_SERVICES = {
     "ANTHROPIC_API_KEY": "Anthropic",
     "ANTHROPIC_AUTH_TOKEN": "Anthropic",
@@ -426,6 +433,7 @@ RULES = (
          "Sharing this file would share the configured bearer token. Anyone who gets a working token can use the access it grants.",
          ("I7",)),
     SELECTED_FILE,
+    OTHER_PROJECTS,
     Rule("network_access",
          "The configuration permits network access; injected instructions could send private data to an outside service.",
          ("I15", "I21")),
@@ -446,7 +454,9 @@ HOOK_ASK_INCIDENT = "hook-2a578a"
 RELIANCE_INCIDENTS = ("I13", "I14", "I18", "I33")
 SANDBOX_REQUIREMENTS_INCIDENT = "sandbox-faadcd"
 SKILL_INCIDENT = "skill-656c8c"
+LIVE_SEARCH_DISCLOSURE_INCIDENT = "exfiltration-7aead0"
 CONDITIONAL_INCIDENTS = {
+    SELECTED_FILE.id: (LIVE_SEARCH_DISCLOSURE_INCIDENT,),
     "saved_approval": ("credentials-bf682e", SKILL_INCIDENT, "I15", "I21"),
     "commands_without_prompts": (*RELIANCE_INCIDENTS, SANDBOX_REQUIREMENTS_INCIDENT),
     "unrestricted_filesystem": (SANDBOX_REQUIREMENTS_INCIDENT,),
