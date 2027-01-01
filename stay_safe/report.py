@@ -2578,6 +2578,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     name = risk["entry"].partition(":")[2]
     if name.startswith("permissions.allow."):
         number = name.rsplit(".", 1)[1]
+        if "tool: PowerShell" in risk["configured_evidence"]:
+            return title
         if "blocked by deny rule" in " ".join(risk["configured_evidence"]):
             return f"Deny rule blocks allow rule {number}"
         if program := risk.get("_auto_code"):

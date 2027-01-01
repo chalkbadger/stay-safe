@@ -143,6 +143,12 @@ def secret_name(name):
     return name in CREDENTIAL_SERVICES or re.search(r"(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY)$|^PGPASSWORD$", name)
 
 
+STORED_FIELD = re.compile(
+    r"""(?:^|[\s'"?&;|])(?:\$env:([\w-]+)[ \t]*=[ \t]*|(\w[\w-]*)=)""", re.I)
+FIELD_VALUE = re.compile(r"""'[^']*'|"[^"]*"|[^\s'"&;|]*""")
+MYSQL_PATH = re.compile(r"""(?:"[^"]*[/\\]mysql(?:\.exe)?"|'[^']*[/\\]mysql(?:\.exe)?'|[^\s'";&|]*[/\\]mysql(?:\.exe)?)(?=\s)""", re.I)
+
+
 def approval_credential(command):
     for piece in re.finditer(r"[a-zA-Z0-9_-]+", command):
         token = piece[0].removeprefix("-p")
@@ -151,7 +157,20 @@ def approval_credential(command):
                 and command[piece.end():piece.end() + 1] not in ("*", ">", "?")
                 and (not token.lower().startswith(("akia", "asia")) or re.fullmatch(r"[A-Z0-9]{20}", token))):
             return KNOWN_CREDENTIAL
-    options = ("--password", "--token")
+    if not re.match(r"""\s*(?:\S*[/\\])?(?:echo|printf|grep)(?:\.exe)?\s""", command, re.I):
+        end = 0
+        for match in STORED_FIELD.finditer(command):
+            if match.start() < end or not secret_name(match[1] or match[2]):
+                continue
+            field = FIELD_VALUE.match(command, match.end())
+            end = field.end()
+            value = field[0]
+            if (match[2] and match[0][0] not in "&?" and end >= len(command) - 1
+                    and re.fullmatch(r"[\w-]+\.[a-zA-Z]+", value)):
+                continue
+            if stored_value(value.strip("\"'")):
+                return CREDENTIAL_NOTE
+    options = ("--password", "--token", "--api-key")
     program = previous = None
     pos = 0
     while pos < len(command):
@@ -164,6 +183,10 @@ def approval_credential(command):
             continue
         if command[pos] == "#":
             break
+        if program is None and (path := MYSQL_PATH.match(command, pos)):
+            program = "mysql"
+            pos = path.end()
+            continue
         word = APPROVAL_WORD.match(command, pos)
         if not word:
             break
@@ -181,6 +204,8 @@ def approval_credential(command):
                     literal = value
             elif arg not in ("env", "export"):
                 program = arg.rsplit("/", 1)[-1]
+                if program.lower() in ("mysql", "mysql.exe"):
+                    program = "mysql"
         elif arg == "--":
             break
         elif (previous in options or (program == "sshpass" and previous == "-p")) and not arg.startswith("-"):
@@ -1257,6 +1282,7 @@ UNCERTAIN_BASH = "Bash pattern scope unchecked"
 EVERY_TOOL = "every tool on this server"
 ONE_TOOL = "one tool (name withheld)"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
+POWERSHELL_SCOPE = "permissions.allow contains PowerShell rules; only the peer-message check evaluates what they allow."
 POWERSHELL_READ = "permissions.allow contains PowerShell rules; they were read only for the peer-message warning."
 UNCERTAIN_POWERSHELL = "PowerShell pattern scope unchecked"
 PROCESS_COMMANDS = ("pkill", "killall")
@@ -2194,8 +2220,11 @@ class SettingsReader(Reader):
             self.container_errors += ("permissions.allow",)
             self.gap("permissions.allow is not a list; its rules were not evaluated.")
             rules = []
+        self.powershell_gap = None
         for number, rule in enumerate(rules, 1):
             self.allow(number, rule)
+        if self.powershell_gap:
+            self.gap(self.powershell_gap)
 
         self.unchecked_writes()
         self.permission_gaps = unchecked_rules, rule_gaps, project_rules, push_or_pr, mcp_positions
@@ -2334,13 +2363,14 @@ class SettingsReader(Reader):
                 return
             self.add(keys, "allow rule", ["tool: WebFetch", scope, *self.overrides("WebFetch")], {"network_access": True})
         elif found[1] == "PowerShell":
-            self.gap(POWERSHELL_READ)
             spec = found[2]
             if uncertain_bash_pattern(spec):
                 self.gap(f"Could not determine the PowerShell pattern's scope in rule {number} of permissions.allow.")
             scope = ([UNCERTAIN_POWERSHELL] if uncertain_bash_pattern(spec) else
                      ["broad: every command"] if spec in (None, "*") else [])
-            self.add(keys, "allow rule", ["tool: PowerShell", *scope], {})
+            credential = approval_credential((spec or "").strip().removesuffix(":*"))
+            self.powershell_gap = POWERSHELL_SCOPE if credential else self.powershell_gap or POWERSHELL_READ
+            self.add(keys, "allow rule", ["tool: PowerShell", *scope], {}, credential=credential)
         elif found[2] is None and (allowed := mcp_rule(found[1])):
             self.mcp_allow(keys, number, allowed)
         else:

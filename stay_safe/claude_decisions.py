@@ -216,6 +216,8 @@ def label(report, files=None):
         source = risk["entry"].partition(":")[0]
         if source not in hooks:
             hooks[source] = deciding_hooks(report, source, files) + unread_evidence(report, source, files)
+        if risk["rule"] == "saved_approval" and "tool: PowerShell" in risk["configured_evidence"]:
+            continue
         base = answers.UNKNOWN if risk.get("_mode_gap") else base_answer(risk, report)
         risk["_base_decision"] = base
         decision, check = settle(base, risk_tools(risk), hooks[source], risk.get("_permission_mode"))
