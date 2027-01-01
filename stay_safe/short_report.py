@@ -581,6 +581,13 @@ def short_content(runs, startup="", crowded=False):
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
+    notifications = [risk for report, _ in runs if report["harness"] == "Codex"
+                     for risk in report["risks"]
+                     if risk["rule"] == "configured_program" and risk["entry"].endswith(":notify")]
+    if notifications:
+        lines.extend(["When a turn ends, the local `notify` program can receive your messages for",
+                      "that turn and Codex’s final reply. We can’t tell if it forwards them."])
+        total -= len(notifications)
     uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
     if uncertain:
         lines.append("We can't tell which mode Claude Code will use.")

@@ -19,6 +19,7 @@
 - For opaque Codex connector IDs, the short report shows whether `github.create_issue` is set to approve or prompt and marks the service identity as unchecked.
 - When an `Edit` rule protects `~/.claude/CLAUDE.md` in auto or bypass mode, Claude Code reports show whether the Edit tool asks you or is blocked, naming the rule at its settings file in the full report. Bash commands outside the sandbox keep their own warnings.
 - Claude Code reports now point to the skill file where you can narrow or remove `allowed-tools` and explain when the approval clears.
+- The short report now shows when a local Codex `notify` program can receive your messages for the turn and the final reply.
 - Codex reports now show who answers requests to leave the sandbox, which commands can run without a request, and how to check the current session with `/status`.
 - A Codex permission profile that only adds entries under `:workspace_roots` now keeps the workspace-write finding.
 - `--records FILE` checks one project file without opening it. For each agent, reports say whether it could read the file, whether command network access could send it out, and who decides.
