@@ -15,6 +15,7 @@
 - When Claude Code may skip settings, the report names the file and setting to fix before rescanning. It warns when a project file could hide risks and leaves the decision open if only a rule in that file blocks an action.
 - Claude Code sharing warnings now say when `git push` asks first or a deny rule blocks it as written. The full report keeps that detail when another approval could still let code reach others through your account.
 - Claude Code reports now connect a broad `psql` approval to `DATABASE_URL` in the same settings context. Whether the database accepts changes remains unknown.
+- When a top-level Claude Code project setting has the wrong JSON type, the opening names the file Claude Code may skip and the setting to fix. This check follows the published settings reference and pinned schema. Live Claude Code behavior was not checked.
 - The short report now shows when Codex commands can read tokens passed from your terminal and suggests setting `inherit = "core"`.
 - For opaque Codex connector IDs, the short report shows whether `github.create_issue` is set to approve or prompt and marks the service identity as unchecked.
 - In Claude Code auto mode, the full report now says who decides before subagents start and workflows run, and where to check Claude Code spending. The short report shows the same lines when it has room.

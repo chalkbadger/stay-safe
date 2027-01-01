@@ -193,7 +193,7 @@ class ClaudeHelperCommandRiskTests(ConfigCase):
                 self.assertIn(f'Set `{name}.type` to `"command"`.', run.stdout)
                 self.assertIn(f"Then put the command you want to run in `{name}.command`.", run.stdout)
 
-    # Why: #163, #1614
+    # Why: #163, #1614, #1965
     def test_selected_file_names_scope_and_project_values_cannot_enable_a_wrapper(self):
         home, repo = self.workspace("processWrapper", USER)
         path = repo / ".claude/settings.json"
@@ -202,10 +202,13 @@ class ClaudeHelperCommandRiskTests(ConfigCase):
         self.assertEqual(selected.returncode, 0, selected.stderr)
         finding, = json.loads(selected.stdout)["risks"]
         self.assertIn("Claude Code uses `processWrapper` only in user or managed settings.", finding["explanation"])
-        path.write_text(json.dumps({"processWrapper": []}))
-        discovered = run_home(home, "--agent", "claude", "--format", "json", cwd=repo)
-        self.assertEqual(discovered.returncode, 0, discovered.stderr)
-        self.assertEqual(json.loads(discovered.stdout)["risks"], [])
+        for settings, status in ((WRAPPER, 0), ({"processWrapper": []}, 2)):
+            with self.subTest(settings=settings):
+                path.write_text(json.dumps(settings))
+                discovered = run_home(home, "--agent", "claude", "--format", "json", cwd=repo)
+                self.assertEqual(discovered.returncode, status, discovered.stderr)
+                self.assertEqual(json.loads(discovered.stdout)["risks"], [])
+                self.assertEqual("Fix or remove `processWrapper`, then rescan." in discovered.stdout, status == 2)
 
     # Why: #163
     def test_selected_file_reports_a_configured_command_beside_an_invalid_connection(self):

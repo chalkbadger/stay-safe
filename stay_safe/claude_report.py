@@ -434,7 +434,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             fields = [f"`{field}`" for field in ("cleanupPeriodDays", "httpProxyPort", "socksProxyPort")
                       if any(field in gap for gap in problems)]
             fields.extend(f"`{field}`" for field in containers)
-            problem = problems[0] if problems else f"{source}: {containers[0]} "
+            problem = problems[0] if problems else claude.setting_gap_prefix(source, containers[0])
             if outcome["status"] == "skipped" and source in private:
                 problem = private[source]
             load_problems[problem] = (label, series(fields))
