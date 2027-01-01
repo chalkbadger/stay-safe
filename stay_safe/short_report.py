@@ -196,13 +196,13 @@ def claude_actions(risk, hooks, implicit):
         yield 0, "Run any command", "you chose bypass mode", []
     if rule == "accept_edits":
         yield 3, "Edit files", "you chose Accept Edits", []
+    actor = "the project sets" if hooks.get("project") and "from_plugin" not in hooks else "you set"
     if rule == "configured_program" and any(
         handler["event"] == "PreToolUse" and handler["kind"] == "command" and not handler.get("monitor_permission")
         for handler in hooks.get("handlers", ())
     ):
-        yield 5, "Run a program", "you set a hook before a tool call", []
+        yield 5, "Run a program", f"{actor} a hook before a tool call", []
     if rule == "configured_program" and any(note.startswith("SessionStart:") for note in notes):
-        actor = "the project sets" if hooks.get("project") and "from_plugin" not in hooks else "you set"
         yield 5, "Run a program", f"{actor} a hook at startup", []
     if rule == "network_access" and "HTTP hook" in notes:
         yield 5, "Send hook data", "you configured a web request", []
