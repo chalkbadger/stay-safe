@@ -312,3 +312,29 @@ class InterpreterSharing(SharingCase):
         for name in ("sudo", "xargs", "py", ".venv/bin/python", ".venv/Scripts/python.exe"):
             with self.subTest(name=name):
                 self.assertIn(SHARE, render(self.scan(settings(f"Bash({name} *)", defaultMode="auto"))))
+
+    # Why: #1972, #1973, #1986
+    def test_saved_actions_follow_managed_policy_and_selected_snapshots(self):
+        for rule, title in (("Read", "Read your SSH keys"), ("PowerShell", "Run any code"),
+                            ("Bash(xargs:*)", "Run any code"), ("Bash(git reset *)", "Delete files"),
+                            ("Bash(git push -f *)", "Publish code"), ("Bash(rsync *)", "Send your files out")):
+            data = settings(rule)
+            with self.subTest(rule=rule):
+                for report in (self.discovery(data, {}, {}), self.discovery(settings(), data, {}),
+                               self.discovery(settings(), {}, data)):
+                    self.assertIn(title, "\n".join(short_lines([(report, {})])[0]))
+                for key in ("ask", "deny"):
+                    block = settings(**{key: [rule]})
+                    for report in (self.discovery(block, data, {}), self.discovery(data, {}, block)):
+                        self.assertNotIn(title, "\n".join(short_lines([(report, {})])[0]))
+                    self.assertIn(title, "\n".join(short_lines([(self.scan(data, block), {})])[0]))
+
+    # Why: #1973
+    def test_saved_runner_row_tracks_the_existing_interpreter_across_modes(self):
+        for mode in ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"):
+            for rule in ("Bash(php *)", "PowerShell(*)"):
+                with self.subTest(mode=mode, rule=rule):
+                    report = self.scan(settings(rule, defaultMode=mode))
+                    self.assertEqual("Run any code" in "\n".join(short_lines([(report, {})])[0]), mode != "auto")
+                    self.assertEqual("Claude Code drops allow rule 1" in render(report), mode == "auto")
+                    self.assertNotIn("every Bash command", render(report))

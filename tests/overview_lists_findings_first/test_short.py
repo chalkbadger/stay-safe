@@ -44,7 +44,7 @@ class ShortReport(ConfigCase):
             local.write_text(json.dumps(data))
             for args in (("--agent", "claude"), ()):
                 with self.subTest(rule=rule, args=args):
-                    result = self.scan(*args)
+                    result = self.scan(*args, "--include-private")
                     self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertIn(action, result.stdout)
                     self.assertNotIn("violet", result.stdout)
@@ -52,7 +52,7 @@ class ShortReport(ConfigCase):
                     self.assertLessEqual(len(result.stdout.splitlines()), 24)
                     self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
         local.write_text(json.dumps({"permissions": {"allow": [f"Read({absolute}/violet/**)"]}}))
-        self.assertNotIn("Read your SSH keys", self.scan().stdout)
+        self.assertNotIn("Read your SSH keys", self.scan("--include-private").stdout)
 
     # Why: #1986
     def test_saved_deletion_publication_and_transfer_rows_follow_covered_commands(self):
