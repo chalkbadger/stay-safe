@@ -41,7 +41,7 @@ def continued(command):
     mark = " `" if os.name == "nt" else " \\"
     cut = len(command)
     while len(command) > 80 and cut > 0:
-        cut = command.rfind(" " + other_projects.OPTION, 0, cut)
+        cut = command.rfind(" --", 0, cut)
         if 0 < cut and len(command[:cut]) + len(mark) <= 80:
             return [command[:cut] + mark, "  " + command[cut + 1:]]
     return [command]
@@ -909,8 +909,6 @@ def short_screen(runs, args, crowded=False, helpers=True):
         del lines[lines.index(edit_start) - 1]
         footer -= 1
         screen = gateway_screen(routes, lines)
-    if len(screen) > 24 and len(runs) > 1 and any(report.get("_broad_reads") for report, _ in runs):
-        screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, ORDINARY_READS, f"Codex file: {ORDINARY_READS}")])
     if len(screen) > 24 and any(report.get("sandbox_decisions") for report, _ in runs):
         screen = list(filter(bool, screen))
         if len(screen) > 24 and SESSION in screen:
@@ -923,6 +921,9 @@ def short_screen(runs, args, crowded=False, helpers=True):
                 screen = gateway_screen(routes, [line for line in lines if line not in (SESSION, f"Codex file: {ORDINARY_READS}")])
     if notice and len(screen) == 25 and not routes and "" in screen:
         screen.remove("")
+    if len(screen) > 24 and before_edit and any(report.get("_broad_reads") for report, _ in runs):
+        before_edit = [line for line in before_edit if line not in (ORDINARY_READS, SESSION)]
+        screen = gateway_screen(routes, [line for line in lines if line and line not in (ORDINARY_READS, SESSION)])
     if before_edit is not None and len(screen) > 24:
         before_edit.append("To change these, see the steps in --full.")
         screen = gateway_screen(routes, before_edit + [""] + lines[footer:])
@@ -939,8 +940,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
         return short_screen(runs, args, crowded=True, helpers=helpers)
-    if len(screen) > 24 and any(report.get("_project_container_error") or report.get("other_projects")
-                                 or report.get("_broad_reads") for report, _ in runs):
+    if len(screen) > 24 and (args.other_project or any(r.get("_project_container_error") or r.get("_broad_reads") for r, _ in runs)):
         screen = list(filter(bool, screen))
         for index in range(len(screen) - 1, 0, -1):
             if len(screen) <= 24:

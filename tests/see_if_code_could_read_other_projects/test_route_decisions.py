@@ -82,7 +82,11 @@ class RouteDecisions(ConfigCase):
                           encoding="utf-8")
         args = ("--agent", "codex", "--workspace", ".", "--config", str(first))
         self.assertIn(HINT, self.scan({}, *args))
-        data = json.loads(self.scan({}, *args, "--config", str(second), *BOTH, "--format", "json"))
+        selection = (*args, "--config", str(second), *BOTH)
+        output = self.scan({}, *selection)
+        self.assertLessEqual(len(output.splitlines()), 24, output)
+        self.assertLessEqual(max(map(len, output.splitlines())), 80, output)
+        data = json.loads(self.scan({}, *selection, "--format", "json"))
         rows = data["other_projects"]
         self.assertEqual([row["source"] for row in rows], ["config-1", "config-1", "config-2", "config-2"])
         self.assertEqual([row["commands"] for row in rows], ["allowed", "allowed", "not decided", "allowed"])

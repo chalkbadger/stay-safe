@@ -369,8 +369,7 @@ def other_project_items(others, place, readers, scopes, resolution, discovered_f
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
     mode = disclosure.claude_mode(layers, implicit_auto, uncertain_mode)
     unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
-                  or (resolution and resolution.uncertain)
-                  or mode not in disclosure.ASK_MODES or hosted and mode == "dontAsk")
+                  or (resolution and resolution.uncertain) or mode not in disclosure.ASK_MODES or hosted and mode == "dontAsk")
     _, cwd, user, home = place
     folders = [cwd[:-1] + (name,) if cwd and len(cwd) > 1 else None for name in others]
     return [other_projects.claude_item(number, layers, locked, folder, cwd, user, home, unread, mode, hooks, release)

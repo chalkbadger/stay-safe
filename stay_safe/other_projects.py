@@ -213,13 +213,13 @@ def claude_item(number, layers, locked, folder, cwd, user, home, unread, mode, h
     rules = [(scope, data) for scope, data in layers if not locked or scope == "managed"]
     switches = disclosure.sandbox_switches(layers)
     sandbox = switches.get("enabled") is True
-    ordinary = answers.AI if mode == "auto" else answers.YOU
     decisions = {}
 
     def decide(label, tool, state, approved, ask):
         if state != ALLOWED:
             decisions[label] = answers.BLOCKED if state == BLOCKED else answers.UNKNOWN
             return
+        ordinary = answers.AI if mode == "auto" else answers.YOU
         base = answers.ALREADY_APPROVED if mode == "bypassPermissions" or approved and not ask else ordinary
         if type(approved) is not bool and mode != "bypassPermissions":
             base = answers.UNKNOWN
@@ -237,7 +237,7 @@ def claude_item(number, layers, locked, folder, cwd, user, home, unread, mode, h
     if not sandbox or switches.get("allowUnsandboxedCommands") is not False:
         decide("Commands outside the sandbox", "Bash", routes[COMMANDS][0], bash, ask)
 
-    if set(decisions.values()) == {answers.BLOCKED}:
+    if mode == "dontAsk" and set(decisions.values()) == {answers.BLOCKED}:
         routes[COMMANDS] = BLOCKED, None
 
     def read(key):
