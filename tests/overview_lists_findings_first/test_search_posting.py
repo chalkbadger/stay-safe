@@ -19,6 +19,7 @@ TOOL = "apps.github.tools.create_issue"
 APPROVE = f'{TOOL}.approval_mode = "approve"\n'
 EDIT = 'apps.github.tools.create_issue.approval_mode = "prompt"'
 WARNING = "Live web results could influence what Codex posts through your GitHub account."
+CLAUDE_RULES = ["Bash(curl *)", "Bash(gh api *)", "Bash(python3 *)", "Bash(git push *)", "Bash(npm publish *)"]
 
 
 def opening(report):
@@ -153,8 +154,7 @@ class SearchPosting(ConfigCase):
 
     # Why: #1912
     def test_combined_screen_preserves_sharing_publishing_and_overflow(self):
-        rules = ["Bash(curl *)", "Bash(gh api *)", "Bash(python3 *)", "Bash(git push *)", "Bash(npm publish *)"]
-        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}))
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default", "allow": CLAUDE_RULES}}))
         for mode in ("approve", "prompt"):
             self.path.write_text(BASE + LIVE + APPROVE.replace("approve", mode), encoding="utf-8")
             result = self.scan("--include-private")
@@ -178,3 +178,30 @@ class SearchPosting(ConfigCase):
             lines = (text + result.stderr).splitlines()
             self.assertLessEqual(len(lines), 24, text)
             self.assertLessEqual(max(map(len, lines)), 80, text)
+
+    # Why: #1912
+    def test_combined_screen_keeps_unsupported_claude_modes_separate_from_codex(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        for claude_mode in ("dontAsk", "plan"):
+            settings.write_text(json.dumps({"permissions": {
+                "defaultMode": claude_mode, "allow": CLAUDE_RULES,
+            }}), encoding="utf-8")
+            for issue_mode in ("approve", "prompt"):
+                with self.subTest(claude_mode=claude_mode, issue_mode=issue_mode):
+                    self.path.write_text(BASE + LIVE + APPROVE.replace("approve", issue_mode), encoding="utf-8")
+                    result = self.scan("--include-private")
+                    text = result.stdout
+                    self.assertEqual(result.returncode, 0, text + result.stderr)
+                    self.assertIn("Claude: Publish code", text)
+                    self.assertIn("We couldn't determine who decides.", text)
+                    self.assertNotIn("risky things without asking you", text)
+                    if issue_mode == "approve":
+                        self.assertIn(WARNING, text)
+                        self.assertIn("3. Codex: Open a GitHub issue", text)
+                    else:
+                        self.assertIn("Codex: Open a GitHub issue  prompt. You decide.", text)
+                        self.assertNotIn(WARNING, text)
+                    lines = (text + result.stderr).splitlines()
+                    self.assertLessEqual(len(lines), 24, text)
+                    self.assertLessEqual(max(map(len, lines)), 80, text)
