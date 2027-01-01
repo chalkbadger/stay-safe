@@ -370,3 +370,11 @@ class ClaudeSavedCredentials(ConfigCase):
         text = render(report, "markdown")
         self.assertIn("managed-settings.json", text)
         self.assertNotRegex(text, "orchid-value|fern-value")
+
+    # Why: #1974
+    def test_redirected_and_escaped_passwords_warn_but_a_format_slot_stays_quiet(self):
+        commands = ['echo "DB_PASSWORD=blue-harbor-42" > .env', 'tool "password=%s"',
+                    r'tool \"Password=blue-harbor-42\"']
+        commands.extend(['printf "password=%s" "$VALUE"', 'printf "password=blue-harbor-42"'])
+        self.assertEqual(warned(inspect([self.config(settings([bash(c) for c in commands]))])),
+                         [LOCATION + "1", LOCATION + "3", LOCATION + "5"])
