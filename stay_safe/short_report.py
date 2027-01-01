@@ -464,6 +464,10 @@ def action_list(runs):
                 item["ids"].add(total)
                 if claude:
                     decision, check = action_decision(risk, title, report)
+                    if (title == "Delete files" and reason == "you approved every rm command"
+                            and report["_implicit_auto"] and decision == approval_decision.ALREADY_APPROVED):
+                        item["reason"] = reason
+                        item["direct_rm"] = True
                     item.setdefault("decisions", []).append(decision)
                     if check:
                         checks[check[1]] = None
@@ -667,6 +671,8 @@ def short_content(runs, startup="", crowded=False, helpers=True):
                 decision = None
             reason = screen_reason(decision, item["reason"])
             indent = max(len(title) + 2, min(width + 2, 77 - len(reason)))
+            if decision == approval_decision.AI and any(row.get("direct_rm") for _, row in actions[:3]):
+                indent = width + 2
             if reason.startswith("don't start "):
                 indent = min(len(title) + 2, 77 - len(reason))
             line = f"{number}. {title.ljust(indent)}{reason}".rstrip()
