@@ -9,6 +9,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from stay_safe import claude_report, report
+from stay_safe.report import render as report_render
 from stay_safe.short_report import short_lines
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
@@ -26,6 +27,77 @@ def worm_line(prefix):
 
 
 class ShortReport(ConfigCase):
+    # Why: #1972, #1973, #1986
+    def test_saved_approval_actions_fit_both_screens_and_withhold_arguments(self):
+        local = self.project / ".claude/settings.local.json"
+        local.parent.mkdir()
+        data = {"permissions": {"defaultMode": "default"}}
+        home = self.home.as_posix()
+        absolute = "//" + (home[0].lower() + home[2:] if home[1:2] == ":" else home.lstrip("/"))
+        for rule, action in (("Read", "Read your SSH keys"), (f"Read({absolute}/**)", "Read your SSH keys"),
+                             ("Read(//**)", "Read your SSH keys"), ("Bash(xargs *)", "Run any code"),
+                             ("PowerShell(*)", "Run any code"), ("Bash(git clean -fd)", "Delete files"),
+                             ("Bash(git push -f origin violet)", "Publish code"), ("Bash(rsync *)", "Send your files out")):
+            data["permissions"]["allow"] = [rule]
+            local.write_text(json.dumps(data))
+            agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}),
+                       codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
+            for args in (("--agent", "claude"), ()):
+                with self.subTest(rule=rule, args=args):
+                    result = self.scan(*args)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn(action, result.stdout)
+                    self.assertNotIn("violet", result.stdout)
+                    self.assertNotIn(home, result.stdout)
+                    self.assertLessEqual(len(result.stdout.splitlines()), 24)
+                    self.assertLessEqual(max(map(len, result.stdout.splitlines())), 80)
+        local.write_text(json.dumps({"permissions": {"allow": [f"Read({absolute}/violet/**)"]}}))
+        self.assertNotIn("Read your SSH keys", self.scan().stdout)
+
+    # Why: #1986
+    def test_saved_deletion_publication_and_transfer_rows_follow_covered_commands(self):
+        def screen(spec, **extra):
+            data = {"permissions": {"defaultMode": "default", "allow": [f"Bash({spec})"], **extra}}
+            report = claude_report.inspect([self.config(json.dumps(data))])
+            return "\n".join(short_lines([(report, {})])[0])
+        delete, publish, send = "Delete files", "Publish code", "Send your files out"
+        for prefix, titles in (("git reset", [delete]), ("git reset --hard", [delete]), ("git clean", [delete]),
+                               ("git push --force", [publish]), ("git push -f", [publish]),
+                               ("git push --force-with-lease", [publish]), ("rsync", [delete, send])):
+            for end in (" *", ":*"):
+                with self.subTest(prefix=prefix, end=end):
+                    text = screen(prefix + end)
+                    self.assertNotIn("how risky", text)
+                    for title in titles:
+                        self.assertIn(title, text)
+                        for key in ("ask", "deny"):
+                            self.assertNotIn(title, screen(prefix + end, **{key: [f"Bash({prefix} *)"]}))
+        for spec, title in (("git reset --hard", delete), ("git reset --hard HEAD~1", delete),
+                            ("git clean -fd", delete), ("git push origin --force violet", publish),
+                            ("git push --force-with-lease", publish), ("git push -f", publish),
+                            ("rsync -a --delete src/ dst/", delete), ("rsync -a src/ violet:dst/", send)):
+            with self.subTest(spec=spec):
+                self.assertIn(title, screen(spec))
+                self.assertNotIn("violet", screen(spec))
+                self.assertNotIn(title, screen(spec, deny=[f"Bash({spec})"]))
+        for spec in ("git reset --soft", "git clean -n", "git clean -nfd", "git push -f --dry-run",
+                     "rsync -a src/ dst/", "rsync --delete --dry-run src/ dst/", "git reset", "git clean",
+                     "find *", "watch *", "source *", "xargs grep *", "sudo systemctl status *"):
+            with self.subTest(spec=spec):
+                self.assertIn("how risky", screen(spec))
+
+    # Why: #1972, #1973
+    def test_selected_home_and_runner_paths_do_not_identify_the_reader(self):
+        for rule, title in (("Read(//Users/violet/**)", "Read credential files"),
+                            ("Bash(/home/violet/.venv/bin/python *)", "Run any code")):
+            data = {"permissions": {"defaultMode": "default", "allow": [rule]}}
+            report = claude_report.inspect([self.config(json.dumps(data))])
+            text = "\n".join(short_lines([(report, {})])[0])
+            self.assertIn(title, text)
+            self.assertNotIn("your SSH keys", text)
+            for fmt in ("markdown", "html", "json", "sarif"):
+                self.assertNotIn("violet", text + report_render(report, fmt))
+
     # Why: #1914
     def test_github_deletion_does_not_rely_on_unchecked_settings(self):
         rule = "mcp__forge__delete_file"

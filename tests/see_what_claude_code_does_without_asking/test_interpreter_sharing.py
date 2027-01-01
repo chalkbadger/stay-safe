@@ -279,3 +279,36 @@ class InterpreterSharing(SharingCase):
                     report = self.scan(settings(f"Bash({prefix}{suffix})", defaultMode="auto"))
                     self.assertEqual(report["risks"][0]["title"], SHARE)
                     self.assertNotIn("Claude Code drops", render(report))
+
+    # Why: #1973
+    def test_saved_runners_and_blanket_powershell_follow_their_own_blocks(self):
+        prefixes = ("xargs", "sudo", "cmd", "cmd.exe", "powershell.exe", "pwsh", ".venv/bin/python",
+                    ".venv/Scripts/python.exe", "py", "php")
+        rules = [f"Bash({name}{end})" for name in prefixes for end in (" *", ":*")]
+        for rule in [*rules, "PowerShell", "PowerShell(*)"]:
+            with self.subTest(rule=rule):
+                report = self.scan(settings(rule))
+                for fmt in ("markdown", "html", "json", "sarif"):
+                    text = render(report, fmt)
+                    self.assertIn(SHARE, text)
+                    self.assertIn(rule, text)
+                for key in ("ask", "deny"):
+                    block = "PowerShell" if rule.startswith("PowerShell") else rule.replace(":*", " *")
+                    held = self.scan(settings(rule, **{key: [block]}))
+                    self.assertNotIn(SHARE, render(held))
+                    self.assertNotIn("Run any code", "\n".join(short_lines([(held, {})])[0]))
+                if rule.startswith("PowerShell"):
+                    self.assertIn(SHARE, render(self.scan(settings(rule, deny=["Bash"]))))
+
+    # Why: #1973
+    def test_auto_drops_blanket_powershell_and_interpreters_but_keeps_uncertain_runners(self):
+        for rule in ("PowerShell", "PowerShell(*)", "Bash(php *)", "Bash(pwsh:*)", "Bash(cmd.exe *)",
+                     "Bash(cmd *)", "Bash(powershell.exe *)"):
+            with self.subTest(rule=rule):
+                report = self.scan(settings(rule, defaultMode="auto"))
+                self.assertIn("Claude Code drops allow rule 1", render(report))
+                self.assertNotIn(SHARE, render(report))
+                self.assertIn(SHARE, render(self.discovery({}, settings(rule, defaultMode="auto"), {})))
+        for name in ("sudo", "xargs", "py", ".venv/bin/python", ".venv/Scripts/python.exe"):
+            with self.subTest(name=name):
+                self.assertIn(SHARE, render(self.scan(settings(f"Bash({name} *)", defaultMode="auto"))))
