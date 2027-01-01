@@ -23,13 +23,15 @@ class WindowsManagedLimitsTests(WindowsManagedSettingsCase):
                     self.registry["HKCU"] = {KEY: True}
                 markdown, report = self.reports(status=2)
                 gap, = report["inspection_gaps"]
-                self.assertIn(path, gap)
+                label = f"{hive} managed settings"
+                self.assertNotIn(path, markdown)
+                self.assertIn(label, gap)
                 self.assertIn("could not be read", gap)
                 self.assertNotIn("private-registry-error", markdown + gap)
-                self.assertIn(f"`{path}` (`{hive}`): could not be read", markdown)
+                self.assertIn(f"`{label}` (`{hive}`): could not be read", markdown)
                 policy = report["managed_policy"]
                 entry, = (document for document in policy["documents"] if document["source"] == hive)
-                self.assertEqual(entry, {"path": path, "source": hive, "status": "unreadable"})
+                self.assertEqual(entry, {"path": label, "source": hive, "status": "unreadable"})
                 self.assertTrue(policy["uncertain"])
                 self.assertEqual(policy["chosen_sources"], [])
                 self.assertIn("can't tell which source Claude Code uses", markdown)
@@ -58,12 +60,15 @@ class WindowsManagedLimitsTests(WindowsManagedSettingsCase):
     def assert_unreadable_policy(self, path, source, reason, **options):
         markdown, report = self.reports(status=2, **options)
         gap, = report["inspection_gaps"]
-        self.assertIn(f"{path}: {reason}", gap)
-        self.assertIn(f"{path}: {reason}", markdown)
-        self.assertIn(f"`{path}` (`{source}`): could not be read", markdown)
+        self.assertNotIn(str(path), markdown)
+        label = "Managed drop-in folder" if source == "drop-ins" else "managed-settings.json"
+        self.assertIn(label, [row["source"] for row in report["sources"] if row["status"] == "skipped"])
+        self.assertIn(f"{label}: {reason}", gap)
+        self.assertIn(f"{label}: {reason}", markdown)
+        self.assertIn(f"`{label}` (`{source}`): could not be read", markdown)
         policy = report["managed_policy"]
         self.assertTrue(policy["uncertain"])
         self.assertEqual(policy["chosen_sources"], [])
-        self.assertIn({"path": str(path), "source": source, "status": "unreadable"}, policy["documents"])
+        self.assertIn({"path": label, "source": source, "status": "unreadable"}, policy["documents"])
         self.assertNotIn(HKCU_RULE, markdown)
         self.assertNotIn(HKCU_RULE, {risk["rule"] for risk in report["risks"]})

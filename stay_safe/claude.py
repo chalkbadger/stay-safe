@@ -615,7 +615,7 @@ def legacy_windows_policy_present(path, gaps):
     except FileNotFoundError:
         return False
     except OSError:
-        gaps.append(f"{path}: Could not check for a legacy policy file.")
+        gaps.append("Legacy Windows managed settings: Could not check for a legacy policy file.")
         return False
     return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
 

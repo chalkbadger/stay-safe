@@ -1,6 +1,7 @@
 # Unreleased
 
 - The short report flags Claude Code project `SessionStart` commands that may run at startup and points to `--full` for reviewing the branch with hooks off.
+- Claude Code inspection gaps now use the source list’s labels for managed settings. An unreadable drop-in is identified by number without exposing its filename or location.
 
 - The short report counts WebFetch and GitHub merge approvals separately from running code or installing packages, counts overlapping Git publishing actions once and shows how to create and undo a first Claude Code settings file.
 

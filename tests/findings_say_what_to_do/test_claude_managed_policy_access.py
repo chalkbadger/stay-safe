@@ -30,7 +30,8 @@ class ManagedPolicyAdviceTests(ManagedSettingsCase):
                                 for item in block.split("### Claude Code finding ") if MODE_RULE in item]
                 for path in (self.system, self.managed, group_writable, other_writable, linked):
                     with self.subTest(path=path.name):
-                        matching = [finding for finding in findings if f"`{self.system_path(path)}`" in finding[0]]
+                        label = "Managed drop-in 3 (name withheld)" if path == linked else self.system_path(path)
+                        matching = [finding for finding in findings if f"`{label}`" in finding[0]]
                         self.assertEqual(len(matching), 1, matching)
                         (explanation, advice), = matching
                         self.assertIn("Ask your administrator", advice)

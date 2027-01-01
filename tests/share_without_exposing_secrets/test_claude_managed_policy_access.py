@@ -20,6 +20,8 @@ class ManagedPolicyAccessPrivacyTests(ManagedSettingsCase):
                 self.assertEqual(run.returncode, 2, run.stderr)
                 self.assertIn("1 thing not checked", run.stderr)
                 self.assertGreaterEqual(run.stdout.count(MODE_RULE), 4)
-                for path in (self.managed, group_writable, mcp, linked):
+                self.assertNotIn(linked.name, run.stdout)
+                self.assertIn("Managed drop-in 2 (name withheld)", run.stdout)
+                for path in (self.managed, group_writable, mcp):
                     self.assertIn(path.name, run.stdout)
                 self.assertNotIn("private-", run.stdout + run.stderr)
