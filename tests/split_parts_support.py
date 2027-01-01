@@ -266,7 +266,8 @@ def sandbox(file=FILE, other=None):
 
 ENV_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
              "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
-             "that command.")
+             "that command. Codex can keep a helper running after you close it. After you remove a token or "
+             "change this setting, run `codex app-server daemon restart`.")
 
 
 def environment(file=FILE):
