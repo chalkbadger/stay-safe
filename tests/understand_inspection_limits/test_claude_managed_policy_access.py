@@ -27,7 +27,7 @@ class ManagedPolicyLinkTests(ManagedSettingsCase):
             (mcp, outside, True),
         ):
             path.symlink_to(target)
-            public_path = self.system_path(path)
+            public_path = "Managed drop-in 1 (name withheld)" if path == drop_in else path.name
             for fmt in ("json", "markdown"):
                 with self.subTest(path=path.name, target=target, format=fmt):
                     run = self.scan(fmt, access="inventory")

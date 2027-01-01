@@ -24,6 +24,19 @@ def merge_tables(parent, child):
     return merged
 
 
+def proxy_on(data):
+    value = data.get("features", {}).get("network_proxy") if isinstance(data.get("features"), dict) else None
+    return value is True or isinstance(value, dict) and value.get("enabled") is True
+
+
+def keeps_workspace_writes(root, table):
+    if not isinstance(table, dict):
+        return False
+    if root == ":workspace_roots":
+        return "." not in table
+    return bool(table) and all(access in ("deny", "none") for access in table.values())
+
+
 def selected_profile(data):
     if "sandbox_mode" in data or "profile" in data:
         return None
@@ -48,7 +61,8 @@ def selected_profile(data):
     workspace_writes = name == ":workspace"
     for profile in reversed(ancestry):
         filesystem = profile.get("filesystem")
-        if isinstance(filesystem, dict) and any(root in filesystem for root in WORKSPACE_ROOTS):
+        if isinstance(filesystem, dict) and not all(keeps_workspace_writes(root, filesystem[root])
+                                                    for root in WORKSPACE_ROOTS if root in filesystem):
             workspace_writes = False
         resolved = merge_tables(resolved, profile)
     return resolved, workspace_writes

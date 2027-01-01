@@ -39,7 +39,7 @@ class PowerShellRules(ConfigCase):
         return self.selected({"permissions": {"defaultMode": "auto", "allow": allow, **permissions}})
 
     # Why: #699
-    def test_narrow_powershell_rule_warns_and_user_classify_all_shell_or_refuse_clears_it(self):
+    def test_narrow_powershell_rule_warns_user_classify_all_shell_classifies_it_and_refuse_clears_it(self):
         report = self.selected({**PUSH, **ACCEPT})
         risk, = self.peers(report)
         self.assert_warning(risk)
@@ -52,7 +52,10 @@ class PowerShellRules(ConfigCase):
         self.assertIn(ONLY_POWERSHELL, risk["explanation"])
         self.root = self.root / "after"
         self.root.mkdir()
-        self.assertEqual(self.discovered({**PUSH, **ACCEPT, **CLASSIFY}), [])
+        classified, = self.discovered({**PUSH, **ACCEPT, **CLASSIFY})
+        self.assertEqual(classified["title"],
+                         "Messages from other Claude sessions can start PowerShell commands that the classifier checks.")
+        self.assertEqual(classified["decision"], "Another AI decides.")
         self.assertEqual(self.peers(self.selected({**PUSH, "crossSessionInbound": "refuse"})), [])
 
     # Why: #699

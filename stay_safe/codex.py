@@ -7,13 +7,15 @@ import re
 import stat
 import sys
 import unicodedata
+from . import approval_decision
 from . import provenance as inventory
-from . import codex_permissions, mcp_read_only, toml
+from . import codex_permissions, mcp_read_only, selected_file, toml
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
                     PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
 
 MAX_BYTES = 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,79}\Z")
+SELECTED_KIND = "selected file"
 MISSING_SANDBOX = "sandbox_mode is absent; the reader does not infer its effective value."
 CONFIG_READ_ACTION = "Check its permissions and that it is a readable regular file."
 DEFAULT_CONFIG_UNREADABLE = "Default config file could not be read. " + CONFIG_READ_ACTION
@@ -239,6 +241,24 @@ def public_name(value, tool=False):
                and not p.lower().startswith(("sk-", "ghp_", "github_pat_")) for p in pieces)
 
 
+def app_decision(data, default, app, tool, mode):
+    if mode == "approve":
+        return approval_decision.ALREADY_APPROVED
+    if mode != "prompt" or data.get("approval_policy") != "on-request":
+        return approval_decision.UNKNOWN
+    for table in (tool, None, app, default if isinstance(default, dict) else {}, data):
+        if table is None:
+            if app.get("links"):
+                return approval_decision.UNKNOWN
+            continue
+        if "approvals_reviewer" in table:
+            reviewer = table["approvals_reviewer"]
+            if reviewer == "user":
+                return approval_decision.YOU
+            return approval_decision.AI if reviewer in AUTO_REVIEW_VALUES else approval_decision.UNKNOWN
+    return approval_decision.UNKNOWN
+
+
 def app_tool_setting(table, path, key, default, errors):
     if key not in table:
         return default
@@ -384,7 +404,10 @@ def mcp_package(entry, server, catalog):
 
 class Reader:
     def __init__(self, source, workspace=None, *, check_header_credentials=False, suppress_ruled_out=False,
-                 managed_hooks=False, blocked_settings=None, mcp_allowlist=None, legacy_config=False, read_only_catalog=None):
+                 managed_hooks=False, blocked_settings=None, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
+                 selected=None, others=None):
+        self.selected = selected
+        self.others = others
         self.check_header_credentials = check_header_credentials
         self.suppress_ruled_out = suppress_ruled_out
         self.managed_hooks = managed_hooks
@@ -555,6 +578,9 @@ class Reader:
                 facts.update({PROFILE_CREDENTIAL_READS.id: True, "credential_directories": directories})
             if workspace_writes and ordinary_commands_without_prompts:
                 facts[WORKSPACE_WRITES.id] = True
+            network = permissions.get("network")
+            if isinstance(network, dict) and network.get("enabled") is True and not codex_permissions.proxy_on(data):
+                facts["network_access"] = True
             if facts:
                 name = data["default_permissions"]
                 builtin = name if name in codex_permissions.BUILTINS else None
@@ -926,6 +952,10 @@ class Reader:
                 if tool is not None:
                     available = tool_enabled is True and enabled is True
                     self.tool(["apps", name], tool, override, mode, available, available and explicitly_enabled, off_reason)
+                    if available:
+                        config = app["tools"][tool] if isinstance(app.get("tools", {}).get(tool), dict) else {}
+                        self.entries[-1]["facts"]["decision"] = app_decision(
+                            data, default, app, config, override if override is not None else mode or "auto")
                     named = name == "github" and tool == "create_issue"
                     connector = tool == "github.create_issue" and re.fullmatch(r"connector_[0-9a-f]{32}", name)
                     if (named or connector) and override in ("prompt", "approve"):
@@ -1167,6 +1197,16 @@ class Reader:
         self.reviewer(data)
         self.sandbox(data)
         windows = self.windows_read_limits(data)
+        if self.selected is not None and self.workspace is not None:
+            from .disclosure import codex_state
+            home = os.environ.get("HOME")
+            read, network = codex_state(data, self.selected, Path(self.workspace).absolute(),
+                                        Path(home).absolute() if home else None)
+            self.add(["selected_file"], SELECTED_KIND, [], {"selected_read": read, "selected_network": network})
+        if self.others is not None and self.workspace is not None:
+            from .other_projects import KIND, codex_routes
+            self.add(["other_projects"], KIND, [], {"other_routes": codex_routes(
+                data, self.others, Path(self.workspace), os.environ.get("HOME"))})
         approval = next((e for e in self.entries if e["name"] == "approval_policy"), None)
         full_profile = full_access_profile(data)
         full = full_profile or (data.get("sandbox_mode") == "danger-full-access" and "default_permissions" not in data)
@@ -1332,6 +1372,9 @@ def exclude_account_files(read_file):
 
 
 def open_input(path, *, dir_fd=None):
+    selected_file.GUARD.check(path, dir_fd)
+    from .other_projects import FOLDERS
+    FOLDERS.check(path, dir_fd)
     if os.name == "nt":
         from .windows_readers import open_input as open_windows_input
 
@@ -1628,7 +1671,7 @@ def invalid_json_constant(token):
 def read_file(path: Path, source: str, *, discovered=False, workspace=None, check_header_credentials=False,
               coverage=None, suppress_ruled_out=False, managed_hooks=False, discovery_settings=None,
               blocked_settings=None, plugins_pinned=False, mcp_allowlist=None, legacy_config=False, read_only_catalog=None,
-              goal_budgets=None, outcome=None):
+              goal_budgets=None, outcome=None, selected=None, others=None):
     path = Path(path)
     hooks_file = path.name.casefold() == "hooks.json"
     if goal_budgets is not None and not hooks_file:
@@ -1639,7 +1682,7 @@ def read_file(path: Path, source: str, *, discovered=False, workspace=None, chec
     reader = Reader(source, workspace, check_header_credentials=check_header_credentials,
                     suppress_ruled_out=suppress_ruled_out, managed_hooks=managed_hooks,
                     blocked_settings=blocked_settings, mcp_allowlist=mcp_allowlist, legacy_config=legacy_config,
-                    read_only_catalog=read_only_catalog)
+                    read_only_catalog=read_only_catalog, selected=selected, others=others)
     try:
         try:
             data, info, reason = bounded_read(path, open_input, MAX_BYTES, inventory.TOO_LARGE, parse_json=hooks_file)

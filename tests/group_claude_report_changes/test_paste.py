@@ -41,6 +41,76 @@ class Paste(ConfigCase):
         area = section(text, "What to change")
         return json.loads(area.split("```json\n")[1].split("\n```")[0])
 
+    # Why: #1933
+    def test_npm_cache_with_block_and_after_applying_it(self):
+        home = agent_home(self.root, claude="{}")
+        project = home / "project"
+        project.mkdir()
+        (project / ".env").touch()
+        manifest = project / "package.json"
+        manifest.write_text("{}", encoding="utf-8")
+
+        def scan():
+            return run_home(home, "--agent", "claude", cwd=project)
+
+        before = scan()
+        self.assertEqual(before.returncode, 0, before.stderr)
+        block = self.block(before.stdout)
+        self.assertEqual(block["sandbox"], ENABLED)
+        (home / ".claude/settings.json").write_text(json.dumps(block), encoding="utf-8")
+        after = scan()
+        self.assertNotIn("```json", after.stdout)
+        for stage, text in (("before", section(before.stdout, "What to change")), ("after", after.stdout)):
+            line = [row for row in text.splitlines() if "cache=.npm-cache" in row]
+            with self.subTest(stage=stage):
+                self.assertEqual(len(line), 1)
+                for phrase in ("npm install", "writable cache", "project", ".npmrc"):
+                    self.assertIn(phrase, line[0])
+        manifest.unlink()
+        self.assertNotIn("cache=.npm-cache", scan().stdout)
+
+        manifest.write_text("{}", encoding="utf-8")
+        (home / ".claude/settings.json").write_text(json.dumps({"sandbox": SANDBOX}), encoding="utf-8")
+        partial = scan()
+        self.assertEqual(self.block(partial.stdout)["sandbox"], {"filesystem": HOME_ENV})
+        self.assertEqual(partial.stdout.count("cache=.npm-cache"), 1)
+
+    # Why: #1933
+    def test_npm_cache_uses_one_loadable_snapshot(self):
+        npm = {"permissions": {"defaultMode": "default", "allow": ["Bash(npm i:*)"]}}
+        on = {"sandbox": ENABLED}
+        uncertain = {"sandbox": {**ENABLED, "network": {"socksProxyPort": None}}}
+        for files, expected in (([on, npm], 0), ([{**npm, **on}, on], 1),
+                                ([{**npm, **uncertain}], 0)):
+            with self.subTest(expected=expected, count=len(files)):
+                paths = [self.config(json.dumps(data), f"{i}.json") for i, data in enumerate(files)]
+                text = render(inspect(paths))
+                self.assertEqual(text.count("cache=.npm-cache"), expected)
+
+    # Why: #1933
+    def test_npm_cache_follows_loadable_project_override(self):
+        home = agent_home(self.root, claude="{}")
+        project = home / "project"
+        (project / ".claude").mkdir(parents=True)
+        (project / "package.json").write_text("{}", encoding="utf-8")
+
+        def settings(enabled, uncertain=False):
+            sandbox = {**ENABLED, "enabled": enabled}
+            if uncertain:
+                sandbox["network"] = {"socksProxyPort": None}
+            return json.dumps({"permissions": {"defaultMode": "default"}, "sandbox": sandbox})
+
+        for enabled in (True, False):
+            (home / ".claude/settings.json").write_text(settings(not enabled), encoding="utf-8")
+            for uncertain in (False, True):
+                with self.subTest(enabled=enabled, uncertain=uncertain):
+                    path = project / ".claude/settings.json"
+                    path.write_text(settings(enabled, uncertain), encoding="utf-8")
+                    text = run_home(home, "--agent", "claude", cwd=project).stdout
+                    self.assertEqual("may not load" in text, uncertain)
+                    expected = not enabled if uncertain else enabled
+                    self.assertEqual(text.count("cache=.npm-cache"), int(expected))
+
     # Why: #1718
     def test_merge_auto_and_rescan(self):
         fixture = ROOT / "tests/report_size_fixtures/cc-auto.json"

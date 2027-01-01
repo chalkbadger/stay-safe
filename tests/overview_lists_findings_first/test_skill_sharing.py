@@ -134,7 +134,7 @@ class SkillSharing(SkillCase):
             runs = discover_runs(args, ["claude"], check_launcher=False)
         return "\n".join(short_lines(runs)[0]), render_all(runs, "markdown")
 
-    # Why: #466
+    # Why: #466, #1906
     def test_skill_approvals_keep_the_saved_actions_without_a_false_clear(self):
         for action, rules in (
                 ("Run any code", ("Bash", "Bash(*)", "Bash(node *)", "Bash(python3:*)", "Bash(env python3 *)",
@@ -159,7 +159,9 @@ class SkillSharing(SkillCase):
                     self.configure(defaultMode="default")
                     self.grant(self.skill, rule)
                     short, full = self.screens()
-                    self.assertRegex(short, re.escape(action) + r" +a skill approves it while in use(?:\n|$)")
+                    reason = {"Bash(curl *)": "skill in use: curl", "Bash(wget *)": "skill in use: wget",
+                              "Bash(gh api *)": "skill in use: GitHub CLI"}.get(rule, "a skill approves it while in use")
+                    self.assertRegex(short, re.escape(action) + " +" + re.escape(reason) + r"(?:\n|$)")
                     self.assertNotIn("We didn't find anything risky", short)
                     self.assertNotIn("None of stay-safe's rules matched", full)
                     self.assertNotIn("0 findings, 0 things not checked", full)
@@ -167,7 +169,7 @@ class SkillSharing(SkillCase):
                         self.assertNotIn(marker, short + full)
                     for key in ("ask", "deny"):
                         self.configure(defaultMode="default", **{key: [rule]})
-                        self.assertNotIn("a skill approves", self.screens()[0])
+                        self.assertNotIn(reason, self.screens()[0])
 
     # Why: #466
     def test_push_skill_keeps_settings_actions_and_adds_evidence_to_existing_path(self):
@@ -214,3 +216,85 @@ class SkillSharing(SkillCase):
                 if saved == ["Bash(node *)"]:
                     self.assertIn(SHARE, text)
                     self.assertNotIn("git push (arguments withheld)", note)
+
+    # Why: #1874
+    def test_skill_edit_and_duration_follow_the_grant_once(self):
+        private = self.personal.parent.with_name("sk-private-canary") / "SKILL.md"
+        private.parent.mkdir()
+        for path, grant, location, label in (
+                (self.skill, "Bash(git push *)", ".claude/skills/demo/SKILL.md", "Bash(git push *)"),
+                (private, "[WebFetch, Bash(git push private-target)]", "name withheld", "git push (arguments withheld)"),
+                (self.personal, "\n  - WebFetch\n  - Bash(node *)\n  - Bash(git push *)\n  - Bash(rm *)",
+                 "~/.claude/skills/sample/SKILL.md", "Bash(git push *)")):
+            self.grant(path, grant)
+            for key, raw in self.reports().items():
+                with self.subTest(grant=grant, key=key):
+                    text = " ".join(re.sub("<[^>]+>", "", unescape(raw)).replace("`", "").split())
+                    self.assertIn(location, text)
+                    self.assertIn(label, text)
+                    self.assertNotIn("private-target", text)
+                    self.assertNotIn("sk-private-canary", text)
+                    self.assertEqual(text.count("In the main conversation, skill approvals clear when you send "
+                                                "a message after the turn that uses the skill ends."), 1)
+                    self.assertEqual(text.count("Narrow or remove allowed-tools in the skill file"), 1)
+                    self.assertNotIn("applies only during the turn", text)
+            path.unlink()
+
+    # Why: #1874
+    def test_skill_edit_leaves_independent_saved_approval(self):
+        push = "Bash(git push *)"
+        for saved in ([], [push]):
+            self.configure(defaultMode="default", allow=saved)
+            self.grant(self.skill, push)
+            short, full = self.screens()
+            self.assertIn("Publish code", short)
+            self.assertIn("Narrow or remove `allowed-tools`", full)
+            self.skill.write_text("---\nname: demo\n---\nPlain text.\n", encoding="utf-8")
+            short, full = self.screens()
+            self.assertEqual("Publish code" in short, bool(saved))
+            self.assertEqual("settings-1:permissions.allow.1" in full, bool(saved))
+            self.assertNotIn("allowed-tools", short + full)
+
+    # Why: #1874
+    def test_unreliable_rules_cannot_close_skill_approvals(self):
+        push = "Bash(git push *)"
+        for grant in ("WebFetch Bash(node *)", "WebFetch Bash(node *) " + push):
+            self.grant(self.skill, grant)
+            for kind, state in (("ask", ASK_PUSH), ("deny", DENY_PUSH)):
+                for invalid in (False, True):
+                    with self.subTest(grant=grant, kind=kind, invalid=invalid):
+                        data = {"permissions": {"defaultMode": "default", kind: [push]}}
+                        if invalid:
+                            data["cleanupPeriodDays"] = None
+                        self.settings.write_text(json.dumps(data), encoding="utf-8")
+                        short, full = self.screens()
+                        self.assertIn(SHARE, full)
+                        self.assertEqual("Publish code" in short, invalid and push in grant)
+                        self.assertEqual(full.count(state), int(not invalid))
+                        self.assertEqual("cleanupPeriodDays" in full, invalid)
+                        self.assertIn("Narrow or remove `allowed-tools`", full)
+
+        self.grant(self.skill, "Bash(node *) Bash(git push *)")
+        self.settings.write_text(json.dumps({"cleanupPeriodDays": None, "permissions": {
+            "defaultMode": "default", "allow": ["Bash(curl *)"]}}), encoding="utf-8")
+        risks = json.loads(self.reports()[1, "json"])["risks"]
+        finding, = [risk for risk in risks if risk.get("title") == SHARE]
+        self.assertIn("`Bash(curl *)` at `settings-1:permissions.allow.1`", finding["explanation"])
+        self.assertIn("couldn't fully check settings-1 for sharing", finding["explanation"])
+
+    # Why: #1874
+    def test_skill_edit_tracks_remaining_actions(self):
+        push, run = "Bash(git push *)", "Bash(node *)"
+        both = f"{push} {run}"
+        for grant, blocked, publish, execute in (
+                (push, [], True, False), (run, [], False, True), (both, [], True, True),
+                (both, [push], False, True), (both, [run], True, False), (both, [push, run], False, False)):
+            with self.subTest(grant=grant, blocked=blocked):
+                self.grant(self.skill, grant)
+                self.configure(defaultMode="default", deny=blocked)
+                short, full = self.screens()
+                self.assertEqual("Publish code" in short, publish)
+                self.assertEqual("Run any code" in short, execute)
+                self.assertEqual(SHARE in full, execute)
+                self.assertEqual("Narrow or remove allowed-tools" in short, publish or execute)
+                self.assertEqual(full.count("Narrow or remove `allowed-tools`"), int(publish or execute))
