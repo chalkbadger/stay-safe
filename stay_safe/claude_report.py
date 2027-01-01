@@ -1900,7 +1900,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         PLACE, compact_project_finding, compact_project_title, compact_scheduled_launch, count, finding_evidence,
         group_markdown_launches, group_mcp_warnings, launch_source_links, launch_access_markdown, launch_markdown,
         launch_markdown_heading, launch_overview_note, local_setup_lines, made_by,
-        mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered,
+        mcp_server_tests_markdown, mcp_server_withholding_markdown, mcp_warning_details, ordered, server_warning,
         overview_label, separate_launch_rows, shared_launch_guidance, shares_numbered_launch_guidance, summary_line, titled_lead,
     )
     stories = {} if stories is None else stories
@@ -2178,6 +2178,9 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
                 step = step.removeprefix(f"*What to do:* {shortcut}\n\n").replace(" " + shortcut, "")
             shortcut_shown = True
         lead = titled_lead(title, lead)
+        if "_server_warnings" in risk:
+            lead, step = server_warning(risk, lead, step)
+            title = overview_label(risk, title)
         if risk is not representative:
             approval_rows.extend([footer] if "_web_group" in risk else filter(None, (lead, step, footer)))
             if risk is approvals[id(representative)][-1]:

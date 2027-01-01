@@ -28,7 +28,10 @@ class ServerWarning(ConfigCase):
                     f'args={json.dumps(args)}', self.home / ".codex/config.toml")
 
     def scan(self, *args):
-        result = subprocess.run([sys.executable, "-B", "-m", "stay_safe", *args], cwd=self.project,
+        command = ["-m", "stay_safe"]
+        if "--save" in args:
+            command = ["-c", "import sys; sys.stdout.isatty = lambda: True; from stay_safe.cli import main; sys.exit(main())"]
+        result = subprocess.run([sys.executable, "-B", *command, *args], cwd=self.project,
                                 env={"HOME": str(self.home), "USERPROFILE": str(self.home), "PATH": os.defpath,
                                      "STAY_SAFE_TEST_NO_NETWORK": "1", "PYTHONPATH": fixture_pythonpath(self.source)},
                                 capture_output=True, text=True, timeout=hang_guard())
@@ -42,7 +45,9 @@ class ServerWarning(ConfigCase):
         for args in (("--agent", "claude"), ("--agent", "codex"), ()):
             with self.subTest(args=args):
                 if not args:
-                    self.config("{}", self.home / ".claude/settings.json")
+                    rules = ["Bash(curl *)", "Bash(gh api *)", "Bash(python3 *)", "Bash(git push *)", "Bash(npm publish *)"]
+                    self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": rules}}),
+                                self.home / ".claude/settings.json")
                 text = self.scan(*args)
                 self.assertIn("Zotero MCP server may still be compromised. Stop it. See --full.", text.partition("1. ")[0])
                 self.assertNotIn("didn't find anything risky", text)
@@ -58,18 +63,35 @@ class ServerWarning(ConfigCase):
                                        ("awslabs.mysql-mcp-server==1.1.7", "A MariaDB comment could carry a write",
                                         "Upgrade to 1.1.8 or later.")):
             self.servers(package)
+            if package.startswith("awslabs"):
+                self.assertNotIn("Warning:", self.scan())
             terminal = self.scan("--full", "--save")
             html = (self.source / "stay-safe-report.html").read_text(encoding="utf-8")
             for fmt, text in (("terminal", terminal), ("markdown", self.scan("--format", "markdown")), ("html", html)):
                 for field, change in (("mcpServers.books", "disabledMcpjsonServers"), ("mcp_servers.books", "enabled = false")):
                     with self.subTest(package=package, fmt=fmt, field=field):
-                        blocks = re.split(r"### |<h3 |## Your setup|<h2 ", text)
+                        blocks = re.split(r"### |<h3 |## Your setup|<h2 |\n(?=(?:Claude Code |Codex )?[Ff]inding \d+\n)", text)
                         block, = [part for part in blocks if "configured_program" in part and field in part]
                         self.assertIn(title, block[:180])
                         self.assertIn(action, block)
                         self.assertIn(change, block)
                         self.assertNotIn("Keep it", block)
                         self.assertNotIn("private-argument", text)
+
+    # Why: #1982
+    def test_same_name_in_two_snapshots_keeps_separate_advice(self):
+        self.servers("zotero-mcp-server==0.18.1")
+        first = self.home / ".codex/config.toml"
+        second = self.config(first.read_text().replace("0.18.1", "0.18.2"))
+        args = ("--agent", "codex", "--config", str(first), "--config", str(second))
+        self.assertIn("Zotero MCP server may still be compromised", self.scan(*args))
+        blocks = self.scan(*args, "--full").split("### Finding ")
+        affected, other = [part for part in blocks if "configured_program" in part and "mcp_servers.books" in part]
+        self.assertIn("config-1:mcp_servers.books", affected)
+        self.assertIn(STOP, affected)
+        self.assertIn("config-2:mcp_servers.books", other)
+        self.assertIn("Keep it if you use tools", other)
+        self.assertNotIn(STOP, other)
 
     # Why: #1982
     def test_unknown_and_unaffected_keep_generic_finding(self):

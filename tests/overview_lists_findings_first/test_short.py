@@ -1473,7 +1473,7 @@ class ShortReport(ConfigCase):
                                  rules[:2] if combined else rules)
                 self.assertEqual(text.count("A hijacked agent could reach other people through your account."), 1)
 
-    # Why: #1507
+    # Why: #1507, #1982
     def test_runner_prefixes_and_controls_follow_the_full_approval_warning(self):
         prefixes = ("python", "python3", "node", "ruby", "perl", "bash", "sh", "zsh", "python3 -c", "python3 -m",
                     "/usr/bin/python3", "python3.11", "npx", "uvx", "uv run", "deno", "bun", "node -e", "bunx", "pnpm dlx")
@@ -1488,7 +1488,9 @@ class ShortReport(ConfigCase):
                     self.assertEqual("Run any code" in "\n".join(lines), key == "allow")
                     self.assertEqual(bool(targets), key == "allow")
         quiet = {"permissions": {"defaultMode": "default", "allow": ["Bash(git status)", "Bash(ls *)"]}}
-        self.assertIn("We didn't find anything risky", self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout)
+        text = self.scan("--agent", "claude", "--config", str(self.config(json.dumps(quiet)))).stdout
+        self.assertIn("Commands covered by allow rule 1. See --full.", text)
+        self.assertNotIn("risky", text)
 
     # Why: #1507
     def test_approval_modes_mcp_and_unread_user_settings_never_get_a_false_clear(self):
@@ -1727,7 +1729,7 @@ class ShortReport(ConfigCase):
         self.assertNotRegex(text, "violet|didn't find")
         self.check_warning_screen(text)
 
-    # Why: #1507, #1878
+    # Why: #1507, #1878, #1982
     def test_unrated_approvals_alone_mixed_covered_and_read_only(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir()
@@ -1750,8 +1752,10 @@ class ShortReport(ConfigCase):
                     self.assertIn("Not checked: 1.", held)
                     self.assertNotIn(clear, held)
         self.assertIn("We can't rate 5 broad approvals.", report(unknown))
-        for controls in ([], ["Bash(git status)", "Bash(ls *)"]):
-            self.assertTrue(report(controls).startswith(clear))
+        self.assertTrue(report([]).startswith(clear))
+        controls = report(["Bash(git status)", "Bash(ls *)"])
+        self.assertTrue(controls.startswith("Commands covered by allow rule 1. See --full."))
+        self.assertNotIn("risky", controls)
         mixed = report(["Bash(sudo *)", "Bash(xargs *)", "Bash(python3 *)", "Bash(git status)"])
         self.assertIn("We can't rate 2 other broad approvals.", mixed)
         self.assertIn("Run any code", mixed)
@@ -2199,7 +2203,7 @@ class ShortReport(ConfigCase):
                 self.assertNotIn("private-", text)
                 self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
-    # Why: #1865
+    # Why: #1865, #1982
     def test_project_launch_routes_name_the_location_and_setting_without_changing_actions(self):
         self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}',
                                codex='approval_policy="never"\nsandbox_mode="danger-full-access"\n')
@@ -2220,8 +2224,13 @@ class ShortReport(ConfigCase):
                 self.assertEqual((before.returncode, after.returncode), (0, 0))
                 routing, marker, actions = after.stdout.partition("before you start Claude and Codex here.")
                 self.assertTrue(marker, after.stdout)
-                clear = "We didn't find anything risky that your agent can do without asking.\n"
-                self.assertEqual(actions.strip(), before.stdout.removeprefix(clear).strip())
+                if args == ("--agent", "claude"):
+                    self.assertIn("1 finding: Line 2 of `Makefile`. See --full.", before.stdout)
+                    self.assertIn("Also found: 1 finding in Claude Code settings.", actions)
+                    actions, before_text = actions.strip().partition("\n")[2], before.stdout.partition("\n")[2]
+                else:
+                    before_text = before.stdout
+                self.assertEqual(actions.strip(), before_text.strip())
                 self.check_warning_screen(after.stdout)
                 for expected in ("Script 1 in package.json: ANTHROPIC_BASE_URL",
                                  "Line 2 of Makefile: OPENAI_BASE_URL",
