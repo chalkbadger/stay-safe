@@ -7,6 +7,7 @@ import re
 import stat
 import sys
 import unicodedata
+from . import approval_decision
 from . import provenance as inventory
 from . import codex_permissions, mcp_read_only, selected_file, toml
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
@@ -238,6 +239,24 @@ def public_name(value, tool=False):
     pieces = value.split("/") if tool else [value]
     return all(bool(NAME.fullmatch(p)) and p not in {".", ".."}
                and not p.lower().startswith(("sk-", "ghp_", "github_pat_")) for p in pieces)
+
+
+def app_decision(data, default, app, tool, mode):
+    if mode == "approve":
+        return approval_decision.ALREADY_APPROVED
+    if mode != "prompt" or data.get("approval_policy") != "on-request":
+        return approval_decision.UNKNOWN
+    for table in (tool, None, app, default if isinstance(default, dict) else {}, data):
+        if table is None:
+            if app.get("links"):
+                return approval_decision.UNKNOWN
+            continue
+        if "approvals_reviewer" in table:
+            reviewer = table["approvals_reviewer"]
+            if reviewer == "user":
+                return approval_decision.YOU
+            return approval_decision.AI if reviewer in AUTO_REVIEW_VALUES else approval_decision.UNKNOWN
+    return approval_decision.UNKNOWN
 
 
 def app_tool_setting(table, path, key, default, errors):
@@ -933,6 +952,10 @@ class Reader:
                 if tool is not None:
                     available = tool_enabled is True and enabled is True
                     self.tool(["apps", name], tool, override, mode, available, available and explicitly_enabled, off_reason)
+                    if available:
+                        config = app["tools"][tool] if isinstance(app.get("tools", {}).get(tool), dict) else {}
+                        self.entries[-1]["facts"]["decision"] = app_decision(
+                            data, default, app, config, override if override is not None else mode or "auto")
                     named = name == "github" and tool == "create_issue"
                     connector = tool == "github.create_issue" and re.fullmatch(r"connector_[0-9a-f]{32}", name)
                     if (named or connector) and override in ("prompt", "approve"):

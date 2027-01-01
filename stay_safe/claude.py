@@ -617,7 +617,7 @@ def legacy_windows_policy_present(path, gaps):
     except FileNotFoundError:
         return False
     except OSError:
-        gaps.append(f"{path}: Could not check for a legacy policy file.")
+        gaps.append("Legacy Windows managed settings: Could not check for a legacy policy file.")
         return False
     return stat.S_ISREG(mode) or stat.S_ISLNK(mode)
 
@@ -3007,6 +3007,10 @@ def mcp_matchable(matcher):
     return not isinstance(parsed, set) or any(name.startswith("mcp__") for name in parsed)
 
 
+def name_digest(name):
+    return hashlib.sha256(name.encode("utf-8")).hexdigest()
+
+
 def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
     kind = handler["type"]
     if "if" not in handler:
@@ -3024,6 +3028,9 @@ def handler_record(event, group, position, handler, bad, matcher_bad, matcher):
             "continue_on_block": handler.get("continueOnBlock") is True, "zero_ending": zero_ending(handler),
             "on_failure": handler.get("onFailure") if handler.get("onFailure") in ("continue", "block") else None,
             "mcp_match": mcp_matchable(matcher),
+            "mcp_names": sorted(name_digest(name) for name in parsed if name.startswith("mcp__"))
+            if isinstance(parsed := parse_matcher(matcher), set) else None,
+            "receives": sorted(matcher_coverage(matcher, "Bash", "Read", "Edit", "Write", "WebFetch", "Agent")),
             **({"bash_match": parse_matcher(matcher) is None or bool(matcher_coverage(matcher, "Bash"))}
                if event == "PermissionRequest" else {}),
             "edit_if_may_skip_write": edit_if_may_skip_write(event, matcher, handler),
