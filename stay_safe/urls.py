@@ -10,5 +10,5 @@ def split_url(url):
         literal = re.fullmatch(r"\[([^\[\]]+)\](?::[0-9]*)?", hostport)
         if not literal:
             raise ValueError
-        ipaddress.IPv6Address(literal.group(1))
+        ipaddress.IPv6Address(literal[1])
     return parts
