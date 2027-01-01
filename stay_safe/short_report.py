@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup, message_text, other_projects, selected_file
+from . import approval_decision, claude, claude_startup, financial_services, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_instruction_state import TITLE as INSTRUCTION_STATE
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
@@ -339,6 +339,8 @@ def action_list(runs):
         claude = report["harness"] == HARNESS
         agent = "Claude" if claude else "Codex"
         prefix = f"{agent}: " if len(runs) > 1 else ""
+        for title, state in report.get("_github_controls", ()):
+            qualified[prefix + title, state] = None
         for state in report.get("_connector_issues", ()):
             qualified[prefix + "github.create_issue", f"{state}, service identity not checked"] = None
         issues = report.get("_github_issues", {})
@@ -591,6 +593,13 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
+    notifications = [risk for report, _ in runs if report["harness"] == "Codex"
+                     for risk in report["risks"]
+                     if risk["rule"] == "configured_program" and risk["entry"].endswith(":notify")]
+    if notifications:
+        lines.extend(["When a turn ends, the local `notify` program can receive your messages for",
+                      "that turn and Codex’s final reply. We can’t tell if it forwards them."])
+        total -= len(notifications)
     uncertain = any(report.get("_uncertain_mode") for report, _ in runs)
     if uncertain:
         lines.append("We can't tell which mode Claude Code will use.")
@@ -758,6 +767,8 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             else:
                 row += "  " + detail
         lines.append(row)
+    if not startup and (names := financial_services.combined(report for report, _ in runs)):
+        lines.extend(screen_rows(financial_services.line(names)))
     if helpers and not startup:
         lines.extend(helper_lines(runs))
     return lines, targets, routes, bool(sandboxes)

@@ -10,6 +10,8 @@
 
 - The short report counts WebFetch and GitHub merge approvals separately from running code or installing packages, counts overlapping Git publishing actions once and shows how to create and undo a first Claude Code settings file.
 
+- Claude Code reports now distinguish GitHub repository file deletion from local deletion and package installation. Moving the GitHub rule to ask or deny keeps the configured prompt or block visible.
+
 - When Claude Code may skip settings, the report names the file and setting to fix before rescanning. It warns when a project file could hide risks and leaves the decision open if only a rule in that file blocks an action.
 - Claude Code sharing warnings now say when `git push` asks first or a deny rule blocks it as written. The full report keeps that detail when another approval could still let code reach others through your account.
 - Claude Code reports now connect a broad `psql` approval to `DATABASE_URL` in the same settings context. Whether the database accepts changes remains unknown.
@@ -18,7 +20,9 @@
 - In Claude Code auto mode, the full report now says who decides before subagents start and workflows run, and where to check Claude Code spending. The short report shows the same lines when it has room.
 - When an `Edit` rule protects `~/.claude/CLAUDE.md` in auto or bypass mode, Claude Code reports show whether the Edit tool asks you or is blocked, naming the rule at its settings file in the full report. Bash commands outside the sandbox keep their own warnings.
 - Claude Code reports now point to the skill file where you can narrow or remove `allowed-tools` and explain when the approval clears.
+- The short report now shows when a local Codex `notify` program can receive your messages for the turn and the final reply.
 - Codex reports now show who answers requests to leave the sandbox, which commands can run without a request, and how to check the current session with `/status`.
+- When an enabled MCP server in the Claude Code or Codex settings Stay Safe reads uses the documented address or package of a listed financial service, such as Stripe or Mercury, the report names the service in one line and says Stay Safe hasn't checked what it can do with your money. To check a Codex project's `.codex/config.toml`, select it with `--config`. Findings, counts and the exit status don't change.
 - A Codex permission profile that only adds entries under `:workspace_roots` now keeps the workspace-write finding.
 - `--records FILE` checks one project file without opening it. For each agent, reports say whether it could read the file, whether command network access could send it out, and who decides.
 - With `--records`, Claude Code scans show how a selected file could leave in Gmail text or GitHub comments and replies. Blocking one tool leaves the others visible.
@@ -26,6 +30,7 @@
 - The short report counts a Codex app tool as preapproved only when its approval policy supports that. The full report still flags enabled tools that can change or delete data.
 
 - Claude Code’s short report names the remaining ways to send files through curl, wget or the GitHub CLI when you restrict one approval.
+- Claude Code’s full report explains that the scan checks only certain phrases for requests to run programs without review. It labels recognized requests as program instructions.
 - Claude Code findings and actions now say who decides each approval: already approved, another AI (auto mode), blocked by a deny rule, you (an ask rule), or that a hook before the tool call leaves it open, naming the hook. With `autoMode.classifyAllShell` on, the warning about messages from other sessions stays and says the classifier checks those commands. Named Codex app tools report the answer for `approve` and for prompts from the tool, app, `apps._default` or top-level reviewer.
 - When a Codex permission profile still lets commands read `~/.ssh` or `~/.aws`, the first screen names which folder.
 - `--other-project ../NAME` checks folders beside the project without opening them. For each agent, reports say whether commands, and for Claude Code its file tools, could read each one, and how to close the routes still open.

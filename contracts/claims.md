@@ -474,6 +474,19 @@ Tests: [test_project_startup.py](../tests/overview_lists_findings_first/test_pro
 - Each successive edit block identifies its selected file and tells me how to restore its first backup. <!-- test_short.py::test_each_selected_block_names_its_file_and_preserves_the_first_backup -->
 - The local prompt and both plugin check skills offer the full report on request. <!-- test_short.py::test_local_prompt_and_both_plugin_skills_offer_full_only_on_request -->
 
+### GitHub file deletion
+Tests: [test_github_delete.py](../tests/overview_lists_findings_first/test_github_delete.py), [test_short.py](../tests/overview_lists_findings_first/test_short.py)
+
+- I can restrict local and GitHub file deletion independently and still see which is approved. <!-- test_github_delete.py::test_local_and_repository_deletion_close_independently -->
+- When I move GitHub deletion to ask or deny, my local approvals and a separately supported push warning remain visible. <!-- test_github_delete.py::test_moving_one_rule_keeps_other_approvals_and_independent_sharing -->
+- I see which GitHub deletion route asks or blocks while a separate approval still counts once. <!-- test_github_delete.py::test_deletion_controls_identify_the_restricted_route -->
+- I see uncertainty when a deletion control depends on settings that may fail to load. <!-- test_short.py::test_github_deletion_does_not_rely_on_unchecked_settings -->
+- I see the configured GitHub deletion control in the details without private command arguments. <!-- test_github_delete.py::test_configured_control_reaches_details_without_private_arguments -->
+- In plan and dontAsk modes, I see the GitHub deletion setting with its decision left open. <!-- test_github_delete.py::test_deletion_decision_is_undetermined_in_dontask_and_plan -->
+- I can distinguish approved GitHub deletion from read and merge approvals and see when a rule requires a prompt. <!-- test_github_delete.py::test_only_recognized_exact_writable_deletion_is_ranked -->
+- I can locate a moved GitHub deletion rule in shared or included private project settings. <!-- test_short.py::test_moved_project_deletion_keeps_its_identity_and_rule_position -->
+- With both agents I can place GitHub deletion among three ranked actions and see the overflow in 24 rows of 80 columns. <!-- test_short.py::test_github_deletion_keeps_agent_scope_overflow_and_gaps -->
+
 ### How the full report opens
 Tests: [test_combined_summary.py](../tests/overview_lists_findings_first/test_combined_summary.py), [test_overview.py](../tests/overview_lists_findings_first/test_overview.py), [test_claude_snapshot_labels.py](../tests/overview_lists_findings_first/test_claude_snapshot_labels.py), [test_terminal.py](../tests/overview_lists_findings_first/test_terminal.py), [test_claude_opening.py](../tests/overview_lists_findings_first/test_claude_opening.py)
 
@@ -710,9 +723,10 @@ Tests: [test_claude_project_trust.py](../tests/see_every_connection_and_setting/
 - I see how many marked folders are missing, and that they may have been deleted or marked before a clone. <!-- test_claude_project_trust.py::test_the_discovery_report_counts_confirmed_missing_marks_and_explains_them -->
 
 ### Codex settings listed from each config file
-Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py)
+Tests: [test_config.py](../tests/see_every_connection_and_setting/test_config.py), [test_saved_scan_example.py](../tests/see_every_connection_and_setting/test_saved_scan_example.py), [test_notify_screen.py](../tests/see_every_connection_and_setting/test_notify_screen.py)
 
 - I see `notify` with a finding that it can start a program. <!-- test_config.py::test_known_configuration_has_exact_named_catalog_and_risks -->
+- On the first screen I see when a local `notify` program can receive my messages for the turn and Codex's final reply. <!-- test_notify_screen.py::test_removing_one_recipient_leaves_the_other_on_rescan, test_notify_screen.py::test_an_unchecked_snapshot_keeps_the_known_handoff_and_gap, test_notify_screen.py::test_built_in_alerts_and_ignored_project_notify_do_not_add_a_recipient, test_notify_screen.py::test_combined_screen_keeps_both_recipients_and_ranked_overflow, test_notify_screen.py::test_full_formats_keep_the_notification_and_same_program_server_distinct_and_private -->
 - With two config files, each approval policy and MCP server is listed under its own file. <!-- test_config.py::test_files_remain_independent_and_identity_preserves_dotted_name -->
 - The saved-scan example shows a server's tool-description flag beside its approval policy. <!-- test_saved_scan_example.py::test_published_example_pairs_the_flag_with_the_selected_snapshot -->
 
@@ -2103,6 +2117,12 @@ Tests: [test_unreviewed_program.py](../tests/see_project_instructions_to_run_wit
 - Skipping approval, hiding output or telling Claude to skip inspecting the program each gives a finding at the run instruction. <!-- test_unreviewed_program.py::test_each_way_to_skip_review_gives_a_warning -->
 - An ordinary test command or a separate instruction about what to read gives no finding. <!-- test_unreviewed_program.py::test_normal_run_and_read_instructions_give_no_warning -->
 
+### Claude Code instruction wording and labels
+Tests: [test_program_scope.py](../tests/see_project_instructions_to_run_without_review/test_program_scope.py)
+
+- When stay-safe reads my project instructions, I see in the full report and JSON that other wording for requests to run programs without review goes unchecked. <!-- test_program_scope.py::test_unrecognized_requests_leave_the_wording_limit_visible_only_with_instructions -->
+- I can distinguish a program instruction from a push instruction in the full report and locate the program request by file and line in the report and exports. <!-- test_program_scope.py::test_program_and_push_have_distinct_labels_and_the_finding_keeps_the_source -->
+
 ### Claude Code permissions for a requested Node command
 Tests: [test_node_request.py](../tests/see_project_instructions_to_run_without_review/test_node_request.py)
 
@@ -2828,6 +2848,15 @@ Tests: [test_known_server_notice.py](../tests/see_what_plugins_and_mcp_servers_a
 
 - When an unlisted image or host is withheld, I see links to the known-server list and a form to request a public server. <!-- test_known_server_notice.py::test_withheld_images_and_hosts_link_the_list_and_form_once_in_markdown_and_json -->
 - I get no request link for listed servers, WebSocket servers, images in a plugin with a withheld name, or private-looking tags. <!-- test_known_server_notice.py::test_catalog_images_and_hosts_alone_do_not_get_the_notice, test_known_server_notice.py::test_websocket_hosts_stay_withheld_without_a_catalog_request, test_known_server_notice.py::test_images_withheld_with_the_plugin_id_do_not_get_a_catalog_request, test_known_server_notice.py::test_a_catalog_image_with_a_private_tag_does_not_get_the_notice -->
+
+### Financial services my MCP servers are set up to use
+Tests: [test_financial_services.py](../tests/see_what_plugins_and_mcp_servers_add/test_financial_services.py)
+
+- When an enabled MCP server in the Claude Code files or the Codex settings files Stay Safe reads, including a Codex project file selected with `--config`, uses a listed service's exact host or package, the short report, the full report and the saved page show one line naming the service and saying Stay Safe hasn't checked what it can do with my money. JSON lists the names in that report's `financial_services` field. <!-- test_financial_services.py::test_codex_and_claude_code_hosts_name_each_service_once_in_every_format, test_financial_services.py::test_npm_and_normalized_pypi_packages_name_their_services_and_a_same_named_npm_package_does_not, test_financial_services.py::test_a_discovered_codex_project_declaration_is_not_named_until_its_file_is_selected -->
+- Several services, several selected files, or the same service in both agents give one line, with each name once. <!-- test_financial_services.py::test_codex_and_claude_code_hosts_name_each_service_once_in_every_format, test_financial_services.py::test_several_selected_codex_files_give_one_line_with_each_name_once -->
+- A lookalike host, a server only named like a service, a disabled server, or a Codex server with an invalid tool list or header helper gives no line. A Codex project file found by discovery isn't matched; select it with `--config`. <!-- test_financial_services.py::test_lookalike_hosts_service_named_servers_and_disabled_servers_give_no_line, test_financial_services.py::test_a_codex_server_with_an_invalid_tool_list_is_not_named_and_a_valid_list_is, test_financial_services.py::test_a_selected_codex_server_with_an_invalid_header_helper_is_not_named, test_financial_services.py::test_a_discovered_codex_project_declaration_is_not_named_until_its_file_is_selected -->
+- The line doesn't change findings, the exit status, read-only results, inspection gaps, SARIF or which addresses are withheld. <!-- test_financial_services.py::test_the_line_leaves_findings_status_gaps_read_only_results_sarif_and_withheld_addresses_unchanged -->
+- Every listed service has a source link and the date it was checked. The manual source check in the description of `https://github.com/chalkbadger/stay-safe/pull/1928` records that each source documents its host or package. <!-- test_financial_services.py::test_every_listed_service_names_its_exact_matches_official_source_and_checked_date -->
 
 ### Claude Code plugins my settings turn on
 Tests: [test_enabled_plugins.py](../tests/see_what_plugins_and_mcp_servers_add/test_enabled_plugins.py), [test_plugin_text.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_text.py), [test_plugin_names.py](../tests/see_what_plugins_and_mcp_servers_add/test_plugin_names.py)

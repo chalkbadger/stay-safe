@@ -7,7 +7,7 @@ from . import approval_decision as answers
 from . import claude_env, claude_web, disclosure, message_text, other_projects
 from .selected_file import absolute
 from .save import quote_path
-from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_instruction_state, claude_launcher, claude_skills, claude_startup, mcp_advisories, mcp_read_only, mcp_read_only_warnings
+from . import chalkbadger_data, claude, claude_asks, claude_decisions, claude_instruction_state, claude_launcher, claude_skills, claude_startup, financial_services, mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .claude import (
     AUTO_ELIGIBLE, DOTTED, AUTO_APPROVAL_UNSET, AUTO_MODE_GAP, BUILT_IN_MCP, COLON_TEXT, DISABLE_AUTO_GAP,
     GLOBAL_CONFIG_SOURCE, hook_notes, install_records, LOCAL_MCP_SOURCE, MCP_FILE, McpCoverage,
@@ -570,6 +570,14 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     covered_approvals = set() if cloud or (discovered and unread_settings_source) else claude_asks.covered_approvals(
         permission_readers, managed_readers, source_scopes, discovered_files, entries, resolution, excluded,
         settings_that_may_not_load, release)
+    from .claude_web import deletion_controls, deletion_route, describe_deletion_controls
+    controls = []
+    if discovered and mcp_names:
+        templates, _ = github_servers(entries)
+        readers = list(managed_readers.values())
+        if not (resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
+            readers.extend(permission_readers.values())
+        controls = deletion_controls(readers, {server for server, _ in templates.values()}, settings_that_may_not_load)
     program_matches = claude_asks.instruction_matches(
         instructions, permission_readers, source_scopes, resolution, excluded, settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
@@ -1478,10 +1486,22 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     for risk in risks:
         if risk["rule"] != "approved_mcp_tools":
             continue
-        allowance = by_id[risk["entry"]]["facts"]["mcp_allow"]
-        if allowance["server"] in recognized and allowance["tool"] in GITHUB_ACTIONS:
-            risk["_github_action"] = GITHUB_ACTIONS[allowance["tool"]]
+        facts = by_id[risk["entry"]]["facts"]
+        allowance = facts["mcp_allow"]
+        server, tool = allowance["server"], allowance["tool"]
+        if facts["mcp_delete"]:
+            server, tool = facts["mcp_allow_name"], "delete_file"
+        if server in recognized and tool in GITHUB_ACTIONS:
+            if facts["mcp_delete"]:
+                risk["_github_route"] = deletion_route(server, recognized, allowance["server"] is None, risk["entry"])
+            risk["_github_action"] = GITHUB_ACTIONS[tool]
             risk["_unchecked_rule"] = any(item[3] == "unchecked" for item in allowance["competing"])
+    if controls:
+        readable = {key: reader for key, reader in permission_readers.items() if key not in settings_that_may_not_load}
+        layers, permissions, _ = permission_layers(readable, source_scopes, resolution)
+        all_layers, all_permissions, _ = permission_layers(permission_readers, source_scopes, resolution)
+        controls = describe_deletion_controls(controls, permissions, layers, all_permissions, all_layers,
+                                              recognized, eligible, resolution, entries, local_unread)
     files = discovered_files or {}
     unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
     if PROJECT_FOLDER_GAP in gaps:
@@ -1646,6 +1666,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_skill_actions": skill_actions,
             "_skill_file": skill_grants[0][0] if len(skill_grants) == 1 else None,
             "_skill_commands": skill_commands,
+            "_github_controls": controls,
             "_skill_note": skill_note,
             "_implicit_auto": implicit_auto,
             "_uncertain_mode": uncertain_mode,
@@ -1697,6 +1718,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                         if entry["kind"] != "sandbox reads"],
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, revision),
+            **financial_services.report_field(entries),
             "_source_scopes": source_scopes,
             "_skill_labels": {entry["source"]: entry["facts"]["skill"] for entry in skill_entries},
             "_user_settings_location": user_settings_location,
@@ -1793,7 +1815,7 @@ def qualify_settings_load(risk, entry, uncertain_sources):
 
 
 def append_finding_explanation(risk, settings_file_read, cloud):
-    if "_web_group" in risk:
+    if "_web_group" in risk or answers.UNKNOWN in risk.get("_github_limits", ""):
         return
     rule = risk["rule"]
     if rule in (INSTRUCTED_PUSHES.id, INSTRUCTED_DATABASE.id, INSTRUCTED_ENV_READS.id,
@@ -2356,6 +2378,7 @@ def markdown(report, files=None, *, launch_context=None, share_script_allowance=
         lines += [f"**{kind} file {where}**", *entries, ""]
     if not groups:
         lines += ["stay-safe found no settings to list.", ""]
+    lines.extend(financial_services.markdown_lines(report, stories))
     lines.extend(mcp_server_withholding_markdown(report))
     lines.extend(mcp_server_tests_markdown(report))
     if report.get("managed_policy"):
