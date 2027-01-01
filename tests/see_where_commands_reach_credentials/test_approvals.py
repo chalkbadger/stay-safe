@@ -274,3 +274,114 @@ class ClaudeSavedCredentials(ConfigCase):
                     "ssh -p 2222 host", "sshpass -p", "curl -H 'X-Trace: ordinary'", "client --token $(cat f)"]
         rows = inspect([self.config(settings([bash(c) for c in controls]))])["risks"]
         self.assertEqual([r["entry"] for r in rows if "credential" in r["explanation"]], [])
+
+    # Why: #1974
+    def test_embedded_logins_and_mysql_paths_require_literal_values(self):
+        for form in ('Bash(DB_PASSWORD={} npm start)', 'Bash(ssh web "DB_PASSWORD={} npm start")',
+                     "PowerShell($env:API_KEY='{}'; node app.js)", "PowerShell($env:API_KEY = '{}')",
+                     'Bash(curl -d "username=me&password={}" http://localhost:3000/login)',
+                     'Bash("C:/Program Files/MySQL/bin/mysql.exe" -u root -p{})',
+                     r'Bash("C:\Program Files\MySQL\mysql.exe" -p{})', 'Bash(mysql.exe -p{})',
+                     'Bash(tool --api-key {})', 'Bash(tool --api-key={})',
+                     """Bash(ssh host "env SERVICE_SECRET='{}' run")""",
+                     r'Bash(tool \; send "token={}&other=ok")'):
+            with self.subTest(form=form):
+                rules = [form.format(v) for v in (VALUE, "$DB_PASSWORD", "<password>", "your-password", "***", "", "%KEY%")]
+                self.assertEqual(warned(inspect([self.config(settings(rules))])), [LOCATION + "1"])
+        quiet = ["grep password= app.conf", "cat password=reset.md", 'cat "password=reset.md"', "cat ./password=reset.md",
+                 'tool --token "$TOKEN"', """curl -d '{"password":""}'""", "echo 'prefix APP_TOKEN=plain'",
+                 'echo "DB_PASSWORD=plain"', "ssh.exe -p2222", "notmysql.exe -pplain", "mysql.exe -p plain",
+                 "tool -- --api-key=plain", "tool --api-key-file path", "tool -- --api-key plain", "tool --api-key --help"]
+        self.assertEqual(warned(inspect([self.config(settings([bash(c) for c in quiet]))])), [])
+        expressions = [bash(r'python3 -c "print(\"DB_PASSWORD=\" + secrets.token_hex(16))"'),
+                       'PowerShell($env:API_TOKEN = [System.Environment]::GetEnvironmentVariable("API_TOKEN", "User"))',
+                       bash('node -e "const token=await auth.signIn()"'), bash('print("ADMIN_API_KEY=", repr(x))'),
+                       bash('tool token=([^&]+)'), bash('dbPassword := ""')]
+        literals = ["PowerShell($env:API_TOKEN = 'await')", """Bash(ssh web "DB_PASSWORD='auth.signIn()' run")""",
+                    """Bash(ssh web "DB_PASSWORD='+' run")""", "PowerShell($env:API_TOKEN = '[System.Environment]::value')"]
+        self.assertEqual(warned(inspect([self.config(settings(expressions + literals))])),
+                         [LOCATION + str(i) for i in range(7, 11)])
+
+    # Why: #1974
+    def test_storage_warning_keeps_both_positions_across_modes_without_granting_powershell(self):
+        rules = ["PowerShell(Get-Date)", "PowerShell($env:API_KEY='orchid-value'; node app.js)",
+                 'Bash(ssh web "DB_PASSWORD=orchid-value npm start")']
+        for mode in ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"):
+            with self.subTest(mode=mode):
+                report = inspect([self.config(settings(rules, defaultMode=mode, deny=["Bash"]))])
+                self.assertCountEqual(warned(report), [LOCATION + "2", LOCATION + "3"])
+                self.assertTrue(any("PowerShell" in gap for gap in report["inspection_gaps"]))
+                row, = [r for r in report["risks"] if r["entry"] == LOCATION + "2" and r["rule"] == "saved_approval"]
+                self.assertIn("tool: PowerShell", row["configured_evidence"])
+                self.assertNotIn("decision", row)
+                self.assertNotRegex(json.dumps(row), "Bash|skip prompts|without asking|blocked by deny|orchid-value")
+
+    # Why: #1974
+    def test_private_rule_text_stays_out_of_each_output_and_errors(self):
+        path = self.config(settings(["PowerShell($env:API_KEY='orchid-value'; private-script)",
+                                     'Bash(ssh private-host "DB_PASSWORD=fern-value private-command")']))
+        checkout = copy_checkout(self.root / "checkout")
+        for fmt in ("plain", "markdown", "json", "sarif", "save"):
+            with self.subTest(fmt=fmt):
+                args = ["--agent", "claude", "--config", str(path)]
+                if fmt == "plain":
+                    terminal, errors = io.StringIO(), io.StringIO()
+                    with patch.object(terminal, "isatty", return_value=True), redirect_stdout(terminal), redirect_stderr(errors):
+                        self.assertEqual(main(["--full", *args]), 2)
+                    output, extra = terminal.getvalue(), errors.getvalue()
+                else:
+                    options = ("--save",) if fmt == "save" else ("--format", fmt)
+                    run = run_checkout(checkout, *args, *options, cwd=checkout)
+                    self.assertEqual(run.returncode, 2)
+                    output = (checkout / REPORT).read_text(encoding="utf-8") if fmt == "save" else run.stdout
+                    extra = run.stdout + run.stderr
+                self.assertNotRegex(output + extra, "orchid|fern-value|private-script|private-host|private-command|DB_PASSWORD|env:API_KEY")
+                self.assertNotIn("Commands covered by allow rule 1", output)
+                for number in (1, 2):
+                    self.assertIn(f"Rule {number} in permissions.allow may contain a credential", output)
+
+    # Why: #1974
+    def test_long_malformed_approval_finishes_and_finds_a_later_field(self):
+        command = "tool '" + ("_" * 120000) + " " + ("token=?" * 12000) + ("token=&" * 12000) + "password=orchid-value"
+        path = self.config(settings([bash(command)]))
+        run = run_home(self.root, "--agent", "claude", "--config", str(path), "--format", "json")
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+        self.assertNotIn("orchid", run.stdout)
+        self.assertEqual(warned(json.loads(run.stdout)), [LOCATION + "1"])
+
+    # Why: #1974
+    def test_discovery_keeps_user_project_and_managed_storage_positions(self):
+        import sys
+        from stay_safe import claude
+        from stay_safe.report import render
+        rules = ["PowerShell(Get-Date)", "PowerShell($env:API_KEY='orchid-value')",
+                 'Bash(ssh web "DB_PASSWORD=fern-value npm start")']
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                          {"permissions": {"allow": rules}})
+        paths = [self.config(settings(rules), name) for name in ("user.json", "project.json")]
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            report = inspect(paths, discovered=True, scopes=["user", "project"],
+                             discovered_files={"settings-1": "user", "settings-2": "project"})
+            managed = inspect([self.config(settings([]), "empty.json")], discovered=True, scopes=["user"],
+                              discovered_files={"settings-1": "user"})
+        self.assertIn("managed-policy-1: permissions.allow contains PowerShell rules; "
+                      "only the peer-message check evaluates what they allow.", managed["inspection_gaps"])
+        self.assertCountEqual(warned(managed), ["managed-policy-1:permissions.allow.2", "managed-policy-1:permissions.allow.3"])
+        self.assertCountEqual(warned(report), [f"{source}:permissions.allow.{number}"
+                                               for source in ("settings-1", "settings-2", "managed-policy-1")
+                                               for number in (2, 3)])
+        text = render(report, "markdown")
+        self.assertIn("managed-settings.json", text)
+        self.assertNotRegex(text, "orchid-value|fern-value")
+
+    # Why: #1974
+    def test_redirected_and_escaped_passwords_warn_but_a_format_slot_stays_quiet(self):
+        commands = ['echo "DB_PASSWORD=blue-harbor-42" > .env', 'tool "password=%s"',
+                    r'tool \"Password=blue-harbor-42\"', 'printf "password=%s" "$VALUE" > .env',
+                    'printf "password=blue-harbor-42" > .env', 'printf "password=blue-harbor-42"',
+                    'echo "DB_PASSWORD=blue-harbor-42"', 'printf "password=%s" "$VALUE"',
+                    'echo "DB_PASSWORD=blue-harbor-42 > .env"', "printf 'password=blue-harbor-42 > .env'"]
+        self.assertEqual(warned(inspect([self.config(settings([bash(c) for c in commands]))])),
+                         [LOCATION + "1", LOCATION + "3", LOCATION + "5"])

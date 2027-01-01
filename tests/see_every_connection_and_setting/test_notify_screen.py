@@ -88,7 +88,7 @@ class NotifyScreen(ConfigCase):
         self.assertLessEqual(len(text.splitlines()), 24, text)
         self.assertLessEqual(max(map(len, text.splitlines())), 80)
 
-    # Why: #1918
+    # Why: #1918, #1975
     def test_full_formats_keep_the_notification_and_same_program_server_distinct_and_private(self):
         path = self.config(GATEWAY + NOTIFY + BASE + SERVER.format("/hidden-program"))
         report = inspect([path])
@@ -108,4 +108,5 @@ class NotifyScreen(ConfigCase):
                 text = self.screen("--config", str(path))
                 self.assertEqual(text.count("`notify`"), int(bool(setting)), text)
                 self.assertEqual(text.count(PAYLOAD), int(bool(setting)), text)
-                self.assertIn("Also found: 3 findings in Codex settings.", text)
+                self.assertIn("Also found: 2 findings in Codex settings.", text)
+                self.assertEqual(text.splitlines().count("Codex may use tools without asking if their server calls them safe. See --full."), 1)

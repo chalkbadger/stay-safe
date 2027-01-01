@@ -537,7 +537,7 @@ class ClaudeSettingsTests(ConfigCase):
     # Why: #419, #1502
     def test_file_tool_allowances_are_named_under_not_checked(self):
         home = agent_home(self.root)
-        for rule in ("Read", "Write(private-rule-marker/**)", "Edit"):
+        for rule in ("Read(./private-rule-marker/**)", "Write(private-rule-marker/**)", "Edit"):
             with self.subTest(rule=rule):
                 path = self.config(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule]}}))
                 args = ("--agent", "claude", "--config", str(path), "--format")
@@ -572,7 +572,6 @@ class ClaudeSettingsTests(ConfigCase):
             f"settings-1: Rule 1 in permissions.allow {text}",
             f"settings-1: Rule 2 in permissions.allow {text}",
             "settings-1: Rule 4 in permissions.allow was not checked (Read).",
-            "settings-1: Rule 8 in permissions.allow was not checked (Read).",
             f"settings-1: Rule 10 in permissions.allow {text}",
             "settings-1: Rule 11 in permissions.allow cannot be blank.",
             "settings-1: Rule 12 in permissions.allow must use Tool or Tool(specifier).",
@@ -581,7 +580,7 @@ class ClaudeSettingsTests(ConfigCase):
         ])
         self.assertCountEqual([r["entry"] for r in report["risks"]],
                               ["settings-1:permissions.allow.3", "settings-1:permissions.allow.6",
-                               "settings-1:permissions.allow.7", "settings-1:permissions.allow.9"])
+                               "settings-1:permissions.allow.7", "settings-1:permissions.allow.8", "settings-1:permissions.allow.9"])
         ordered = [f"Rules 1, 2 and 10 {text}", "Rule 11 cannot be blank.", "Rule 12 must use Tool or Tool(specifier)."]
         offsets = [markdown.stdout.index(line) for line in ordered]
         self.assertEqual(offsets, sorted(offsets))
