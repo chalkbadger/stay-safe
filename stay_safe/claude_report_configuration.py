@@ -717,13 +717,14 @@ def managed_mode_words(causes, is_folder, *, folder_action="could add or replace
     return cause, effect, advice
 
 
-def managed_access_risk(folder, path, causes, is_folder):
-    label = managed_path_label(path)
+def managed_access_risk(folder, path, causes, is_folder, labels):
     if claude.MANAGED_LINK_OUTSIDE in causes:
+        label = labels[path]
         cause = "is a symbolic link whose text does not show it stays inside the system folder"
         effect = "Claude Code reads policy through the link when the target is available."
         advice = "Ask your administrator to replace the link with a file in the system folder."
     else:
+        label = managed_path_label(path)
         cause, effect, advice = managed_mode_words(causes, is_folder)
     entry = "mode" if path == folder / claude.MANAGED_SETTINGS_FILE else label
     return {"rule": MANAGED_SETTINGS_MODE.id,
@@ -759,7 +760,7 @@ MANAGED_BASH_AUTO_APPROVAL = "autoAllowBashIfSandboxed"
 MANAGED_SANDBOX_SWITCHES = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands", MANAGED_BASH_AUTO_APPROVAL)
 
 
-def managed_settings_readers(resolution, readers_by_source, scopes, hosted, checked_reads):
+def managed_settings_readers(resolution, readers_by_source, scopes, hosted, checked_reads, labels):
     from .claude_web import approvals, FETCH, managed_path_rules, web_command
     if resolution.uncertain:
         return {}, None
@@ -791,7 +792,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                     if key == MANAGED_BASH_AUTO_APPROVAL:
                         managed_approval_path = path
                         if not isinstance(sandbox[key], bool):
-                            reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{path}: sandbox.{key}"))
+                            reader.gaps.add(INVALID_BOOLEAN_GAP.format(label=f"{labels[document.path]}: sandbox.{key}"))
                         continue
                     value = reader.boolean(sandbox, key, None, f"sandbox.{key}")
                     if value is not None:
@@ -849,19 +850,20 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                     or any(rule in supplemental for _, rule in approvals(document.data))):
                 for entry in reader.entries:
                     entry["configured_in"] = path
-                readers[path] = reader
+                readers[document.path] = reader
     return readers, managed_approval_path
 
 
-def managed_policy_report(documents, resolution, gaps):
+def managed_policy_report(documents, resolution, gaps, labels):
     shown = []
     chosen_types = {kind for source in resolution.chosen for kind in source.label.split(" + ")}
     for document in documents:
-        path = managed_path_label(document.path)
+        label = labels[document.path]
         if document.gap:
-            gaps.append(f"{path}: {document.gap}")
+            gaps.append(f"{label}: {document.gap}")
         if document.source == claude.MANAGED_MCP_SOURCE:
             continue
+        path = label if document.gap else managed_path_label(document.path)
         record = {"source": document.source, "path": path, "status": document.status}
         if not document.gap:
             locks = document.data
@@ -869,14 +871,14 @@ def managed_policy_report(documents, resolution, gaps):
             if hooks is not None:
                 record[claude.MANAGED_HOOKS] = hooks
             elif claude.MANAGED_HOOKS in locks:
-                gaps.append(f"{path}: {claude.MANAGED_HOOKS} must be true or false.")
+                gaps.append(f"{label}: {claude.MANAGED_HOOKS} must be true or false.")
             if document.source in chosen_types:
                 permission_lock = locks.get(claude.MANAGED_PERMISSION_RULES)
                 if permission_lock is not None and claude.managed_boolean(permission_lock) is None:
-                    gaps.append(f"{path}: {claude.MANAGED_PERMISSION_RULES} must be true or false.")
+                    gaps.append(f"{label}: {claude.MANAGED_PERMISSION_RULES} must be true or false.")
                 permissions = document.data.get("permissions")
                 if isinstance(permissions, dict):
-                    gaps.extend(f"{path}: {message}" for message in managed_permission_gaps(permissions))
+                    gaps.extend(f"{label}: {message}" for message in managed_permission_gaps(permissions))
         shown.append(record)
     if not shown:
         return {}
