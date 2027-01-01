@@ -591,6 +591,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         instructions, permission_readers, source_scopes, resolution, excluded, settings_that_may_not_load, release)
     usage_sources = {entry["source"] for entry in entries
                      if entry["name"] == "permissions.defaultMode" and entry["observations"] == ["auto"]}
+    python_limits = claude_decisions.project_python_limits(
+        permission_readers, source_scopes, resolution, discovered, settings_that_may_not_load)
     push_denies = {source: reader.push_denies for source, reader in permission_readers.items()}
     for source, reader in permission_readers.items():
         if not discovered:
@@ -944,7 +946,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     if PROJECT_FOLDER_GAP in gaps:
         unread.append(".claude/settings.json")
     claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered,
-                                      settings_that_may_not_load, unread, hosted or cloud, release)
+                                      settings_that_may_not_load, unread, hosted or cloud, release, python_limits)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
