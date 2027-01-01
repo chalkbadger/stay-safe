@@ -1,5 +1,6 @@
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from itertools import combinations
 import json
@@ -15,6 +16,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "report_size_fixtures"
 AGENTS = {"cc": "claude", "codex": "codex"}
+SCREEN = "first screen"
+OUTPUTS = ("markdown", "json", "sarif", SCREEN)
 METRICS = (
     "Characters", "Findings", "Not checked items", "Repeated sentences",
     "Near-duplicate sentence pairs",
@@ -44,8 +47,10 @@ def scan(checkout, fixture, output_format, env):
     else:
         command = [sys.executable, "-m", "stay_safe", "--config", str(fixture)]
         cwd = checkout
+        if agent == "codex":
+            command.append("--check-header-credentials")
     result = subprocess.run(
-        [*command, "--agent", agent, "--format", output_format],
+        [*command, "--agent", agent, *(() if output_format == SCREEN else ("--format", output_format))],
         cwd=cwd, env=env, capture_output=True, encoding="utf-8",
     )
     if result.returncode < 0 or not result.stdout.strip():
@@ -101,7 +106,8 @@ def measure(checkout, fixture, *, statuses=None):
             shutil.copytree(fixture, project)
             subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, env=env, check=True)
             fixture = project
-        scans = {name: scan(checkout, fixture, name, env) for name in ("markdown", "json", "sarif")}
+        with ThreadPoolExecutor(len(OUTPUTS)) as pool:
+            scans = dict(zip(OUTPUTS, pool.map(lambda name: scan(checkout, fixture, name, env), OUTPUTS)))
         if statuses is not None:
             statuses.update({name: result.returncode for name, result in scans.items()})
         markdown = scans["markdown"].stdout
@@ -118,7 +124,7 @@ def measure(checkout, fixture, *, statuses=None):
     )
     markdown = re.sub(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )",
                       "Made by stay-safe", markdown, flags=re.MULTILINE)
-    return metrics, (markdown, report, sarif)
+    return metrics, (markdown, report, sarif, scans[SCREEN].stdout)
 
 
 def measure_all(checkout, fixtures):
@@ -205,16 +211,16 @@ def report_changes(base, head, *, base_risks=(), head_risks=()):
 
 def print_report_changes(base, head):
     print("\n**Exit statuses**\n")
-    for fixture, (_, _, _, statuses) in head.items():
-        previous = base[fixture][3]
+    for fixture, (*_, statuses) in head.items():
+        previous = base[fixture][-1]
         codes = [f"{name} exit status {old} to {statuses[name]}" if old != statuses[name]
                  else f"{name} exit status {old}" for name, old in previous.items()]
         print(f"- {fixture}: " + ", ".join(codes))
     if head == base:
         print("\nNo report text changed on the fixtures.")
         return
-    for fixture, (markdown, report, sarif, _) in head.items():
-        base_markdown, base_report, base_sarif, _ = base[fixture]
+    for fixture, (markdown, report, sarif, screen, _) in head.items():
+        base_markdown, base_report, base_sarif, base_screen, _ = base[fixture]
         changes = []
         if markdown != base_markdown:
             changes.extend(report_changes(base_markdown, markdown,
@@ -225,6 +231,8 @@ def print_report_changes(base, head):
             changes.append("- JSON output changed.")
         if sarif != base_sarif:
             changes.append("- SARIF output changed.")
+        if screen != base_screen:
+            changes.append("- First screen changed.")
         if changes:
             print(f"\n### {fixture}\n")
             print("\n".join(changes))
@@ -237,7 +245,11 @@ def main():
                         help="fail when any fixture has more repeated sentences than at --base")
     parser.add_argument("--require-release-note", action="store_true",
                         help="require a new bullet in release-notes/unreleased.md for report or exit status changes")
+    parser.add_argument("--require-same-reports", action="store_true",
+                        help="fail when any report, first screen or exit status differs from --base, as for a change that only moves code")
     args = parser.parse_args()
+    if args.require_same_reports and not args.base:
+        parser.error("--require-same-reports requires --base")
     if args.require_release_note and not args.base:
         parser.error("--require-release-note requires --base")
     if args.fail_on_repeat_increase and not args.base:
@@ -267,6 +279,8 @@ def main():
     if base_reports is not None:
         print_report_changes(base_reports, head_reports)
         failures = []
+        if args.require_same_reports and head_reports != base_reports:
+            failures.append("Reports, first screens or exit statuses changed. See the changes above.")
         if args.require_release_note and head_reports != base_reports and not bullets(ROOT) - notes:
             failures.append("Reports or exit statuses changed. Add a new bullet to release-notes/unreleased.md.")
         if args.fail_on_repeat_increase:

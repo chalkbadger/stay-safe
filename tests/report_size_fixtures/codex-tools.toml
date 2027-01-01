@@ -1,0 +1,25 @@
+approval_policy = "on-request"
+sandbox_mode = "read-only"
+model_provider = "example"
+
+[model_providers.example]
+name = "Example"
+base_url = "https://gateway.example.test/v1"
+
+[shell_environment_policy]
+inherit = "all"
+
+[apps._default]
+destructive_enabled = true
+default_tools_approval_mode = "approve"
+
+[mcp_servers.notes]
+url = "https://notes.example.test/mcp"
+default_tools_approval_mode = "approve"
+
+[mcp_servers.notes.http_headers]
+Authorization = "Bearer example-not-a-real-token"
+
+[mcp_servers.kubernetes]
+command = "npx"
+args = ["-y", "kubernetes-mcp-server@latest", "--read-only"]

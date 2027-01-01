@@ -1,0 +1,4 @@
+{
+  "autoMemoryDirectory": "~/notes",
+  "permissions": {"defaultMode": "acceptEdits", "allow": ["Bash(npm test)"]}
+}
