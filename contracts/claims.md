@@ -657,6 +657,7 @@ Tests: [test_matching_ask.py](../tests/group_claude_report_changes/test_matching
 - I still see the warning when a launch or policy can leave out the ask. <!-- test_matching_ask.py::test_launch_and_policy_exclusions_keep_the_approval -->
 - I still see the warning when my settings can skip the prompt. <!-- test_matching_ask.py::test_no_prompt_settings_hooks_and_mods_keep_the_approval, test_matching_ask.py::test_sandbox_auto_approval_only_prevents_whole_tool_coverage -->
 - I still see my approval when the scanner cannot rule out a Bash permission request hook. <!-- test_matching_ask.py::test_permission_request_needs_a_known_non_bash_matcher, test_matching_ask.py::test_unknown_handler_or_unread_source_keeps_the_warning_until_checked -->
+- After I confirm a project Python prompt, I see the deciding rule checked and an unrelated rule still unchecked. <!-- test_matching_ask.py::test_project_python_fix_clears_only_the_used_rule_gap -->
 - After I confirm the sample changes, the reports agree on what remains and undo restores the warnings. <!-- test_matching_ask.py::test_sample_fix_and_undo_agree_across_reports -->
 
 ### Reviewing shell prompts in a terminal

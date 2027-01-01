@@ -30,6 +30,39 @@ class MatchingAsk(FixCase):
                          [] if covered else [source + ":permissions.allow.1"])
         self.assertEqual(any("Rule 1 in permissions.ask" in gap for gap in report["inspection_gaps"]), not covered)
 
+    # Why: #1973
+    @skipUnless(sys.platform in ("linux", "darwin"), "atomic exchange")
+    def test_project_python_fix_clears_only_the_used_rule_gap(self):
+        for program in (".venv/bin/python", "./venv/bin/python3", "venv/Scripts/python.exe"):
+            rule = f"Bash({program} *)"
+            self.write(self.settings, rule)
+            code, text = self.command("yes\n")
+            self.assertEqual(json.loads(self.settings.read_text())["permissions"]["ask"], [rule])
+            with self.subTest(program=program, stage="fix"):
+                self.assertIn("Now:    0 of those 1", text)
+                self.assertNotIn("Not checked:", text)
+                self.assertEqual(code, 0)
+            with self.subTest(program=program, stage="rescan"):
+                report = self.scan()
+                grant, = self.findings_for_rule(report, "saved_approval")
+                self.assertEqual(grant["decision"], "You decide.")
+                self.assertEqual(report["inspection_gaps"], [])
+                self.assertNotIn("Run any code", self.command(args=[])[1])
+            for key in ("ask", "deny"):
+                with self.subTest(program=program, key=key):
+                    other = "Bash(./venv/Scripts/python *)"
+                    self.settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule],
+                                                                          key: [rule, other]}}))
+                    report = self.scan()
+                    self.assertEqual(report["inspection_gaps"], [f"settings-1: Rule 2 in permissions.{key} was not checked."])
+                    grant, = self.findings_for_rule(report, "saved_approval")
+                    self.assertEqual(grant["decision"], "You decide." if key == "ask" else "Blocked.")
+                    self.assertNotIn("Run any code", self.command(args=[])[1])
+            with self.subTest(program=program, stage="deny takes precedence"):
+                self.settings.write_text(json.dumps({"permissions": {"defaultMode": "default", "allow": [rule],
+                                                                      "ask": [rule], "deny": [rule]}}))
+                self.assertEqual(self.scan()["inspection_gaps"], ["settings-1: Rule 1 in permissions.ask was not checked."])
+
     # Why: #1859
     def test_equal_prefixes_clear_only_their_warning_and_gap(self):
         for mode in ("default", "manual", "acceptEdits", "plan", "auto", "bypassPermissions"):
