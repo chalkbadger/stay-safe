@@ -176,19 +176,24 @@ class CodexWorkspaceWritesTests(ConfigCase, ReportRuns):
                 report = json.loads(self.run_cli(*args, "--format", "json").stdout)
                 self.assert_no_finding(report, RULE)
 
-    # Why: #1297
-    def test_workspace_root_entries_on_either_profile_keep_the_gap_without_the_finding(self):
+    # Why: #1297, #1908
+    def test_workspace_root_entries_on_either_profile_keep_the_gap_and_writes_only_when_merged(self):
         inherited = CREDENTIAL_SAFE.replace('extends = ":workspace"', 'extends = "base"')
         inherited += '\n[permissions.base]\nextends = ":workspace"\n[permissions.base.filesystem]\n'
-        for profile in (CREDENTIAL_SAFE + '":workspace_roots" = "read"\n',
-                        inherited + '":workspace_roots" = { "private" = "deny" }\n',
-                        inherited + '":project_roots" = { "private" = "deny" }\n'):
+        for profile, writes in ((CREDENTIAL_SAFE + '":workspace_roots" = "read"\n', False),
+                                (inherited + '":workspace_roots" = { "private" = "deny" }\n', True),
+                                (inherited + '":project_roots" = { "private" = "deny" }\n', True),
+                                (inherited + '":workspace_roots" = { "." = "read", "private" = "deny" }\n', False),
+                                (inherited + '":project_roots" = { "private" = "read" }\n', False)):
             with self.subTest(profile=profile):
                 args = ("--agent", "codex", "--config", str(self.config(profile)))
                 markdown = self.run_cli(*args, "--format", "markdown")
-                self.assertNotIn(RULE, markdown.stdout)
+                self.assertEqual(RULE in markdown.stdout, writes)
                 item, = [item for item in gap_items(markdown.stdout) if "Not checked: your permission profiles." in item]
                 self.assertIn("workspace roots", item)
                 report = json.loads(self.run_cli(*args, "--format", "json").stdout)
-                self.assert_no_finding(report, RULE)
+                if writes:
+                    self.assert_finding(report, RULE, "config-1:default_permissions")
+                else:
+                    self.assert_no_finding(report, RULE)
                 self.assertTrue(any("workspace roots" in gap for gap in report["inspection_gaps"]))

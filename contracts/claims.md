@@ -25,6 +25,7 @@
 ### Check specific settings
 
 - [Find where commands can reach your credentials](#see_where_commands_reach_credentials-i-see-where-commands-can-reach-my-credentials-without-the-report-showing-them)
+- [See whether a file you select could be read and sent out](#see_if_a_selected_file_could_leave-i-can-select-one-project-file-and-see-whether-each-agent-could-read-it-and-send-it-out-by-command)
 - [See what Claude Code can do without asking](#see_what_claude_code_does_without_asking-i-see-what-claude-code-can-do-without-asking-me-including-in-auto-mode)
 - [See how messages from other Claude Code sessions reach me](#see_how_other_sessions_reach_claude-i-see-what-claude-code-does-with-messages-from-my-other-sessions)
 - [Find Claude Code instruction files above my project](#see_instructions_above_my_claude_project-i-see-which-instruction-files-above-my-project-can-reach-claude-code-sessions-started-in-it)
@@ -1509,6 +1510,22 @@ Tests: [test_status.py](../tests/see_where_commands_reach_credentials/test_statu
 
 - Codex commands that supply AWS, gateway or telemetry credentials are listed under Not checked, with advice to check I trust them. <!-- test_status.py::test_aws_credentials_name_each_unchecked_command, test_status.py::test_gateway_and_otel_helpers_name_unchecked_commands -->
 
+## [see_if_a_selected_file_could_leave] I can select one project file and see whether each agent could read it and send it out by command.
+Issue: https://github.com/chalkbadger/stay-safe/issues/1908
+Tests: [tests/see_if_a_selected_file_could_leave/](../tests/see_if_a_selected_file_could_leave/)
+
+### Read and send steps for one selected file
+Tests: [test_selected_file.py](../tests/see_if_a_selected_file_could_leave/test_selected_file.py)
+
+- I name one project-relative file with `--records`. A path that isn't one, a link on the path, or a selection with no project root stops with a fixed message that doesn't repeat it, as do a scan input I also select and a Codex workspace that isn't the folder Claude Code runs in. <!-- test_selected_file.py::test_records_option_refuses_bad_paths_with_fixed_messages, test_selected_file.py::test_a_selected_scan_input_stays_unopened, test_selected_file.py::test_separate_project_roots_are_refused -->
+- For each agent, I see whether it could read the selected file, whether command network access could send it, and who decides. When both are open, one finding says how to close either. A prompt isn't a block. <!-- test_selected_file.py::test_claude_rows_say_read_send_and_who_decides_for_this_snapshot, test_selected_file.py::test_codex_rows_say_read_send_and_who_decides_for_this_snapshot -->
+- A rule or setting stay-safe can't place leaves that step not decided and listed under Not checked. <!-- test_selected_file.py::test_claude_rows_say_read_send_and_who_decides_for_this_snapshot, test_selected_file.py::test_codex_rows_say_read_send_and_who_decides_for_this_snapshot -->
+- An inactive workspace-write network switch never supplies the send step. A permission profile's `network.enabled` gives the network warning unless the network proxy decides. <!-- test_selected_file.py::test_inactive_workspace_network_switch_never_supplies_the_send_step, test_selected_file.py::test_profile_network_switch_reports_network_access_unless_the_proxy_decides -->
+- After I close either step and rescan, the finding is gone and that step reads blocked. <!-- test_selected_file.py::test_closing_either_step_removes_the_combined_finding_and_rescan_confirms_it -->
+- Each agent and each selected config file keeps its own result. <!-- test_selected_file.py::test_agents_and_selected_config_files_keep_their_own_results -->
+- Every format and the rescan command call it "the selected file", and without `--fetch-data` the scan never opens it, starts a program or opens a socket. A discovered scan input that is the selected file is skipped and leaves the read step not decided, even when it was the agent's only config. SARIF keeps each row when a step is closed, and no format lists the selected file as a settings or config file. <!-- test_selected_file.py::test_every_format_calls_it_the_selected_file_and_never_opens_it, test_selected_file.py::test_a_selected_scan_input_stays_unopened, test_selected_file.py::test_sarif_keeps_each_row_when_a_step_is_closed_or_undecided, test_selected_file.py::test_the_selected_file_is_never_listed_as_a_settings_or_config_file, test_selected_file.py::test_a_skipped_only_codex_config_keeps_an_undecided_codex_row -->
+- The combined short screen fits 24 by 80 with the selected file's lines, three actions and overflow. <!-- test_selected_file.py::test_combined_short_screen_fits_with_three_actions_and_overflow -->
+
 ## [see_what_claude_code_does_without_asking] I see what Claude Code can do without asking me, including in auto mode.
 Issue: https://github.com/chalkbadger/stay-safe/issues/795
 Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claude_code_does_without_asking/)
@@ -2226,7 +2243,7 @@ Tests: [test_codex_workspace_writes.py](../tests/see_what_the_sandbox_stops/test
 - I'm told to keep backups outside folders commands can write to. Changing `:workspace` to `:read-only` clears the finding. <!-- test_codex_workspace_writes.py::test_workspace_write_finding_names_the_risk_advice_and_incidents, test_codex_workspace_writes.py::test_workspace_profile_finding_names_the_setting_and_keeps_the_workspace_write_words, test_codex_workspace_writes.py::test_following_the_read_only_profile_advice_clears_the_workspace_write_finding -->
 - A profile that extends `:workspace` and denies SSH and AWS reads keeps this finding, without a credential-read warning. <!-- test_codex_workspace_writes.py::test_credential_safe_settings_keep_the_workspace_write_finding_without_a_credential_finding -->
 - Other sandbox modes, unclear profile selections, and approval policies stay-safe doesn't handle give no workspace-write finding. <!-- test_codex_workspace_writes.py::test_other_sandbox_modes_and_conflicting_selectors_omit_the_finding, test_codex_workspace_writes.py::test_unhandled_or_invalid_approval_policies_omit_the_finding, test_codex_workspace_writes.py::test_read_only_unresolved_and_unhandled_workspace_profile_cases_omit_the_finding -->
-- When my profile sets workspace-root file rules, those are listed under Not checked and the finding stays out. <!-- test_codex_workspace_writes.py::test_workspace_root_entries_on_either_profile_keep_the_gap_without_the_finding -->
+- When my profile sets workspace-root file rules, those are listed under Not checked. The finding stays when the rules leave the inherited workspace root writable and stays out when they replace it. <!-- test_codex_workspace_writes.py::test_workspace_root_entries_on_either_profile_keep_the_gap_and_writes_only_when_merged -->
 
 ### Codex `default_permissions = ":danger-full-access"`
 Tests: [test_permission_profile.py](../tests/see_what_the_sandbox_stops/test_permission_profile.py)
@@ -3031,6 +3048,7 @@ Tests: [test_private.py](../tests/share_without_exposing_secrets/test_private.py
 Tests: [test_claude_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_managed_settings.py), [test_claude_windows_managed_settings.py](../tests/share_without_exposing_secrets/test_claude_windows_managed_settings.py), [test_claude_managed_policy_access.py](../tests/share_without_exposing_secrets/test_claude_managed_policy_access.py)
 
 - Private values in managed policy stay out of the report, including on Windows. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone, test_claude_managed_settings.py::test_profile_and_drop_in_values_stay_private_in_all_reports, test_claude_windows_managed_settings.py::test_private_windows_policy_values_stay_out_of_each_format -->
+- When a drop-in can't be read or parsed, Not checked identifies it by its number in the source list without showing its filename or location. <!-- test_claude_managed_settings.py::test_unreadable_drop_ins_use_numbered_labels_without_paths_in_all_reports -->
 - Warnings about who can change the policy withhold account and group names and link targets. <!-- test_claude_managed_policy_access.py::test_managed_access_findings_withhold_account_group_link_and_policy_details_in_each_format -->
 - Scanning my system policy file leaves it unchanged. <!-- test_claude_managed_settings.py::test_system_policy_values_stay_private_and_scan_leaves_the_file_and_cache_alone -->
 

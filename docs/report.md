@@ -220,6 +220,7 @@ out groups with no findings. The JSON report keeps its own order.
 | 2 | Command approvals and file access | `legacy_windows_managed_settings` |
 | 2 | Command approvals and file access | `broad_workspace_trust` |
 | 3 | Network access, credentials, and connected tools | `destructive_tools` |
+| 3 | Network access, credentials, and connected tools | `selected_file_disclosure` |
 | 3 | Network access, credentials, and connected tools | `network_access` |
 | 3 | Network access, credentials, and connected tools | `sandbox_allowed_domains` |
 | 3 | Network access, credentials, and connected tools | `unenforced_network_instruction` |
