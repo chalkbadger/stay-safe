@@ -426,7 +426,8 @@ The report's "can't see" section summarizes these limits. In full
   It found the files listed beside their source IDs in the report.
 - Instruction notes use the form “stay-safe read `<files>` for the instructions listed above.
   It didn't check what else `<it asks or they ask>`
-  Claude to do; settings, not instructions, decide what Claude Code does without asking.”
+  Claude to do; settings, not instructions, decide what Claude Code does without asking.
+  For requests to run programs without review, stay-safe checks only certain phrases. Other wording is unchecked.”
 
 ### Claude Code hosted sessions
 
