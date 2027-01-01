@@ -32,6 +32,8 @@ class ShortReport(ConfigCase):
         local = self.project / ".claude/settings.local.json"
         local.parent.mkdir()
         data = {"permissions": {"defaultMode": "default"}}
+        agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}),
+                       codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
         home = self.home.as_posix()
         absolute = "//" + (home[0].lower() + home[2:] if home[1:2] == ":" else home.lstrip("/"))
         for rule, action in (("Read", "Read your SSH keys"), (f"Read({absolute}/**)", "Read your SSH keys"),
@@ -40,8 +42,6 @@ class ShortReport(ConfigCase):
                              ("Bash(git push -f origin violet)", "Publish code"), ("Bash(rsync *)", "Send your files out")):
             data["permissions"]["allow"] = [rule]
             local.write_text(json.dumps(data))
-            agent_home(self.root, claude=json.dumps({"permissions": {"defaultMode": "default"}}),
-                       codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
             for args in (("--agent", "claude"), ()):
                 with self.subTest(rule=rule, args=args):
                     result = self.scan(*args)
