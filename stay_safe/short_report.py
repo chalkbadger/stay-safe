@@ -4,14 +4,14 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup
+from . import approval_decision, claude, claude_startup, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
-from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS
+from .rules import LEGACY_CREDENTIAL_READS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
 CHROME_DEFAULT_ON = "Claude is set to use your signed-in Chrome."
@@ -41,6 +41,7 @@ def options(args):
     for number in range(len(args.config or ())):
         parts.extend(["--config", "FILE" if len(args.config) == 1 else f"FILE{number + 1}"])
     for value, option, label in ((args.rules, "--rules", "RULES"), (args.workspace, "--workspace", "DIR"),
+                                 (args.records, selected_file.OPTION, selected_file.PLACEHOLDER),
                                  (args.mcp_advisories, "--mcp-advisories", "ADVISORIES"), (args.data, "--data", "DATA")):
         if value is not None:
             parts.extend([option, label])
@@ -379,7 +380,7 @@ def action_list(runs):
                         names = ["base_url" if field == "model_provider" else field + ".base_url"]
                     routes.append((location, agent, location in PROJECT_SETTINGS, names))
                 continue
-            if risk.get("_chrome") and risk["rule"] == "startup_connection":
+            if risk.get("_chrome") and risk["rule"] == "startup_connection" or risk["rule"] == SELECTED_FILE.id:
                 continue
             total += 1
             if risk.get("_skill_grant") and report.get("_skill_actions"):
@@ -545,6 +546,9 @@ def short_content(runs, startup="", crowded=False):
             for answer in answers[1:]:
                 lines.extend(screen_rows(answer))
         lines.append(SESSION)
+    for report, _ in runs:
+        for item in report.get("selected_file", ()):
+            lines.extend(screen_rows(item["summary"]))
     targets = {}
     covered = set()
     counts = lines
@@ -739,7 +743,7 @@ def short_report(runs, args, crowded=False):
     notice = private_notice(runs, args)
     if notice:
         lines[:0] = notice
-    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories:
+    if args.config or args.rules or args.workspace or args.data or args.mcp_advisories or args.records:
         if notice and notice[0] == PRIVATE_SKIPPED:
             lines[0] += " Replace placeholders."
         else:
