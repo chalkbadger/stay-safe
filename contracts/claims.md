@@ -419,7 +419,7 @@ Tests: [test_project_startup.py](../tests/overview_lists_findings_first/test_pro
 - With broad Git approval and automatic startup, I see one publishing action. <!-- test_short.py::test_broad_git_and_implicit_auto_count_publishing_once -->
 - I see a GitHub merge separately from package installation or running code, with a matching prompt or denial outside the numbered actions. <!-- test_short.py::test_merge_stays_distinct_from_installs_and_runners_until_ask_or_deny -->
 - When web access, package installation and a GitHub merge share one warning, I see three actions. <!-- test_short.py::test_web_fetch_install_and_merge_share_one_consequence -->
-- When I need a new user settings file, I see what to put in it, how to rescan and how to undo the creation. <!-- test_short.py::test_first_user_file_has_contents_rescan_and_undo_without_writing, test_short.py::test_terminal_shows_first_file_contents_beside_fix -->
+- For a new user settings file, I see the fix command when offered and manual steps otherwise. <!-- test_short.py::test_first_user_file_has_contents_rescan_and_undo_without_writing, test_short.py::test_terminal_offers_fix_instead_of_first_file_contents -->
 - I see the other findings count in a quiet short report when it is positive. <!-- test_short.py::test_quiet_modes_omit_zero_and_keep_positive_counts_and_gaps -->
 - Empty, absent and unrelated user settings distinguish automatic startup from an uncertain mode. <!-- test_short.py::test_implicit_auto_and_uncertain_mode_for_empty_missing_and_unrelated_files -->
 - I see one warning when Claude can run project scripts it may be able to change. <!-- test_short.py::test_project_script_approvals_share_one_private_warning -->

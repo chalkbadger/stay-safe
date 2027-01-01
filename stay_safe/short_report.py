@@ -885,7 +885,7 @@ def short_screen(runs, args, crowded=False, helpers=True):
     fix = offer_fix(runs, args)
     create = any(report.get("_new_user_asks") for report, _ in runs)
     before_edit = None
-    if targets and (create or not fix):
+    if targets and not fix:
         before_edit = lines[:]
         target = next(iter(targets))
         lines.extend(edit(target, targets[target], rescan, create))
