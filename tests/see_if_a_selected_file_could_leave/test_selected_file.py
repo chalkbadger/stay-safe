@@ -343,7 +343,7 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                     self.assertIn("Your agent could read the selected file and send it out.", result["message"]["text"])
                     self.assertIn(f"Command send: {YOU}", result["message"]["text"])
                 else:
-                    self.assertIn(expected, plain(output))
+                    self.assertIn(expected if args else "Claude can read the selected file. You decide if a command can send it.", plain(output))
                     if args == ():
                         self.assertIn("--agent claude --records FILE --full", output)
                     else:
@@ -399,10 +399,11 @@ class SelectedFileTests(ConfigCase, ReportRuns):
         lines = run.stdout.rstrip("\n").split("\n")
         self.assertLessEqual(len(lines), 24, run.stdout)
         self.assertTrue(all(len(line) <= 80 for line in lines), run.stdout)
-        self.assertIn("The selected file, Codex: command read allowed. Command send: Already approved.", lines)
-        self.assertIn("The selected file, Claude Code: read allowed. Command send: Already approved.", lines)
+        self.assertIn("Codex can read the selected file and send it by command without asking you.", lines)
+        self.assertIn("Claude can read the selected file and send it by command without asking you.", lines)
         self.assertEqual(len([line for line in lines if re.match(r"[123]\. ", line)]), 3, run.stdout)
-        self.assertIn("4 more like these. Claude: Send files: you approved curl", lines)
+        self.assertIn("Claude: Send files: you approved curl", lines)
+        self.assertIn("4 more like these.", run.stdout)
         self.assertIn("--records FILE", run.stdout)
         for private in PRIVATE:
             self.assertNotIn(private, run.stdout)
@@ -520,3 +521,41 @@ class SelectedFileTests(ConfigCase, ReportRuns):
                 else:
                     notes = [r for r in json.loads(run.stdout)["runs"][0]["results"] if r["ruleId"] == RULE]
                     self.assertEqual([(r["level"], r["properties"]["read"]) for r in notes], [("note", "not decided")])
+
+    # Why: #1966
+    def test_short_screen_says_when_reads_are_blocked_or_uncertain_and_who_decides_about_sending(self):
+        denied = {"permissions": {"deny": [READ_DENY, "Bash"]}, "sandbox": {**CLOSED, "autoAllowBashIfSandboxed": False}}
+        uncertain = {"permissions": {"deny": [f"Read(./{FOLDER}/*.csv)", "Bash"]}, "sandbox": CLOSED}
+        for name, project, mode, status, expected in (
+                ("blocked", denied, "default", 0,
+                 "Claude can't read the selected file. Sending by command is blocked."),
+                ("auto", {}, "auto", 2,
+                 "Claude can read the selected file. Another AI decides if a command can send it."),
+                ("uncertain", uncertain, "default", 2,
+                 "We couldn't tell if Claude can read the selected file. Sending by command is blocked."),
+                ("unknown", {}, "dontAsk", 2,
+                 "Claude can read the selected file. We couldn't tell who decides about sending it by command.")):
+            with self.subTest(name=name):
+                home, folder = self.claude_case(project, {"permissions": {"defaultMode": mode}}, name)
+                run = self.trapped(folder, home, folder / FILE, "--agent", "claude", "--records", FILE)
+                self.assertEqual(run.returncode, status, run.stderr)
+                self.assertNotIn("TRAPPED", run.stderr)
+                self.assertIn(expected, plain(run.stdout))
+                self.assertNotIn(FILE, run.stdout)
+
+    # Why: #1966
+    def test_short_screen_distinguishes_a_prompt_from_a_block_in_separate_files(self):
+        first, workspace = self.codex_case(NEVER + WORKSPACE.format("false"))
+        second = self.config(NEVER.replace("never", "on-request") + 'approvals_reviewer = "user"\n'
+                             + WORKSPACE.format("false"), "prompt.toml")
+        third = self.config(NEVER + PROFILE + GLOB_DENY, "unchecked.toml")
+        run = subprocess.run([sys.executable, "-B", "-m", "stay_safe", "--agent=codex", "--workspace=.",
+                              f"--records={FILE}", f"--config={first}", "--config", str(second), f"--config={third}"],
+                             cwd=workspace, env={"HOME": str(self.root), "PYTHONPATH": fixture_pythonpath()},
+                             capture_output=True, text=True, timeout=hang_guard())
+        self.assertEqual(run.returncode, 2, run.stderr)
+        text = plain(run.stdout)
+        self.assertIn("Codex (config-1) can read the selected file but can't send it by command.", text)
+        self.assertIn("Codex (config-2) can read the selected file. You decide if a command can send it.", text)
+        self.assertIn("We couldn't tell if Codex (config-3) can read the selected file. Sending by command is already approved.", text)
+        self.assertNotIn(FILE, run.stdout)

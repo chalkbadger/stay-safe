@@ -183,7 +183,7 @@ class MessageTextTests(ConfigCase):
         lines = run.stdout.splitlines()
         self.assertIn("Claude: Gmail email, reply, forward (post): Already approved.", lines)
         self.assertIn("Claude: GitHub issue comment, PR reply (repo): Already approved.", lines)
-        self.assertIn("Gmail asks by default", run.stdout)
+        self.assertNotIn("Gmail asks by default", run.stdout)
         run = run_home(home, "--workspace", ".", "--records", FILE, "--format", "json", cwd=folder)
         codex, claude = json.loads(run.stdout)["reports"]
         self.assertEqual(self.messages(codex), {})
@@ -221,8 +221,10 @@ class MessageTextTests(ConfigCase):
                 for private in ("customers.csv", "Ada Example", "gmailmcp.googleapis.com", str(folder)):
                     self.assertNotIn(private, output + run.stderr)
                 labels = ("Gmail email", "GitHub issue comment") if args else ("Gmail (post) email", "GitHub (repo) issue comment")
-                for expected in (*labels, "Already approved.", "Gmail asks by default",
-                                 "account access", "unchecked"):
+                policy = ("Gmail asks by default", "account access", "unchecked")
+                if not args:
+                    self.assertNotIn("Gmail asks by default", output)
+                for expected in (*labels, "Already approved.", *(policy if args else ())):
                     self.assertIn(expected, plain(output))
 
     # Why: #1908
@@ -323,13 +325,33 @@ class MessageTextTests(ConfigCase):
         self.configure(folder, "default", [MAIL, COMMENT, "Bash(git push:*)", "Bash(rm:*)", "Edit"],
                        ask=["mcp__post__reply"], deny=["mcp__post__forward"])
         run = self.combined(folder)
-        self.assertIn("Gmail, GitHub text permissions and decisions in --full.", run.stdout)
+        self.assertIn("Claude: Gmail (post) email: Already approved. reply: You decide. forward: Blocked.", plain(run.stdout))
+        self.assertIn("Claude: GitHub (repo) issue comment: Already approved. PR reply: You decide.", run.stdout)
+        for number in range(6):
+            self.assertIn(f"Claude: Gmail email, reply, forward (other{number}): You decide.", run.stdout)
         full = run_home(folder.parent, "--agent", "claude", "--records", FILE, "--full", cwd=folder)
         for expected in ("Gmail email (post) in Claude Code: Already approved.",
                          "Gmail reply to an existing message (post) in Claude Code: You decide.",
                          "Gmail forward an existing message with new text (post) in Claude Code: Blocked.",
                          "GitHub PR reply to an existing comment (repo) in Claude Code: You decide."):
             self.assertIn(expected, plain(full.stdout))
+
+    # Why: #1966
+    def test_crowded_screen_points_to_message_decisions_and_gmail_policy_stays_in_full(self):
+        servers = {**SERVERS, **{f"other{n}": SERVERS["post"] for n in range(12)}}
+        folder = self.project([], servers)
+        self.configure(folder, "default", [MAIL, COMMENT, "Bash(git push:*)", "Bash(rm:*)", "Edit"],
+                       ask=["mcp__post__reply"], deny=["mcp__post__forward"])
+        screen = self.combined(folder).stdout
+        pointer = "Claude: Gmail, GitHub text permissions and decisions in --full."
+        self.assertEqual(screen.splitlines().count(pointer), 1)
+        self.assertNotIn("Gmail asks by default", screen)
+        self.assertNotIn("Actual policy and account access are unchecked.", screen)
+        full = run_home(folder.parent, "--workspace", ".", "--records", FILE, "--full", cwd=folder)
+        self.assertIn(full.returncode, (0, 2), full.stderr)
+        self.assertIn("Gmail asks by default. Actual policy and account access are unchecked.", plain(full.stdout))
+        self.assertIn("Gmail forward an existing message with new text (post) in Claude Code: Blocked.", plain(full.stdout))
+        self.assertIn("GitHub PR reply to an existing comment (repo) in Claude Code: You decide.", plain(full.stdout))
 
     # Why: #1908
     def test_skipped_input_retains_message_identity_and_send_decision_in_json_and_sarif(self):

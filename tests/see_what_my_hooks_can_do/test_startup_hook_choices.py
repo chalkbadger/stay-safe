@@ -1,10 +1,12 @@
 import json
 import re
 
-from tests.support import ConfigCase, agent_home, run_home, section
+from stay_safe.short_report import short_lines
+from tests.claude_scope import ScopeCase
+from tests.support import agent_home, run_home, section
 
 
-class StartupHookChoicesTests(ConfigCase):
+class StartupHookChoicesTests(ScopeCase):
     def setUp(self):
         super().setUp()
         self.home = agent_home(self.root, claude='{"permissions":{"defaultMode":"default"}}')
@@ -166,3 +168,15 @@ class StartupHookChoicesTests(ConfigCase):
                 self.assertIn(expected, run.stdout)
                 self.assertIn("receive that directory at session start", run.stdout)
                 self.assertIn("original position", run.stdout)
+
+    # Why: #1966
+    def test_the_short_screen_attributes_the_startup_hook_to_its_source(self):
+        defaults = {"permissions": {"defaultMode": "default"}}
+        hook = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "pwd"}]}]}}
+        for report, actor in ((self.discovered(defaults, hook), "the project sets"),
+                              (self.discovered({**defaults, **hook}), "you set"),
+                              (self.selected({**defaults, **hook}), "you set")):
+            with self.subTest(actor=actor):
+                lines, _ = short_lines([(report, {})])
+                self.assertEqual([line for line in lines if "hook at startup" in line],
+                                 [f"1. Run a program  {actor} a hook at startup"])

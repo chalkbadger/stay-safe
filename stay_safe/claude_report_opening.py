@@ -351,8 +351,7 @@ def individual_change(risk, report, files):
     source = risk["entry"].partition(":")[0]
     location = change_location(source, files)
     if rule == PEERS.id:
-        return ('Set `autoMode.classifyAllShell` to `true` in your user settings, '
-                'or set `crossSessionInbound` to `"refuse"` there.')
+        return 'Set `crossSessionInbound` to `"refuse"` in your user settings.'
     if rule == "commands_without_prompts" and report.get("_source_scopes", {}).get(source) not in (None, "project"):
         if source in report.get("_scoped_bypass", {}):
             return f"To stop requesting bypass in VS Code or other projects, set `permissions.defaultMode` to `default` in {location}."

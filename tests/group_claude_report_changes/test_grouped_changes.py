@@ -247,7 +247,7 @@ class GroupedChangesTests(ConfigCase):
             ("Add the ask rules below "
              "to `permissions.ask` in `<settings-1>`.", [(push, push), (delete, delete), (plugins, plugins)], f" {BASH_NOTE}."),
             ("Add `Edit(~/.claude/CLAUDE.md)` to `permissions.ask` in your user settings.", [(edit, edit)], ""),
-            ('Set `autoMode.classifyAllShell` to `true` in your user settings, or set `crossSessionInbound` to `"refuse"` there.',
+            ('Set `crossSessionInbound` to `"refuse"` in your user settings.',
              [(peers, peers)], ""),
         ])
         approval_link = f"]({link}{approval})"

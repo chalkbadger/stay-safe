@@ -56,7 +56,7 @@ class ProjectStartup(ScopeCase):
                     self.assertEqual(lines.count(WARNING), 1, text)
 
     # Why: #1934
-    def test_combined_screen_points_to_the_edit_shown_inline_for_claude(self):
+    def test_combined_screen_fits_the_edit_shown_inline_for_claude(self):
         agent_home(self.root, claude="{}", codex='approval_policy="on-request"\nsandbox_mode="workspace-write"')
         self.config(json.dumps(settings()), self.path)
         combined = self.scan()
@@ -68,13 +68,11 @@ class ProjectStartup(ScopeCase):
         inline = self.scan("--agent", "claude")
         self.assertIn(WARNING, inline)
         self.assertIn("Rescan: python3 -m stay_safe --agent claude", inline)
-        edits = [inline]
-        if sys.platform == "win32":
-            self.assertIn("Rescan: python3 -m stay_safe", combined.splitlines())
-            edits.append(combined)
-        else:
-            self.assertIn("To change these, see the steps in --full.", combined)
-            self.assertNotIn("claude-settings-backup.json", combined)
+        edits = [inline, combined]
+        self.assertIn("Rescan: python3 -m stay_safe", combined.splitlines())
+        if sys.platform != "win32":
+            self.assertIn("cp -n ~/.claude/settings.json ~/claude-settings-backup.json", combined)
+            self.assertIn("cp -i ~/claude-settings-backup.json ~/.claude/settings.json", combined)
             self.assertIn("cp -i ~/.claude/settings.json ~/claude-settings-backup.json", full)
             self.assertIn("cp ~/claude-settings-backup.json ~/.claude/settings.json", full)
             self.assertIn("cp -n ~/.claude/settings.json ~/claude-settings-backup.json", inline)

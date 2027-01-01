@@ -23,6 +23,11 @@ class UnknownResultTests(ExpectedRepoCase):
         self.assert_once(report, UNKNOWN)
         self.assertEqual(gap_lines(report), [not_checked(reason)])
         self.assert_private(report)
+        if reason in (NO_CHECKOUT, NO_ORIGIN, MANY):
+            short = self.scan("--agent", "claude", "--expect-repo", "north/demo", cwd=cwd or self.northh, status=2)
+            self.assert_once(short.stdout, UNKNOWN)
+            self.assertNotIn("https://github.com", short.stdout)
+            self.assert_private(short.stdout)
         return report
 
     def origin(self, *urls):
@@ -59,10 +64,18 @@ class UnknownResultTests(ExpectedRepoCase):
             with self.subTest(url=url):
                 self.config(self.northh, self.origin(url))
                 self.unknown(ADDRESS)
+                screen = self.scan("--agent=claude", "--expect-repo=north/demo", status=2).stdout
+                self.assertIn("Expected repository: not compared.", screen.splitlines())
+                self.assertIn("We check only plain https://github.com addresses.", screen.splitlines())
+                self.assert_private(screen)
         for value in ("\turl\n", "\turl =\n"):
             with self.subTest(value=value):
                 self.config(self.northh, CORE + '[remote "origin"]\n' + value)
                 self.unknown(ADDRESS)
+                screen = self.scan("--agent=claude", "--expect-repo=north/demo", status=2).stdout
+                self.assertIn("Expected repository: not compared.", screen.splitlines())
+                self.assertIn("We check only plain https://github.com addresses.", screen.splitlines())
+                self.assert_private(screen)
 
     # Why: #1913
     def test_an_include_in_any_git_configuration_file_is_not_followed(self):

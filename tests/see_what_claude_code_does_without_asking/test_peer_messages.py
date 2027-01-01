@@ -212,3 +212,26 @@ class PeerMessages(ConfigCase):
                     self.assertNotIn("rule 1", risk["advice"])
                     for fmt in ("markdown", "plain", "html", "json", "sarif"):
                         self.assertNotIn("another of your Claude Code sessions", render(self.selected(alone), fmt))
+
+    # Why: #1966
+    def test_private_approval_summary_stops_messages_and_the_finding_offers_classification_when_unset(self):
+        home = agent_home(self.root, claude="{}")
+        project = self.root / "project"
+        (project / ".claude").mkdir(parents=True)
+        private = {"permissions": {"allow": ["Bash(./publish.sh)"]}}
+        (project / ".claude/settings.local.json").write_text(json.dumps(private), encoding="utf-8")
+        for user in (CLASSIFY, {}):
+            with self.subTest(user=user):
+                (home / ".claude/settings.json").write_text(json.dumps(user), encoding="utf-8")
+                run = run_home(home, "--agent", "claude", "--include-private", "--full", cwd=project)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                summary = section(run.stdout, "What to change")
+                findings = section(run.stdout, "Claude Code findings").split("### Claude Code finding ")
+                peer, = [item for item in findings if "A message from another of your Claude Code sessions" in item]
+                number = peer.splitlines()[0]
+                advice = peer.split("*What to do:* ")[1].split("\n")[0]
+                self.assertIn('set `crossSessionInbound` to `"refuse"`', advice)
+                self.assertEqual("set `autoMode.classifyAllShell` to `true`" in advice, not user, CLASSIFY_DOCS)
+                self.assertNotIn("autoMode.classifyAllShell", summary)
+                self.assertIn('Set `crossSessionInbound` to `"refuse"` in your user settings. '
+                              f'Covers [finding {number}](#claude-code-finding-{number}).', summary)

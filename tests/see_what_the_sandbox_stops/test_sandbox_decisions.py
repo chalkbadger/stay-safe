@@ -28,8 +28,10 @@ class SandboxDecisions(ConfigCase):
                 self.assertIn(answer, screen, SOURCES + "\n" + screen)
                 self.assertIn("sandbox", screen.lower())
                 if reviewer is None:
-                    self.assertIn("0.180.0", screen)
-                    self.assertIn("eligible workspace-write sessions", screen)
+                    self.assertNotIn("0.180.0", screen)
+                    full = section(render(self.scan(reviewer), "markdown"), "Sandbox decisions")
+                    self.assertIn("0.180.0", full)
+                    self.assertIn("eligible workspace-write sessions", full)
                 if reviewer != "user":
                     self.assertNotIn("You decide.", screen)
                 self.assertIn("/status", screen)
@@ -62,7 +64,16 @@ class SandboxDecisions(ConfigCase):
                 self.assertIn("project reads", properties["decisionFor"])
                 self.assertIn("/status", properties["sessionCheck"])
                 sarif = " ".join([*properties["sandboxDecisions"], properties["sessionCheck"]])
-                for text in ("\n".join(short_lines([(report, {})])[0]), *formats(report, sarif=False), sarif):
+                screen = "\n".join(short_lines([(report, {})])[0])
+                self.assertIn("Codex never asks.", screen)
+                self.assertIn("/status", screen)
+                self.assertNotIn("Another AI decides.", screen)
+                self.assertNotIn("Ordinary project reads", screen)
+                self.assertEqual("Blocked." in screen, mode in ("workspace-write", "read-only"))
+                if not mode:
+                    self.assertIn(UNKNOWN, screen)
+                    self.assertIn("Check sandbox_mode.", screen)
+                for text in (*formats(report, sarif=False), sarif):
                     self.assertIn("No approval requests", text, SOURCES)
                     self.assertIn(expected, text)
                     self.assertEqual("Blocked." in text, mode in ("workspace-write", "read-only"))
@@ -134,12 +145,13 @@ class SandboxDecisions(ConfigCase):
                     control = inspect([path], system_requirements=policy)
                     screen = "\n".join(short_lines([(control, {})])[0])
                     self.assertIn(expected, screen)
-                    self.assertIn("Already approved.", screen)
+                    self.assertNotIn("Ordinary project reads", screen)
+                    self.assertIn("Already approved.", section(render(control, "markdown"), "Sandbox decisions"))
         path = self.config(BASE.replace("on-request", "never"))
         policy = {"allowed_approval_policies": {"configured_allowed": ["never"], "source": "/etc/codex/requirements.toml"}}
         control = inspect([path], system_requirements=policy)
         screen = "\n".join(short_lines([(control, {})])[0])
-        self.assertIn("No approval requests", screen)
+        self.assertIn("Codex never asks.", screen)
         self.assertIn("Blocked.", screen)
 
     # Why: #1905
