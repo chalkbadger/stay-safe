@@ -204,6 +204,9 @@ GAPS = {
         "**Not checked: some allow rules.** stay-safe didn't evaluate allow rules for tools other than `Bash`, "
         "`WebFetch`, supported file rules and single MCP servers or tools. This includes `mcp__*` and partial MCP wildcards.",
         "Review `permissions.allow` yourself."),
+    claude.POWERSHELL_SCOPE: (
+        "**Not checked: PowerShell allow rules, except for messages from your other sessions.**",
+        "Review the `PowerShell` rules in `permissions.allow` yourself."),
     POWERSHELL_READ: (
         "**Not checked: PowerShell allow rules, except for messages from your other sessions.** stay-safe read "
         "`PowerShell` allow rules only to check whether a message from another of your sessions can run them without "
@@ -786,6 +789,12 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                             or claude.code_approval(rule) in (*claude.ADDITIONAL_RUNNERS, claude.PROJECT_PYTHON))
                         or match and match[1] == "Read" and claude.read_home(match[2], True)):
                     reader.allow(position, rule)
+                elif match and match[1] in ("Bash", "PowerShell") and match[2]:
+                    if credential := claude.approval_credential(match[2].strip().removesuffix(":*")):
+                        reader.add(["permissions", "allow", str(position)], "allow rule",
+                                   [f"tool: {match[1]}"], credential=credential)
+                        if match[1] == "PowerShell":
+                            reader.gap(claude.POWERSHELL_SCOPE)
             raw_sandbox = document.data.get("sandbox", {})
             sandbox = reader.table(raw_sandbox, "sandbox")
             if not isinstance(raw_sandbox, dict):

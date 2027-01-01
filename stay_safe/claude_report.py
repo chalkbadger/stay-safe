@@ -771,6 +771,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         facts = entry["facts"]
         if credential := entry.pop("credential", None):
             entry["observations"].append(credential)
+            facts["saved_approval"] = True
         if facts.get("configured_program") and mcp_read_only.kubernetes_package(facts.get("mcp_tool")):
             facts[KUBERNETES_MCP.id] = True
     local_advisories, advisory_gaps = advisories or ({}, ())
@@ -954,6 +955,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["state_note"] = entry["state_note"]
         risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
+        if (risk["rule"] == "saved_approval" and "tool: PowerShell" in entry["observations"]
+                and (note := claude.credential_note(entry["observations"]))):
+            number = entry["name"].rsplit(".", 1)[1]
+            risk["title"] = f"PowerShell allow rule {number}"
+            risk["explanation"] = f"Rule {number} in permissions.allow {note}."
+            continue
         if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
             risk["interpretation_source"] = source_link(revision, mcp_advisories.INTERPRETATION)
             continue

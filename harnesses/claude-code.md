@@ -195,18 +195,23 @@ Claude Code sets `CLAUDECODE=1` in subprocesses it launches, and its IDE extensi
 
 On Linux, the reader uses the parent PID and NUL-delimited launch arguments from `/proc`. On macOS it uses [`PROC_PIDT_SHORTBSDINFO`][macos proc info] for the parent PID and [`KERN_PROCARGS2`][macos process arguments] for the argument block. It reads the argument count and discards any remaining data after the arguments. Neither reader starts a program.
 
-### Credentials in saved Bash approvals
+### Credentials in saved Bash and PowerShell approvals
 
-stay-safe checks the words at the start of a saved Bash command for these forms. The values below are synthetic.
+Stay Safe checks the text of saved Bash and PowerShell allow rules for [possible credentials](../contracts/claims.md#possible-credentials-in-claude-code-approvals). A warning concerns the stored text, even if the permission mode or another rule prevents the command from running. It does not assess PowerShell permissions. The examples below are synthetic.
 
 | Form | Example |
 | --- | --- |
 | Password attached to the MySQL short option | `mysql -papricot` |
 | Password after the first colon in curl’s user option | `curl -u alice:apricot` |
 | Bearer value in a curl header | `curl -H "Authorization: Bearer apricot"` |
-| Leading uppercase shell assignment named `TOKEN` or `SECRET`, or ending in `_TOKEN` or `_SECRET` | `APP_TOKEN=apricot ./client` or `env _SECRET=apricot ./client` |
+| Assignment before a command in quotes | `ssh web "DB_PASSWORD=apricot npm start"` |
+| [PowerShell environment assignment](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables) | `$env:API_KEY='apricot'` |
+| [curl form data](https://github.com/curl/curl/blob/7eb8c048470ed2cc14dca75be9c1cdae7ac8498b/docs/cmdline-opts/data.md) | `curl -d "user=alice&password=apricot"` |
+| Named option | `client --api-key apricot` |
 
-The check recognizes direct `mysql` and `curl` command names and simple quoted words. A final `:*` is removed before the check, as for the `permissions.allow` with `Bash` row above. It stops checking options at `--`. A bare MySQL `-p` prompts for a password. The same option on `ssh` selects a port. A value containing a variable reference, command substitution or wildcard is outside the literal check. Shell scripts, shell expansion and other credential forms remain unchecked. The warning describes text stored in the file, including when an ask or deny rule could take precedence.
+The field check skips commands starting with `grep` and plain `echo` or `printf` displays. It can miss later assignments in compound commands or mistake a final dotted value for a filename.
+
+The option check recognizes direct `mysql` (including a path or `.exe` suffix) and `curl` command names and simple quoted words. A final `:*` is removed before the check, as for the `permissions.allow` with `Bash` row above. It stops checking options at `--`. A bare MySQL `-p` prompts for a password. The same option on `ssh` selects a port. A value containing a variable reference, command substitution or wildcard is outside the literal check. Shell scripts, shell expansion and other credential forms remain unchecked.
 
 [MySQL password option](https://github.com/mysql/mysql-server/blob/dc86e412f18b36ce271f791026714e8caa0ec919/client/include/multi_factor_passwordopt-longopts.h) · [curl user option](https://github.com/curl/curl/blob/7eb8c048470ed2cc14dca75be9c1cdae7ac8498b/docs/cmdline-opts/user.md) · [reported examples](https://github.com/anthropics/claude-code/issues/113150)
 
