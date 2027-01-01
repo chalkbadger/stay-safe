@@ -134,6 +134,11 @@ class FinancialServices(ConfigCase):
         self.write(codex, project=project, settings={**SETTINGS, "disabledMcpjsonServers": ["off"]})
         self.assert_no_line()
 
+    # Why: #1962
+    def test_bracketed_service_name_gives_no_line(self):
+        self.write(codex_table("payments", url="https://[mcp.stripe.com]/mcp"))
+        self.assert_no_line()
+
     # Why: #1919
     def test_the_line_leaves_findings_status_gaps_read_only_results_sarif_and_withheld_addresses_unchanged(self):
         risky = 'sandbox_mode = "danger-full-access"\napproval_policy = "never"\n'

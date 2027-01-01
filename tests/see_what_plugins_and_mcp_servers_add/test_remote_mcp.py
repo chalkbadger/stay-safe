@@ -11,6 +11,21 @@ AIVEN = ("https://github.com/Aiven-Open/mcp-aiven/blob/368fa25de3f985f22f7b9e20a
 
 
 class RemoteMcpTests(ConfigCase):
+    # Why: #1962
+    def test_bracketed_catalog_name_gets_no_tool_or_read_only_result(self):
+        hosts = {"plain": "mcp.supabase.com", "bracketed": "[mcp.supabase.com]"}
+        servers = {name: (f"https://user@{host}/[path]?read_only=true", {}, "http") for name, host in hosts.items()}
+        project, agents, env = remote_mcp_configs(self.root, servers)
+        for agent, args in agents.items():
+            with self.subTest(agent=agent):
+                run = run_checkout(ROOT, *args, "--format", "json", cwd=project, env=env)
+                entries = {entry["name"].split(".")[-1]: entry for entry in json.loads(run.stdout)["catalog"]
+                           if entry["kind"] == "MCP server"}
+                self.assertEqual(entries["plain"]["tool"]["id"], "remote:mcp.supabase.com")
+                self.assertEqual(entries["plain"]["read_only"]["status"], "on")
+                self.assertIsNone(entries["bracketed"].get("tool"))
+                self.assertIsNone(entries["bracketed"].get("read_only"))
+
     # Why: #1077
     def test_pagerduty_regions_show_their_tool_ids_and_configured_read_only_mode(self):
         source = ("https://web.archive.org/web/20261207075319id_/"
