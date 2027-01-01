@@ -10,7 +10,6 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from plistlib import InvalidFileException, loads as load_plist
-from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
 from . import provenance as inventory
@@ -21,6 +20,7 @@ from .codex import open_input, public_name, series, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
 from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
+from .urls import split_url
 
 if sys.platform == "darwin":
     from grp import getgrnam
@@ -3948,7 +3948,7 @@ def short_ipv4(host):
 
 def private_host(url):
     try:
-        host = urlsplit(url).hostname if isinstance(url, str) else None
+        host = split_url(url).hostname if isinstance(url, str) else None
     except ValueError:
         return False
     host = (host or "").removesuffix(".")
