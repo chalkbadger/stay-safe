@@ -959,6 +959,8 @@ class Reader:
                         config = app["tools"][tool] if isinstance(app.get("tools", {}).get(tool), dict) else {}
                         self.entries[-1]["facts"]["decision"] = app_decision(
                             data, default, app, config, override if override is not None else mode or "auto")
+                        if name == "github" and tool in ("create_issue", "add_comment_to_issue") and override == "approve":
+                            self.entries[-1]["facts"]["github_posting"] = tool
                     named = name == "github" and tool == "create_issue"
                     connector = tool == "github.create_issue" and re.fullmatch(r"connector_[0-9a-f]{32}", name)
                     if (named or connector) and override in ("prompt", "approve"):
