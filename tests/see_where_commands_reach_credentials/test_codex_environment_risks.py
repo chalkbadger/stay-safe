@@ -182,3 +182,22 @@ class EnvironmentInheritanceTests(ConfigCase):
                         self.assertIn('(reported, not verified)', run.stdout)
                         self.assertRegex(run.stdout, r'\[I23\]\(https://github.com/chalkbadger/stay-safe/blob/[0-9a-f]{40}/incidents.md#i23-')
                         self.assertIn('/harnesses/codex.md)', run.stdout)
+
+    # Why: #1975
+    def test_daemon_restart_stays_in_the_inheritance_check(self):
+        restart = "codex app-server daemon restart"
+        for policy in ("", "all", "core", "none"):
+            report = inspect([self.config(BASE + (f'shell_environment_policy.inherit = "{policy}"' if policy else ""))])
+            for fmt in ("plain", "markdown", "html", "json", "sarif"):
+                with self.subTest(policy=policy, fmt=fmt):
+                    text = render(report, fmt)
+                    shown = policy in ("", "all") and fmt in ("plain", "markdown", "html")
+                    self.assertEqual(text.count(restart), int(shown))
+                    if shown:
+                        line = next(line for line in text.splitlines() if restart in line)
+                        self.assertIn("--check-env", line)
+                        self.assertIn("Codex can keep a helper running after you close it.", line)
+                        self.assertIn("After you remove a token or change this setting, run", line)
+                        if fmt == "markdown":
+                            self.assertTrue(line.startswith("*Check:*"))
+                            self.assertLessEqual(len(line.split("that command.")[1]), 150)

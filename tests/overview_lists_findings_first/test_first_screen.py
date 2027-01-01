@@ -1,5 +1,6 @@
 import io
 import json
+import sys
 from unittest.mock import patch
 
 from stay_safe import claude, cli
@@ -225,3 +226,114 @@ class FirstScreen(FixCase):
         self.assertNotIn("Your agent can do", text)
         agent_home(self.root, codex="")
         self.assertNotIn("No Claude Code or Codex setup found", self.screen())
+
+    # Why: #1986
+    def test_approved_inline_skill_command_gets_one_private_row_even_on_a_mixed_screen(self):
+        row = "A skill has an approved command that may run on load. See --full."
+        skill = self.shared.parent / "skills/violet/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        command = "Private prose !`printf marigold`"
+        skill.write_text(command)
+        for mode in ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"):
+            with self.subTest(mode=mode):
+                self.settings.write_text(json.dumps({"permissions": {"defaultMode": mode, "allow": ["Bash(printf *)"]}}))
+                self.assertIn(row, self.screen().splitlines())
+        self.write(self.settings, "Bash(printf marigold)")
+        self.assertIn(row, self.screen(status=0).splitlines())
+        self.assertNotIn(row, self.screen("--agent", "claude", "--config", str(self.settings)))
+        for key in ("ask", "deny"):
+            self.shared.write_text(json.dumps({"permissions": {key: ["Bash(printf:*)"]}}))
+            self.assertNotIn(row, self.screen())
+        self.write(self.settings)
+        self.write(self.shared)
+        self.assertNotIn(row, self.screen())
+        policy = claude.ManagedDocument("file", self.root / "managed-settings.json",
+                                        {"permissions": {"allow": ["Bash(printf *)"]}})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[policy]):
+            risks = json.loads(self.screen("--format", "json"))["risks"]
+            matched = any("skill-656c8c" in risk["incidents"] for risk in risks)
+            screen = self.screen()
+            self.assertEqual(screen.splitlines().count(row), int(matched))
+            self.assertNotRegex(screen, r"violet|SKILL\.md|\.claude[/\\]skills|printf|marigold|Private prose")
+            self.write(self.settings, "Bash(printf *)")
+            self.assertIn(row, self.screen().splitlines())
+            policy.data["permissions"] = {"deny": ["Bash"]}
+            self.assertNotIn(row, self.screen())
+        self.write(self.settings)
+        self.write(self.local, "Bash(printf *)")
+        self.assertNotIn(row, self.screen())
+        self.assertIn(row, self.screen("--include-private").splitlines())
+        self.local.unlink()
+        personal = self.settings.parent / "skills/indigo/SKILL.md"
+        personal.parent.mkdir(parents=True)
+        skill.write_text("Private prose")
+        personal.write_text(command)
+        self.write(self.shared, "Bash(printf:*)")
+        self.assertIn(row, self.screen().splitlines())
+        personal.write_text("Private prose")
+        self.assertNotIn(row, self.screen())
+        self.shared.unlink()
+        agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"')
+        self.write(self.settings, "Bash(printf marigold)", "Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch")
+        (self.home / ".claude.json").write_text('{"autoConnectIde":true,"remoteControlAtStartup":true,'
+                                                '"claudeInChromeDefaultEnabled":true}')
+        before = self.screen()
+        for path in (skill, personal):
+            path.write_text(command)
+        after = self.screen()
+        self.assertIn("Codex", after)
+        self.assertIn("Claude", after)
+        self.assertEqual(after.splitlines().count(row), 1)
+        self.assertNotRegex(after, "violet|indigo|SKILL.md|printf|marigold|Private prose")
+        self.assertEqual(after.replace(row + "\n", ""), before)
+
+    # Why: #1986
+    def test_skill_warning_keeps_the_steps_on_a_full_screen(self):
+        skill = self.shared.parent / "skills/violet/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        (self.home / ".claude.json").write_text('{"autoConnectIde":true,"remoteControlAtStartup":true,'
+                                                '"claudeInChromeDefaultEnabled":true}')
+        rules = ["Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch"]
+        for combined, command in ((False, "printf fixture"), (True, "npm install fixture")):
+            with self.subTest(combined=combined):
+                if combined:
+                    agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"')
+                allow = rules if combined else [*rules, "Bash(printf *)"]
+                self.settings.write_text(json.dumps({"permissions": {"defaultMode": "auto", "allow": allow}}))
+                skill.write_text("Plain text")
+                before = self.screen()
+                skill.write_text(f"!`{command}`")
+                after = self.screen()
+                self.assertIn("A skill has an approved command that may run on load. See --full.", after.splitlines())
+                self.assertIn("Back up once", after)
+                for line in before.splitlines():
+                    self.assertIn(line, after)
+
+    # Why: #1986, #1975
+    def test_approved_skill_and_mcp_label_keep_the_crowded_two_agent_screen(self):
+        agent_home(self.root, codex='sandbox_mode="read-only"\napproval_policy="on-request"\n'
+                                    '[mcp_servers.notes]\ncommand="notes"\n')
+        self.write(self.settings, "Bash(printf fixture)", "Bash(npm install *)", "Bash(rm *)", "Bash(python3 *)", "WebFetch")
+        (self.home / ".claude.json").write_text('{"autoConnectIde":true,"remoteControlAtStartup":true,'
+                                               '"claudeInChromeDefaultEnabled":true}')
+        skill = self.shared.parent / "skills/violet/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("Plain text")
+        before = self.screen()
+        if sys.platform != "win32":
+            self.assertEqual(len(before.splitlines()), 24)
+        self.assertIn("2 more like these. 4 other findings.", before)
+        for step in ("Back up once", "Edit ~/.claude/settings.json", "Rescan:", "Undo:"):
+            self.assertIn(step, before)
+        skill.write_text("!`printf fixture`")
+        after = self.screen()
+        label = "Codex may use tools without asking if their server calls them safe. See --full."
+        warning = "A skill has an approved command that may run on load. See --full."
+        self.assertEqual(before.splitlines().count(label), 1, before)
+        self.assertNotIn(warning, before)
+        self.assertEqual(after.splitlines().count(label), 1, after)
+        self.assertEqual(after.splitlines().count(warning), 1, after)
+        for line in before.splitlines():
+            self.assertIn(line, after)

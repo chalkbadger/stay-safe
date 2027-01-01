@@ -83,3 +83,23 @@ class ConnectedToolApprovalTests(ConfigCase):
                                      "requests approval", 'approval_policy = "on-request"'):
                         self.assertIn(fragment, message)
                     self.assertNotIn('approval_mode = "approve"', message)
+
+    # Why: #1975
+    def test_mcp_auto_keeps_label_conditions_and_distinct_edits_without_live_run_caveat(self):
+        report = inspect([self.config(ORDINARY + SERVER + TOOL + 'approval_mode = "auto"\n')])
+        for fmt in ("plain", "markdown", "html", "json", "sarif"):
+            with self.subTest(fmt=fmt):
+                text = render(report, fmt)
+                for condition in ("read-only label", "non-destructive and closed to outside interactions",
+                                  "open-world hint false"):
+                    self.assertEqual(text.count(condition), 2)
+                self.assertNotIn("live run", text)
+                self.assertNotIn("source code alone", text)
+        for fmt, entries in self.messages(ORDINARY + SERVER + TOOL + 'approval_mode = "auto"\n').items():
+            for table, key in (("mcp_servers.git", "default_tools_approval_mode"),
+                               ("mcp_servers.git.tools.list_issues", "approval_mode")):
+                with self.subTest(fmt=fmt, table=table):
+                    self.assertIn(f'{key} = "prompt" under [{table}]', entries[table].replace("`", ""))
+        for config in (SERVER + 'default_tools_approval_mode = "writes"', '[apps.drive]\ndefault_tools_approval_mode = "auto"'):
+            for messages in self.messages(ORDINARY + config).values():
+                self.assertIn("not yet seen in a live run", next(iter(messages.values())))
