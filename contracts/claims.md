@@ -1064,13 +1064,15 @@ Tests: [test_workspace_trust.py](../tests/understand_inspection_limits/test_work
 - A trusted path stay-safe can't check is counted as unchecked instead of missing. <!-- test_claude_trust_gaps.py::test_invalid_paths_and_failed_metadata_checks_are_not_confirmed_missing -->
 - With more trusted paths than stay-safe looks up, I see that limit and still get the warning about my home folder. <!-- test_claude_trust_gaps.py::test_the_lookup_budget_keeps_confirmed_absences_and_broad_marks_after_the_limit -->
 
-### Claude Code restrictions in settings that may not load
+### Claude Code settings that may be skipped
 Tests: [test_claude_load_restrictions.py](../tests/understand_inspection_limits/test_claude_load_restrictions.py)
 
-- I still see the read warning when Claude Code could skip the project restriction. <!-- test_claude_load_restrictions.py::test_a_project_deny_that_may_not_load_keeps_the_user_read_warning -->
+- The opening tells me which file and setting to fix before rescanning. <!-- test_claude_load_restrictions.py::test_the_opening_names_the_file_and_setting_until_repaired -->
+- I see the project warning once in each export and before the three actions on the combined screen. <!-- test_claude_load_restrictions.py::test_project_warning_once_in_each_export_and_before_three_combined_actions -->
+- When project settings may be skipped or cannot be read, I see why to check who wrote them. <!-- test_claude_load_restrictions.py::test_unreadable_malformed_and_private_project_files_prompt_an_author_check -->
 - I see “Blocked.” for a saved command only when a file that loads denies it. <!-- test_claude_load_restrictions.py::test_only_a_loaded_deny_establishes_that_the_command_is_blocked -->
-- When a project file that may not load turns hooks back on, I see the hook warning with the load note. <!-- test_claude_load_restrictions.py::test_a_possible_hook_override_adds_a_qualified_warning -->
-- When Claude Code could skip a replacement status line command, I see warnings for both commands. <!-- test_claude_load_restrictions.py::test_a_possible_replacement_preserves_both_status_line_warnings -->
+- A GitHub deny in a file that may be skipped leaves the answer open. <!-- test_claude_load_restrictions.py::test_a_skippable_github_deny_leaves_the_answer_open -->
+- I see separate answers for selected files under their numbered labels. <!-- test_claude_load_restrictions.py::test_selected_snapshots_keep_separate_answers_and_private_labels -->
 
 ### Claude Code settings with an invalid cleanup period
 Tests: [test_claude_cleanup_period.py](../tests/understand_inspection_limits/test_claude_cleanup_period.py)
