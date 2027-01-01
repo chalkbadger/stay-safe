@@ -65,7 +65,7 @@ from .claude_report_permissions import (
     env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     read_tool_risks, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
-    write_limit_notes, saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice,
+    write_limit_notes, saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice, helper_decisions,
 )
 from .claude_report_sandbox import (
     allowed_domain_risks, configured_sandbox_exceptions, instruction_sandbox, known_sandbox_snapshots,
@@ -839,6 +839,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             project_mode["state_note"] = f"Among files checked, this project supplies `{mode}` for terminal startup."
     sandbox_unset = any(gap.endswith(": " + AUTO_APPROVAL_UNSET) for gap in gaps)
     sandbox_default_noted = version is not None and sandbox_unset
+    helpers = {}
     for index, item in enumerate(gaps):
         source, _, message = item.partition(": ")
         if message == AUTO_MODE_GAP:
@@ -847,7 +848,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                             and user_mode and user_mode["observations"] in (["plan"], ["default"], ["manual"]))
             if project_edit:
                 gaps[index] += " " + PROJECT_AUTO_EDIT
-            gaps[index] += subagent_workflow_advice(sources, permission_readers, usage_asks)
+            decisions = helper_decisions(sources, permission_readers, source_scopes, resolution,
+                                         None if discovered else source, settings_that_may_not_load, discovered_files)
+            view = {"_discovered": discovered, "_managed_hooks": managed_hooks,
+                    "_hooks": {e["id"]: e["facts"] for e in entries if e["kind"] == "hook"}}
+            hooks = claude_decisions.deciding_hooks(view, None if discovered else source, discovered_files)
+            decisions[0] = (claude_decisions.settle(decisions[0][0], ["Agent"], hooks)[0], decisions[0][1])
+            if not any(f"{other}: {DISABLE_AUTO_GAP}" in gaps or other in settings_that_may_not_load for other in sources):
+                helpers[None if discovered or len(paths) == 1 else source] = tuple(answer for answer, _ in decisions)
+            gaps[index] += subagent_workflow_advice(sources, permission_readers, usage_asks, decisions)
             if project_edit and (not sandbox_on_source or auto != "true"):
                 continue
             gaps[index] += sandbox_mode_change(source, by_id, gaps, discovered_files, project_unread,
@@ -1648,6 +1657,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_protection_notes": protections,
             "sources": inputs.entries,
             "_discovered": discovered,
+            "_helper_decisions": helpers,
             "_selection_count": 0 if discovered else len(paths),
             "_edit_tools": edit_tools,
             "_login_warnings": warnings,

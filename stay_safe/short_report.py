@@ -10,6 +10,7 @@ from .claude_instruction_state import TITLE as INSTRUCTION_STATE
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
 from .claude_report_finding_text import blocked_allowance
 from .claude_report_opening import BACKUP, USER_SETTINGS
+from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
 from .report import ORDINARY_READS, OVERVIEW_LABELS, count, ordered
@@ -563,6 +564,17 @@ UNRATED_PREFIX = "We can't rate"
 SESSION = "Check /status in Codex CLI. The host or session may override settings."
 
 
+def helper_lines(runs):
+    lines = []
+    for report, _ in runs:
+        if report.get("_uncertain_mode"):
+            continue
+        for source, (subagents, workflows) in report.get("_helper_decisions", {}).items():
+            label = f"Claude Code {source}" if source else "Claude Code"
+            lines.extend([f"{label} subagents: {subagents}", f"{label} workflows: {workflows}"])
+    return lines + [SPENDING] if lines else []
+
+
 def project_startup_hook(report):
     for risk in report["risks"]:
         if risk["rule"] != "configured_program":
@@ -576,7 +588,7 @@ def project_startup_hook(report):
     return False
 
 
-def short_content(runs, startup="", crowded=False):
+def short_content(runs, startup="", crowded=False, helpers=True):
     actions, total, flags, gaps, local, unrated, scripts, routes, sandboxes, qualified, checks = action_list(runs)
     lines = [line for report, _ in runs for line in report.get("_short_logins", ())]
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
@@ -757,6 +769,8 @@ def short_content(runs, startup="", crowded=False):
         lines.append(row)
     if not startup and (names := financial_services.combined(report for report, _ in runs)):
         lines.extend(screen_rows(financial_services.line(names)))
+    if helpers and not startup:
+        lines.extend(helper_lines(runs))
     return lines, targets, routes, bool(sandboxes)
 
 
@@ -831,9 +845,20 @@ def can_read_logins(runs):
     return False
 
 
-def short_report(runs, args, crowded=False):
+def short_report(runs, args):
+    plain = short_screen(runs, args, helpers=False)
+    extra = set(helper_lines(runs))
+    if not extra:
+        return plain
+    shown = short_screen(runs, args)
+    rows = shown.splitlines()
+    unchanged = [line for line in rows if line and line not in extra] == list(filter(None, plain.splitlines()))
+    return shown if len(rows) <= 24 and unchanged else plain
+
+
+def short_screen(runs, args, crowded=False, helpers=True):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
-    lines, targets, routes, sandbox = short_content(runs, crowded=crowded)
+    lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers)
     lead = read_failure(runs)
     start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
     lines[start:start] = short_lines_for_repository(runs)
@@ -909,7 +934,7 @@ def short_report(runs, args, crowded=False):
     if not crowded and any(re.match(r"1-\d: |Check \w+ group \d|    (Another AI decides|We couldn't determine who decides)\.$", line)
                              for line in lines) and (
             routes or len(screen) > 24 or "To change these, see the steps in --full." in screen):
-        return short_report(runs, args, crowded=True)
+        return short_screen(runs, args, crowded=True, helpers=helpers)
     if len(screen) > 24 and any(report.get("_project_container_error") for report, _ in runs):
         screen = list(filter(bool, screen))
         for index in range(len(screen) - 1, 0, -1):

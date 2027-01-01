@@ -17,6 +17,7 @@
 - Claude Code reports now connect a broad `psql` approval to `DATABASE_URL` in the same settings context. Whether the database accepts changes remains unknown.
 - The short report now shows when Codex commands can read tokens passed from your terminal and suggests setting `inherit = "core"`.
 - For opaque Codex connector IDs, the short report shows whether `github.create_issue` is set to approve or prompt and marks the service identity as unchecked.
+- In Claude Code auto mode, the full report now says who decides before subagents start and workflows run, and where to check Claude Code spending. The short report shows the same lines when it has room.
 - When an `Edit` rule protects `~/.claude/CLAUDE.md` in auto or bypass mode, Claude Code reports show whether the Edit tool asks you or is blocked, naming the rule at its settings file in the full report. Bash commands outside the sandbox keep their own warnings.
 - Claude Code reports now point to the skill file where you can narrow or remove `allowed-tools` and explain when the approval clears.
 - The short report now shows when a local Codex `notify` program can receive your messages for the turn and the final reply.
