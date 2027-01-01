@@ -53,7 +53,7 @@ class InterpreterSharing(SharingCase):
 
     # Why: #1761, #1827
     def test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox(self):
-        for spec in ("python3 scripts/check.py", "python3", "/bin/python3 *", "env python3 *", "py *"):
+        for spec in ("python3 scripts/check.py", "python3", "/bin/python3 *", "env python3 *", "py example.py *"):
             self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({spec})"))))
         for rule in ("Bash", "Bash(*)"):
             report = self.scan(dict(settings(rule), sandbox=LOCK))
@@ -279,3 +279,107 @@ class InterpreterSharing(SharingCase):
                     report = self.scan(settings(f"Bash({prefix}{suffix})", defaultMode="auto"))
                     self.assertEqual(report["risks"][0]["title"], SHARE)
                     self.assertNotIn("Claude Code drops", render(report))
+
+    # Why: #1973
+    def test_saved_runners_and_blanket_powershell_follow_their_own_blocks(self):
+        prefixes = ("xargs", "sudo", "cmd", "cmd.exe", "powershell.exe", "pwsh", ".venv/bin/python",
+                    ".venv/Scripts/python.exe", "py", "php")
+        rules = [f"Bash({name}{end})" for name in prefixes for end in (" *", ":*")]
+        for rule in [*rules, "PowerShell", "PowerShell(*)"]:
+            with self.subTest(rule=rule):
+                report = self.scan(settings(rule))
+                if rule.startswith("Bash("):
+                    name = rule[5:-3]
+                    lines, repairs = short_lines([(report, {})])
+                    self.assertIn(f"every {name} command", "\n".join(lines))
+                    self.assertEqual(repairs, {"--config file 1": [rule]})
+                    self.assertIn(f"program: {name}", report["risks"][0]["configured_evidence"])
+                for fmt in ("markdown", "html", "json", "sarif"):
+                    text = render(report, fmt)
+                    self.assertIn(SHARE, text)
+                    self.assertIn(rule, text)
+                for key in ("ask", "deny"):
+                    block = "PowerShell" if rule.startswith("PowerShell") else rule.replace(":*", " *")
+                    held = self.scan(settings(rule, **{key: [block]}))
+                    self.assertNotIn(SHARE, render(held))
+                    self.assertNotIn("Run any code", "\n".join(short_lines([(held, {})])[0]))
+                if rule.startswith("PowerShell"):
+                    self.assertIn(SHARE, render(self.scan(settings(rule, deny=["Bash"]))))
+
+    # Why: #1973
+    def test_auto_drops_blanket_powershell_and_interpreters_but_keeps_uncertain_runners(self):
+        for rule in ("PowerShell", "PowerShell(*)", "Bash(python3 *)"):
+            with self.subTest(rule=rule):
+                report = self.scan(settings(rule, defaultMode="auto"))
+                self.assertIn("Claude Code drops allow rule 1", render(report))
+                self.assertNotIn(SHARE, render(report))
+                self.assertIn(SHARE, render(self.discovery({}, settings(rule, defaultMode="auto"), {})))
+        for name in ("sudo", "xargs", "py", ".venv/bin/python", ".venv/Scripts/python.exe",
+                     "cmd", "cmd.exe", "powershell.exe", "pwsh", "php"):
+            with self.subTest(name=name):
+                text = render(self.scan(settings(f"Bash({name} *)", defaultMode="auto")))
+                self.assertIn(SHARE, text)
+                self.assertNotIn("Claude Code drops", text)
+
+    # Why: #1972, #1973, #1986
+    def test_saved_actions_follow_managed_policy_and_selected_snapshots(self):
+        for rule, title in (("Read", "Read your SSH keys"), ("PowerShell", "Run any code"),
+                            ("Bash(xargs:*)", "Run any code"), ("Bash(git reset *)", "Delete files"),
+                            ("Bash(git push -f *)", "Publish code"), ("Bash(rsync *)", "Send your files out")):
+            data = settings(rule)
+            with self.subTest(rule=rule):
+                for report in (self.discovery(data, {}, {}), self.discovery(settings(), data, {}),
+                               self.discovery(settings(), {}, data)):
+                    self.assertIn(title, "\n".join(short_lines([(report, {})])[0]))
+                for key in ("ask", "deny"):
+                    block = settings(**{key: [rule]})
+                    for report in (self.discovery(block, data, {}), self.discovery(data, {}, block)):
+                        self.assertNotIn(title, "\n".join(short_lines([(report, {})])[0]))
+                    self.assertIn(title, "\n".join(short_lines([(self.scan(data, block), {})])[0]))
+
+    # Why: #1973
+    def test_saved_runner_row_tracks_the_existing_interpreter_across_modes(self):
+        for mode in ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"):
+            for rule in ("Bash(php *)", "PowerShell(*)"):
+                with self.subTest(mode=mode, rule=rule):
+                    report = self.scan(settings(rule, defaultMode=mode))
+                    dropped = mode == "auto" and rule == "PowerShell(*)"
+                    self.assertEqual("Run any code" in "\n".join(short_lines([(report, {})])[0]), not dropped)
+                    self.assertEqual("Claude Code drops allow rule 1" in render(report), dropped)
+                    self.assertNotIn("every Bash command", render(report))
+
+    # Why: #1973, #1986
+    def test_runner_hooks_and_narrow_blocks_leave_the_other_tool_alone(self):
+        for rule, tool in (("PowerShell", "PowerShell"), ("Bash(xargs *)", "Bash")):
+            for matcher in ("PowerShell", "Bash"):
+                data = settings(rule)
+                data["hooks"] = {"PreToolUse": [{"matcher": matcher, "hooks": [{"type": "command", "command": "fictional-hook"}]}]}
+                report = self.scan(data)
+                with self.subTest(rule=rule, matcher=matcher):
+                    grant, = [risk for risk in report["risks"] if risk["rule"] == "saved_approval"]
+                    answer = "We couldn't determine who decides." if matcher == tool else "Already approved."
+                    self.assertEqual(grant["decision"], answer)
+        for key in ("ask", "deny"):
+            for spec, title in (("git clean", "Delete files"), ("git push -f", "Publish code"), ("rsync", "Send your files out")):
+                data = settings(f"Bash({spec} *)", **{key: [f"Bash({spec})"]})
+                with self.subTest(spec=spec, key=key):
+                    self.assertIn(title, "\n".join(short_lines([(self.scan(data), {})])[0]))
+        report = self.scan(settings("Bash(rsync *)"), settings())
+        self.assertIn("file 1: rsync", "\n".join(short_lines([(report, {})])[0]))
+
+    # Why: #1973
+    def test_whole_project_python_runners_require_a_virtual_environment(self):
+        for folder in ("venv", ".venv", "./venv", "./.venv"):
+            for directory in ("bin", "Scripts"):
+                for name in ("python", "python3", "python.exe"):
+                    prefix = f"{folder}/{directory}/{name}"
+                    for suffix in (" *", ":*"):
+                        with self.subTest(prefix=prefix, suffix=suffix):
+                            report = self.scan(settings(f"Bash({prefix}{suffix})"))
+                            self.assertIn(SHARE, render(report))
+                            lines, repairs = short_lines([(report, {})])
+                            self.assertIn("Run any code", "\n".join(lines))
+                            self.assertEqual(repairs, {"--config file 1": [f"Bash({prefix}{suffix})"]})
+                            self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({prefix} script.py{suffix})"))))
+        for command in ("./bin/python *", "./project/Scripts/python.exe *", "./venv/bin/python3", "venv/bin/python3.11 *"):
+            self.assertNotIn(SHARE, render(self.scan(settings(f"Bash({command})"))))

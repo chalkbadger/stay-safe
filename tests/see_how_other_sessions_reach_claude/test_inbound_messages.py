@@ -102,7 +102,7 @@ class InboundMessages(ConfigCase):
         home = agent_home(self.root, claude='{"permissions":{"defaultMode":"bypassPermissions"}}')
         project = self.root / "project"
         (project / ".claude").mkdir(parents=True)
-        self.config('{"permissions":{"allow":["Read"]}}', "project/.claude/settings.json")
+        self.config('{"permissions":{"allow":["Read(./ordinary/**)"]}}', "project/.claude/settings.json")
         subprocess.run(["git", "init", "-q", str(project)], check=True, timeout=hang_guard())
         expected = (f"{CAN_START} — for a notice instead, set `crossSessionInbound` "
                     'to `"hold"` in your user settings.')

@@ -7,7 +7,7 @@ import stat
 from . import approval_decision, disclosure, other_projects
 from .claude_decisions import local_answer, with_decision
 from .provenance import Inventory
-from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, managed_admin_groups, managed_mode_causes
+from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, credential_note, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
 from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
@@ -2588,6 +2588,8 @@ def overview_label(risk, title, *, cloud=False, separate=False):
     name = risk["entry"].partition(":")[2]
     if name.startswith("permissions.allow."):
         number = name.rsplit(".", 1)[1]
+        if "tool: PowerShell" in risk["configured_evidence"] and credential_note(risk["configured_evidence"]):
+            return title
         if "blocked by deny rule" in " ".join(risk["configured_evidence"]):
             return f"Deny rule blocks allow rule {number}"
         if program := risk.get("_auto_code"):

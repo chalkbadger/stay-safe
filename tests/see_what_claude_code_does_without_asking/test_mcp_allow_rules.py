@@ -241,11 +241,11 @@ class McpAllowRules(ConfigCase):
         report, risks, text = self.scan({"allow": ["mcp__stripe__*", "mcp__github__get_issue", "mcp__github"]})
         self.assertEqual((len(risks), report["inspection_gaps"]), (3, []))
         self.assertNotIn("Not checked: some allow rules", text)
-        for other in ("Read", "mcp__*", "mcp__github__get_*", "mcp__git*__get_issue", "mcp__github__get_issue(x)",
+        for other in ("Read(./src/**)", "mcp__*", "mcp__github__get_*", "mcp__git*__get_issue", "mcp__github__get_issue(x)",
                       "mcp__", "mcp__github__", "mcp__a__b__c"):
             with self.subTest(other=other):
                 report, risks, text = self.scan({"allow": ["mcp__stripe__*", other]})
-                if other == "Read":
+                if other == "Read(./src/**)":
                     gap = "Rule 2 in permissions.allow was not checked (Read)."
                     self.assertEqual((len(risks), report["inspection_gaps"]), (1, ["settings-1: " + gap]))
                     self.assertIn("**Not checked:** " + gap, text)
