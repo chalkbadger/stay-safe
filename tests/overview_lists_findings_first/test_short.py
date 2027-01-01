@@ -224,7 +224,7 @@ class ShortReport(ConfigCase):
             self.assertLessEqual(max(map(len, text.splitlines())), 80)
             if extra:
                 self.assertEqual(re.findall(r"^(\d+)\. ", text, re.M), ["1", "2", "3"])
-                self.assertIn("1 more like these", text)
+                self.assertIn("2 more like these.", text)
             else:
                 self.assertIn("Your agent can do 1 risky thing without asking you:", text)
 
