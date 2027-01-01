@@ -53,7 +53,6 @@ SAMPLES = (
     (None, "teammateDefaultModel"),
     (1.5, "skillListingMaxDescChars cleanupPeriodDays"),
     (1, "feedbackSurveyRate skillListingBudgetFraction"),
-    (True, "attribution"),
 )
 APPROVE = {"allow": ["Bash(npm install *)"]}
 DENY = {"deny": ["Bash"]}
@@ -80,9 +79,26 @@ class ProjectTypes(LoadCase):
                     warning = " ".join(report["_load_warning"])
                     self.assertIn(SKIP, warning, (field, SCHEMA))
                     self.assertIn(f"Fix or remove `{field}`, then rescan.", warning)
+        with self.subTest(allowed_values_out_of_scope=True):
+            self.assertFalse(self.project_report({"attribution": True})["_load_warning"])
         for data in ({"Model": 42, "fictional": None}, {"model": None}, {"fastMode": 1}):
             with self.subTest(data=data):
                 self.assertEqual(bool(self.project_report(data)["_load_warning"]), "Model" not in data)
+
+    # Why: #1965
+    def test_remote_setting_correction_uses_the_single_boolean_gap(self):
+        self.user.write_text('{"permissions":{"defaultMode":"default"}}', encoding="utf-8")
+        for field in ("disableRemoteControl", "disableClaudeAiConnectors", "remoteControlAtStartup"):
+            with self.subTest(field=field):
+                self.shared.write_text(json.dumps({field: "yes"}), encoding="utf-8")
+                correction = f"Fix or remove `{field}`, then rescan."
+                opening = " ".join(self.scan().split())
+                self.assertTrue(opening.startswith(SKIP))
+                self.assertIn(correction, opening)
+                report = json.loads(self.scan("--format", "json"))
+                gap = f"settings-2: `{field}` should be true or false. stay-safe skipped it."
+                self.assertEqual(report["inspection_gaps"], [gap])
+                self.assertIn(correction, report["gap_notes"][gap])
 
     # Why: #1965
     def test_model_correction_in_the_opening_and_exports_until_repaired(self):
