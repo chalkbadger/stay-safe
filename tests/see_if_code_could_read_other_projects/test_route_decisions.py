@@ -159,3 +159,18 @@ class RouteDecisions(ConfigCase):
                     settings["permissions"]["deny"] = ["Read(~/work/trading/**)"]
                     sandbox.update(allowUnsandboxedCommands=False, failIfUnavailable=True)
                 self.assertIn(f"Other project 1: {answer}", " ".join(self.scan(settings, *BOTH).split()))
+
+    # Why: #1964
+    def test_auto_drops_blanket_bash_grants_but_keeps_sandbox_approval_separate(self):
+        ai, approved = "Another AI decides.", "Already approved."
+        for mode, grant, expected in (("auto", [], ai), ("auto", ["Bash"], ai), ("auto", ["Bash(*)"], ai),
+                                      ("default", ["Bash(*)"], approved), ("dontAsk", ["Bash"], approved)):
+            with self.subTest(mode=mode, grant=grant):
+                settings = {"permissions": {"defaultMode": mode, "allow": grant}, "sandbox": {"enabled": False}}
+                row, = json.loads(self.scan(settings, *BOTH[:2], "--format", "json"))["other_projects"]
+                self.assertEqual(row["decisions"]["Commands outside the sandbox"], expected)
+        settings = {"permissions": {"defaultMode": "auto", "allow": ["Bash(*)"]},
+                    "autoMode": {"classifyAllShell": True}, "sandbox": AUTO}
+        row, = json.loads(self.scan(settings, *BOTH[:2], "--format", "json"))["other_projects"]
+        self.assertEqual(row["decisions"]["Commands in the sandbox"], approved)
+        self.assertEqual(row["decisions"]["Commands outside the sandbox"], ai)

@@ -235,7 +235,7 @@ def claude_item(number, layers, possible, locked, folder, cwd, user, home, unrea
             base = answers.UNKNOWN
         decisions[label] = claude_decisions.settle(base, [tool], hooks, mode)[0]
 
-    bash = disclosure.whole_bash_denied(rules, "allow")
+    bash = mode != "auto" and disclosure.whole_bash_denied(rules, "allow")
     permissions = [data for _, data in rules]
     ask = claude_decisions.limiting("Bash(*)", permissions) == "ask"
     if mode == "dontAsk" and not bash and any(rule.startswith("Bash(") and not claude_decisions.limiting(rule, permissions)
