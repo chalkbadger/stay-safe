@@ -7,7 +7,7 @@ PROGRAM = "If that program or your config file were tampered with, it could run 
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
 SOURCE_ONLY = "Based on Codex's source code, not yet seen in a live run."
 AUTO = ("A read-only label can clear this check. Without it, the server must explicitly say the tool "
-        "is non-destructive and closed to outside interactions (open-world hint false). " + SOURCE_ONLY)
+        "is non-destructive and closed to outside interactions (open-world hint false).")
 DEFAULT_AUTO = "With `default_tools_approval_mode` unset, Codex uses `auto`. " + AUTO
 HOW = {
     "codex_ai_approval_reviewer": "An incident report describes a reviewer approving a command that changed SSH access.",
@@ -75,7 +75,7 @@ EXPECTED = {
         f"**Your `drive` app's tools that can change or delete data are turned on.** {DESTRUCTIVE}",
     ("self_described_tools", "config-1:apps.drive"):
         "**Codex can use tools of your `drive` app without asking based on how the server labels the tool.** "
-        + DEFAULT_AUTO,
+        + DEFAULT_AUTO + " " + SOURCE_ONLY,
     ("automatic_tools", "config-1:apps.files.tools.delete"):
         "**Codex can use the `delete` tool of your `files` app without asking.** "
         'The setting is `approval_mode = "approve"` under `[apps.files.tools.delete]`.',
@@ -85,7 +85,7 @@ EXPECTED = {
         f"**The `read` tool of your `files` app is turned on, even if it can change or delete data.** {DESTRUCTIVE}",
     ("self_described_tools", "config-1:apps.files.tools.read"):
         "**Codex can use the `read` tool of your `files` app without asking based on how the server labels the tool.** "
-        'The setting is `approval_mode = "auto"` under `[apps.files.tools.read]`. ' + AUTO,
+        'The setting is `approval_mode = "auto"` under `[apps.files.tools.read]`. ' + AUTO + " " + SOURCE_ONLY,
     ("configured_program", "config-1:hooks.PreToolUse"):
         f"**Your `PreToolUse` hooks can start a program on your computer.** {PROGRAM}",
     ("self_described_tools", "config-1:mcp_servers.docs.tools.lookup"):

@@ -14,8 +14,7 @@ from tests.support import closing_line, REPORT, ROOT, ConfigCase, agent_home, co
 
 GROUP_2 = "**Network access, credentials, and connected tools**"
 GROUP_3 = "**Something else has to be tampered with first**"
-NOT_RANKED = ("**Based on Codex's source code and not yet seen in a live run, so stay-safe has no basis to rank these. "
-              "That does not make them minor.**")
+MCP_LABELS = "**MCP tool labels**"
 NO_FINDINGS = ("None of stay-safe's rules matched your settings. That doesn't mean your setup is safe: "
                "see what stay-safe didn't check and what this report can't see, below.")
 
@@ -200,7 +199,7 @@ class OverviewTests(OverviewCase):
         found = details(markdown)
         self.assertEqual([(rule, entry) for _, _, rule, entry in found], expected)
         self.assertEqual([number for number, *_ in found], list(range(1, 20)))
-        headings = [GROUP_1] * 8 + [GROUP_2] * 9 + [GROUP_3, NOT_RANKED]
+        headings = [GROUP_1] * 8 + [GROUP_2] * 9 + [GROUP_3, MCP_LABELS]
         labels = (["Unrestricted file access"] + ["Read credential files"] * 2 + ["Change workspace files"] * 2
                   + ["Skip permission prompts", "Run commands matching `prefix_rule.2`", "Run commands matching `prefix_rule.10`"]
                   + ["Change or delete data with `apps.calendar`", "Change or delete data with `apps.files`"] * 2
@@ -349,11 +348,11 @@ class OverviewTests(OverviewCase):
             "and doesn't recognize 1.",
             "stay-safe found 4 risky settings. 1 is about command approvals or file access. "
             "2 matter only if something else is tampered with first. "
-            "1 rests on Codex's source code alone.",
+            "1 depends on MCP tool labels.",
             "2 parts of your setup could not be verified because they are missing from those files or outside what "
             "stay-safe covers. stay-safe flagged them for you to review.",
             LEAD_IN])
-        self.assertEqual([heading for heading, *_ in listed(runs[1].stdout)], [GROUP_1, GROUP_3, GROUP_3, NOT_RANKED])
+        self.assertEqual([heading for heading, *_ in listed(runs[1].stdout)], [GROUP_1, GROUP_3, GROUP_3, MCP_LABELS])
 
     def test_no_findings_does_not_imply_safety_or_hide_incomplete_checks(self):
         report = self.report(QUIET.replace('sandbox_mode = "read-only"\n', "") + 'profile = "work"\n')
