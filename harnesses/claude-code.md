@@ -203,10 +203,12 @@ Stay Safe checks the text of saved Bash and PowerShell allow rules for [possible
 | Password attached to the MySQL short option | `mysql -papricot` |
 | Password after the first colon in curl’s user option | `curl -u alice:apricot` |
 | Bearer value in a curl header | `curl -H "Authorization: Bearer apricot"` |
-| Assignment, including inside a quoted command | `ssh web "DB_PASSWORD=apricot npm start"` |
+| Assignment before a command in quotes | `ssh web "DB_PASSWORD=apricot npm start"` |
 | [PowerShell environment assignment](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables) | `$env:API_KEY='apricot'` |
 | [curl form data](https://github.com/curl/curl/blob/7eb8c048470ed2cc14dca75be9c1cdae7ac8498b/docs/cmdline-opts/data.md) | `curl -d "user=alice&password=apricot"` |
 | Named option | `client --api-key apricot` |
+
+The field check skips commands starting with `grep` and plain `echo` or `printf` displays. It can miss later assignments in compound commands or mistake a final dotted value for a filename.
 
 The option check recognizes direct `mysql` (including a path or `.exe` suffix) and `curl` command names and simple quoted words. A final `:*` is removed before the check, as for the `permissions.allow` with `Bash` row above. It stops checking options at `--`. A bare MySQL `-p` prompts for a password. The same option on `ssh` selects a port. A value containing a variable reference, command substitution or wildcard is outside the literal check. Shell scripts, shell expansion and other credential forms remain unchecked.
 
