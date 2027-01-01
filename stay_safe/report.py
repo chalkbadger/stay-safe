@@ -39,7 +39,7 @@ from .project_launches import (
     CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD_PREFIX,
     ScriptReferences, describe_gemini_signature, describe_launch, describe_launch_gateway, hook_launches,
 )
-from .rules import (SELECTED_FILE, OTHER_PROJECTS, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
+from .rules import (SELECTED_FILE, OTHER_PROJECTS, LIVE_SEARCH_DISCLOSURE_INCIDENT, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS, SKILL_INCIDENT,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
@@ -298,7 +298,10 @@ def selected_file_results(entries, by_id, decisions, rejected, gaps, risks, sele
                                        reviewer, full, label, read_unsure=unsure)
         gaps.extend(disclosure.gaps(item, f"{source}: "))
         if disclosure.discloses(item):
-            risks.append(disclosure.finding(item, disclosure.entry_id(source)))
+            risk = disclosure.finding(item, disclosure.entry_id(source))
+            if by_id.get(f"{source}:web_search", {}).get("observations") == ["live"]:
+                disclosure.live_search(item, risk)
+            risks.append(risk)
         item.pop("_how", None)
         results.append(item)
     return results
@@ -1819,7 +1822,11 @@ def app_decision(facts, rule, requirements):
 
 def finding_words(risk, contexts):
     if risk["rule"] == SELECTED_FILE.id:
-        return risk["title"], risk["explanation"], INJECTION, f"*What to do:* {risk['advice']}"
+        example = INJECTION
+        if LIVE_SEARCH_DISCLOSURE_INCIDENT in risk["incidents"]:
+            example = ("In GitHub Agentic Workflows, text in a public issue led an agent to read a remote private file "
+                       "and post it in a public comment.")
+        return risk["title"], risk["explanation"], example, f"*What to do:* {risk['advice']}"
     if risk["rule"] == OTHER_PROJECTS.id:
         return risk["title"], risk["explanation"], "", f"*What to do:* {risk['advice']}"
     if risk.get("_gemini_hook_signature"):
