@@ -1735,7 +1735,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["_who_check"] = hook
         if decision == answers.ALREADY_APPROVED and not proposal.locked:
             risk["advice"] += " To require approval for Node commands, add `Bash(node *)` to `permissions.ask`."
-    claude_instruction_state.add_states(report, feature_pushes.global_instructions, permission_readers, discovered_files)
+    claude_instruction_state.add_states(report, feature_pushes.global_instructions, permission_readers, discovered_files,
+                                        unsupported_mode)
     disclosure.settle_claude(report, discovered_files)
     if messages:
         message_text.settle_routes(report, messages, discovered_files)
