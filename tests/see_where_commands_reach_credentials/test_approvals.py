@@ -288,7 +288,7 @@ class ClaudeSavedCredentials(ConfigCase):
             with self.subTest(form=form):
                 rules = [form.format(v) for v in (VALUE, "$DB_PASSWORD", "<password>", "your-password", "***", "", "%KEY%")]
                 self.assertEqual(warned(inspect([self.config(settings(rules))])), [LOCATION + "1"])
-        quiet = ["grep password= app.conf", "cat password=reset.md", "cat ./password=reset.md",
+        quiet = ["grep password= app.conf", "cat password=reset.md", 'cat "password=reset.md"', "cat ./password=reset.md",
                  'tool --token "$TOKEN"', """curl -d '{"password":""}'""", "echo 'prefix APP_TOKEN=plain'",
                  'echo "DB_PASSWORD=plain"', "ssh.exe -p2222", "notmysql.exe -pplain", "mysql.exe -p plain",
                  "tool -- --api-key=plain", "tool --api-key-file path", "tool -- --api-key plain", "tool --api-key --help"]
@@ -334,7 +334,7 @@ class ClaudeSavedCredentials(ConfigCase):
 
     # Why: #1974
     def test_long_malformed_approval_finishes_and_finds_a_later_field(self):
-        command = "tool '" + ("_" * 120000) + " " + ("token=&" * 12000) + "password=orchid-value"
+        command = "tool '" + ("_" * 120000) + " " + ("token=?" * 12000) + ("token=&" * 12000) + "password=orchid-value"
         path = self.config(settings([bash(command)]))
         run = run_home(self.root, "--agent", "claude", "--config", str(path), "--format", "json")
         self.assertEqual((run.returncode, run.stderr), (0, ""))
