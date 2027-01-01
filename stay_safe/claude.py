@@ -1781,6 +1781,11 @@ PROJECT_TYPES_5e3e9063eb6d = {
 }
 
 
+def setting_gap_prefix(source, field):
+    name = f"`{field}`" if field in REMOTE_SETTINGS else field
+    return f"{source}: {name} "
+
+
 class SettingsReader(Reader):
     private = False
 
@@ -1864,7 +1869,7 @@ class SettingsReader(Reader):
             for field, types in PROJECT_TYPES_5e3e9063eb6d.items():
                 if field in data and type(data[field]) not in types:
                     container_errors.append(field)
-                    if not any(gap.startswith(f"{self.source}: {field} ") for gap in self.gaps):
+                    if not any(gap.startswith(setting_gap_prefix(self.source, field)) for gap in self.gaps):
                         self.gap(f"{field} has the wrong type.")
         return self.entries, sorted(self.gaps, key=gap_order)
 
