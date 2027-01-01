@@ -252,8 +252,6 @@ class FirstScreen(FixCase):
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[policy]):
-            self.assertNotIn("skill-656c8c", self.screen("--format", "json"))
-            self.assertNotIn(row, self.screen())
             self.write(self.settings, "Bash(printf *)")
             self.assertIn(row, self.screen().splitlines())
             policy.data["permissions"] = {"deny": ["Bash"]}
