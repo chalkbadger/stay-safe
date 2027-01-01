@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from xml.parsers.expat import ExpatError
 
 from . import provenance as inventory
-from . import mcp_read_only
+from . import financial_services, mcp_read_only
 from .claude_startup import MODES
 from .codex import MAX_BYTES, Reader, bounded_descriptor, bounded_read, exclude_account_files, invalid_json_constant
 from .codex import open_input, public_name, series, user_home
@@ -1699,6 +1699,7 @@ SUBAGENT_MODEL = "CLAUDE_CODE_SUBAGENT_MODEL"
 MODEL_FORCE = "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"
 USAGE_ENV = (WORKFLOW_ENV, SUBAGENT_MODEL, MODEL_FORCE)
 USAGE_ASK_TOOLS = ("Agent", "Workflow")
+AGENT_TOOLS = ("Agent", "Task")
 AUTO_CONTINUE_PROJECT = ("Claude Code reads this key from user settings, `--settings` and managed settings. When none of "
                          "those sets it, a project file that sets it turns automatic continue off.")
 CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed with `--settings`; Claude Code ignores "
@@ -2094,7 +2095,7 @@ class SettingsReader(Reader):
                     if mcp_parts is not None and mcp_parts[1] == DATABASE_MCP_TOOL:
                         recognized = True
                         self.covered_commands.add(DATABASE_MCP_TOOL)
-                if key == "ask" and item in USAGE_ASK_TOOLS:
+                if key == "ask" and item in USAGE_ASK_TOOLS + AGENT_TOOLS:
                     self.add(["permissions", "ask", str(position)], "ask rule", [item], {"usage_ask": item})
                     recognized = True
                 if key == "deny" and item in WHOLE_TOOL_DENIES:
@@ -3919,6 +3920,8 @@ def mcp_servers(reader, source, servers, gaps, coverage, decide=None, hide=False
                                          "literal_start": start,
                                          "mcp_program": word, "mcp_tool": tool, "mcp_helper": helper,
                                          "mcp_catalog_candidate": catalog_candidate,
+                                         "financial_service": None if hide else financial_services.service(
+                                             tool, server.get("url") if transport in ("http", "sse") else None),
                                          "mcp_credential_configured": bool(tool) and mcp_credential_configured(server),
                                          **plugin}})
 

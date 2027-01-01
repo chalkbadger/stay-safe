@@ -29,7 +29,7 @@ from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERV
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from . import chalkbadger_data, codex_instructions, codex_permissions, expected_repo
+from . import chalkbadger_data, codex_instructions, codex_permissions, expected_repo, financial_services
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, RESTRICTIVE_RULE_LINES, RESTART_RULES, RULE_LIMITS, other_files, read_file as read_rules
 from .instructions import HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, unreviewed_program_explanation
@@ -293,17 +293,26 @@ def search_posting(entries, risks, separate, rejected, requirements):
             if decision:
                 prompts[entry["id"]] = decision
     prompt_rows = {"_search_posting_prompts": prompts} if prompts else {}
-    approved = {entry["source"] for risk in risks if risk["rule"] == "automatic_tools"
-                and (entry := entries[risk["entry"]])["facts"].get("github_issue") == ""}
-    paired = [source for source in live if source in approved]
-    if not paired:
+    approved = {}
+    for risk in risks:
+        if risk["rule"] != "automatic_tools":
+            continue
+        entry = entries[risk["entry"]]
+        if entry["source"] in live and (tool := entry["facts"].get("github_posting")):
+            approved.setdefault(tool, set()).add(entry["source"])
+    if not approved:
         return {"_live_search": live, **prompt_rows}
-    lines = ["Live web results could influence what Codex posts through your GitHub account.",
-             'Set apps.github.tools.create_issue.approval_mode = "prompt" for review.',
-             'A reviewer can allow the post. Restore "approve" to undo.',
-             "Sign-in and posting were not checked."]
-    if separate:
-        lines.insert(0, "Live search and issue approval in " + ", ".join(paired) + ":")
+    lines = ["Live web results could influence what Codex posts through your GitHub account."]
+    for tool in sorted(approved, reverse=True):
+        if separate:
+            sources = ", ".join(source for source in live if source in approved[tool])
+            if tool == "create_issue" and len(approved) == 1:
+                lines.insert(0, f"Live search and issue approval in {sources}:")
+            elif f"In {sources}:" not in lines:
+                lines.append(f"In {sources}:")
+        lines.append(f'Set apps.github.tools.{tool}.approval_mode = "prompt" for review.')
+    lines.extend(['A reviewer can allow the post. Restore "approve" to undo.',
+                  "Sign-in and posting were not checked."])
     return {"search_posting": lines, **prompt_rows}
 
 
@@ -618,6 +627,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
             "catalog": [{k: v for k, v in entry.items() if k != "facts"} for entry in entries],
             **mcp_server_tests(entries),
             **mcp_server_withholding(entries, provenance["source_revision"]),
+            **financial_services.report_field(entries),
             "risks": risks,
             "ruled_out": [{**item, "statement": plain_statement(item, entries)} for item in ruled_out(entries)],
             "incident_status": INCIDENT_STATUS,
@@ -3464,6 +3474,7 @@ def harness_markdown(report, files=None, *, launch_context=None, share_script_al
         lines += ["stay-safe found no settings to list.", ""]
     if requirements := report.get("system_requirements"):
         lines.extend(system_requirements_markdown(requirements))
+    lines.extend(financial_services.markdown_lines(report, stories))
     lines.extend(mcp_server_withholding_markdown(report))
     if not share_mcp_notice:
         lines.extend(mcp_server_tests_markdown(report))
@@ -3802,7 +3813,8 @@ def render_all(runs, format_name="markdown"):
         return page(report, files, text=text) if format_name == "html" else plain_markdown(text) if format_name == "plain" else text
     if format_name == "json":
         return json.dumps({"reports": [public(report) for report, _ in runs]}, ensure_ascii=True, indent=2) + "\n"
-    summary, sections, stories = [], [], {}
+    summary, sections = [], []
+    stories = {financial_services.KEY: names} if (names := financial_services.combined(r for r, _ in runs)) else {}
     include_launch_context = True
     for report, files in runs:
         stories.pop(GEMINI_HOOK_CONDITION, None)

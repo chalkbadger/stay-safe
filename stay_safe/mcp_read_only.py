@@ -106,15 +106,22 @@ def remote_status(settings, endpoint, headers, headers_from_runtime, header_name
     return unknown(path["source"]) if path else None
 
 
-def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_names_from_runtime=None,
-                   expands_variables=False):
-    if not entries or not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\]", url):
-        return None, None, False
+def remote_endpoint(url):
+    if not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\]", url):
+        return None
     try:
         endpoint = urlsplit(url)
         if endpoint.scheme not in ("http", "https") or not endpoint.hostname or endpoint.port == 0:
-            return None, None, False
+            return None
     except ValueError:
+        return None
+    return endpoint
+
+
+def inspect_remote(entries, url, headers, *, headers_from_runtime=False, header_names_from_runtime=None,
+                   expands_variables=False):
+    endpoint = remote_endpoint(url) if entries else None
+    if endpoint is None:
         return None, None, False
 
     key = catalog_key("remote", endpoint.hostname)

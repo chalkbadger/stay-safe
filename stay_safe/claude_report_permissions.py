@@ -1,7 +1,7 @@
 import os
 import re
 
-from . import claude
+from . import approval_decision, claude
 from .provenance import REPOSITORY, source_link
 from .claude import (
     PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
@@ -1160,13 +1160,59 @@ def usage_controls(sources, readers):
     return disabled, forced
 
 
-def subagent_workflow_advice(sources, readers, usage_asks):
+SPENDING = "Check Claude Code spending: claude.ai/settings/usage or where you pay."
+
+
+def subagent_decision(layers):
+    found = set()
+    for data in layers:
+        permissions = data.get("permissions", {})
+        for key in ("deny", "ask"):
+            rules = permissions.get(key, []) if isinstance(permissions, dict) else None
+            if not isinstance(rules, list):
+                found.add("unread")
+                continue
+            for rule in rules:
+                match = claude.RULE.fullmatch(rule) if isinstance(rule, str) else None
+                if match and match[1] in claude.AGENT_TOOLS:
+                    found.add(key if match[2] is None else "scoped")
+    if "deny" in found:
+        return approval_decision.BLOCKED
+    if "ask" in found:
+        return approval_decision.YOU
+    if found:
+        return approval_decision.UNKNOWN
+    return approval_decision.AI
+
+
+def helper_decisions(sources, readers, scopes, resolution, source, unloaded, files):
+    from .claude_web import permission_layers
+    skipped = [name for name in sources if name in unloaded and name in readers]
+    loaded = {key: reader for key, reader in readers.items() if key not in skipped}
+    disabled, _ = usage_controls(sources, readers)
+    switches = [name for name in skipped if {claude.DISABLE_WORKFLOWS, "enableWorkflows"} & readers[name].web_settings.keys()
+                or claude.WORKFLOW_ENV in (env if isinstance(env := readers[name].web_settings.get("env"), dict) else {})]
+    ruled = [name for name in skipped if subagent_decision([readers[name].web_settings]) != approval_decision.AI]
+    blocked = subagent_decision(permission_layers(loaded, scopes, resolution, source)[1]) == approval_decision.BLOCKED
+
+    def unsure(names):
+        labels = [f"`{(files or {}).get(name, name)}`" for name in names]
+        return approval_decision.UNKNOWN, f" Check {series(labels, ' and ')} (may not load)."
+    subagents = (unsure(ruled) if ruled and not blocked else
+                 (subagent_decision(permission_layers(readers, scopes, resolution, source)[1]), ""))
+    workflows = unsure(switches) if switches else (approval_decision.BLOCKED if disabled else approval_decision.UNKNOWN, "")
+    return [subagents, workflows]
+
+
+def subagent_workflow_advice(sources, readers, usage_asks, decisions):
     configured = set().union(*(usage_asks.get(source, ()) for source in sources))
     disabled, forced = usage_controls(sources, readers)
-    advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents."]
+    advice = ["Subagents and dynamic workflows can use your allowance quickly when one request launches many agents.",
+              f"Subagents: {decisions[0][0]}{decisions[0][1]} Workflows: {decisions[1][0]}{decisions[1][1]}"]
     for tool in claude.USAGE_ASK_TOOLS:
-        if tool in configured:
-            advice.append(f"The scan found `{tool}` in `permissions.ask`.")
+        alias = next((name for name in claude.AGENT_TOOLS if name in configured), None) if tool == "Agent" else None
+        if tool in configured or alias:
+            advice.append(f"The scan found `{alias or tool}` in `permissions.ask`.")
         elif tool == "Agent":
             advice.append("Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
         elif not disabled:
@@ -1188,6 +1234,7 @@ def subagent_workflow_advice(sources, readers, usage_asks):
         advice.append("Other settings or session overrides may apply.")
     advice.append("Forks and skills set to inherit the model "
                   "still use the parent model. Live approvals depend on the session and its other controls.")
+    advice.append(SPENDING)
     return " " + " ".join(advice)
 
 
