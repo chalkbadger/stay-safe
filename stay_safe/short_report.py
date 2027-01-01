@@ -471,6 +471,8 @@ def action_list(runs):
                 item = actions.setdefault(key, {"reason": reason, "ids": set(), "targets": {}})
                 item["ids"].add(total)
                 if claude:
+                    if report["_selection_count"] > 1 and (reason.startswith("you approved ") or risk.get("_mcp_grant")):
+                        item.setdefault("snapshots", set()).add(source)
                     decision, check = action_decision(risk, title, report)
                     if (title == "Delete files" and reason == "you approved every rm command"
                             and report["_implicit_auto"] and decision == approval_decision.ALREADY_APPROVED):
@@ -497,6 +499,8 @@ def action_list(runs):
                 if asks and (target := target_file(report, source, files)):
                     item["targets"].setdefault(target, []).extend(asks)
     for (_, label), item in actions.items():
+        if len(item.get("snapshots", ())) > 1:
+            item["reason"] = f"approved in {len(item['snapshots'])} selected files (see --full)"
         if "commands" in item:
             item["reason"] = sending_reason(item["commands"], 75 - len(label))
     ranked = sorted(actions.items(), key=lambda pair: (pair[0][0], pair[1].get("secondary", False)))
@@ -915,7 +919,8 @@ def short_screen(runs, args, crowded=False, helpers=True):
     if fix:
         lines.append(f"Fix these:    {command_without_options()} fix")
     full = ("See it all:   " if fix else "See it all: ") + f"{rescan} --full"
-    if len(full) > 80 and (notice or args.expect_repo or sandbox and len(args.config or ()) > 1 or args.other_project):
+    selected = sandbox or any("selected files (see --full)" in row for row in lines)
+    if len(full) > 80 and (notice or args.expect_repo or selected and len(args.config or ()) > 1 or args.other_project):
         full = f"Full: {rescan} --full"
     if len(full) > 80 and args.expect_repo and not args.other_project:
         full = "See it all: run the same command with --full."
