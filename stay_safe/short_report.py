@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from . import approval_decision, claude, claude_startup, financial_services, message_text, other_projects, selected_file
+from . import approval_decision, claude, claude_startup, disclosure, financial_services, message_text, other_projects, selected_file
 from .claude_decisions import action_decision, merge, screen_reason, settle
 from .claude_instruction_state import TITLE as INSTRUCTION_STATE
 from .claude_report_context import HARNESS, LOCAL_COPY_GAPS, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, ROOT_LOCAL_GAPS, series
@@ -202,7 +202,8 @@ def claude_actions(risk, hooks, implicit):
     ):
         yield 5, "Run a program", "you set a hook before a tool call", []
     if rule == "configured_program" and any(note.startswith("SessionStart:") for note in notes):
-        yield 5, "Run a program", "you set a hook at startup", []
+        actor = "the project sets" if hooks.get("project") and "from_plugin" not in hooks else "you set"
+        yield 5, "Run a program", f"{actor} a hook at startup", []
     if rule == "network_access" and "HTTP hook" in notes:
         yield 5, "Send hook data", "you configured a web request", []
     if risk.get("_fetch_open", rule == "network_access" and "tool: WebFetch" in notes and not blocked_allowance(risk)):
@@ -431,7 +432,7 @@ def action_list(runs):
                     if answer != approval_decision.ALREADY_APPROVED:
                         qualified[prefix + title + " (DATABASE_URL)", answer] = None
                         continue
-                    choices = [(2, title, "a command could pass DATABASE_URL", [])]
+                    choices = [(2, title, "could use the database login in your settings", [])]
                 elif "_github_limits" in risk:
                     rank, title = risk["_github_action"]
                     if state := risk["_github_limits"]:
@@ -624,7 +625,7 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         selected = report.get("selected_file", ())
         for item in selected:
             if "provider" not in item:
-                lines.extend(screen_rows(item["summary"]))
+                lines.extend(screen_rows(disclosure.screen(item)))
                 if "outside_input" in item:
                     lines.append(item["outside_input"])
         for line in message_text.screen(selected):
@@ -634,12 +635,12 @@ def short_content(runs, startup="", crowded=False, helpers=True):
     targets = {}
     covered = set()
     counts = lines
+    summary = []
     skill = next((report for report, _ in runs if report.get("_skill_actions")), None)
     sharing = [] if startup else sharing_lines(runs)
     for report, _ in runs:
-        if posting := report.get("search_posting"):
-            for line in posting:
-                sharing.extend(screen_rows(line))
+        if report.get("search_posting"):
+            sharing.append("A web page could steer what Codex posts to GitHub as you. See --full.")
         elif live := report.get("_live_search"):
             label = " in " + ", ".join(live) if len(report["top_level_settings"]) > 1 else ""
             sharing.extend(screen_rows(f"Live web search configured{label}."))
@@ -692,15 +693,15 @@ def short_content(runs, startup="", crowded=False, helpers=True):
             lines.append("")
         counts = [] if (routes and targets) or skill else lines
         if len(actions) > 3:
-            more = f"{len(actions) - 3} more like these."
+            summary.append(f"{len(actions) - 3} more like these.")
             for (_, label), item in actions[3:]:
                 if "commands" in item:
-                    prefix = f"{more} {label.replace(SEND_FILES, 'Send files')}: "
-                    more = prefix + sending_reason(item["commands"], 80 - len(prefix))
-            counts.append(more)
+                    prefix = f"{label.replace(SEND_FILES, 'Send files')}: "
+                    lines.append(prefix + sending_reason(item["commands"], 80 - len(prefix)))
         extra = total - len(covered) - summarized
         if extra > 0:
-            counts.append(f"Also found: {extra} more.")
+            summary.append(count(extra, "other finding", "other findings") + "." if summary else f"Also found: {extra} more.")
+        position = len(counts)
     else:
         lines.extend(sharing)
         if not lines and not summarized and not chrome:
@@ -757,7 +758,12 @@ def short_content(runs, startup="", crowded=False, helpers=True):
         detail = count(local, "private settings file", "private settings files") if local else str(gaps)
         if local and gaps > local:
             detail += f". Also unchecked: {gaps - local}"
-        counts.append(f"Not checked: {detail}.")
+        if summary and (len(summary) > 1 or position == len(counts)):
+            summary.append(f"Not checked: {detail}.")
+        else:
+            counts.append(f"Not checked: {detail}.")
+    if summary:
+        counts[position:position] = screen_rows(" ".join(summary))
     if counts is not lines and counts:
         row = counts[0]
         for detail in counts[1:]:
@@ -941,7 +947,8 @@ def short_screen(runs, args, crowded=False, helpers=True):
             if len(screen) <= 24:
                 break
             if re.match(r"\d+ more like these\.|Also found: \d+ more\.|Not checked: \d+\.|To change these,", screen[index]):
-                joined = " ".join(screen[index - 1:index + 1])
+                detail = "See --full for steps." if screen[index].startswith("To change these,") else screen[index]
+                joined = f"{screen[index - 1]} {detail}"
                 if len(joined) <= 80 and not re.match(r"\d+\. ", screen[index - 1]):
                     screen[index - 1:index + 1] = [joined]
     return "\n".join([*screen, ""])

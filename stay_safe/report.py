@@ -5,7 +5,7 @@ import re
 import stat
 
 from . import approval_decision, disclosure, other_projects
-from .claude_decisions import with_decision
+from .claude_decisions import local_answer, with_decision
 from .provenance import Inventory
 from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, managed_admin_groups, managed_mode_causes
 from .claude_report_configuration import account_scope, managed_mode_words
@@ -3251,14 +3251,14 @@ def finding_evidence(report, risk, kind, how, stories, target, compact, launch, 
     footer = "" if compact or launch else f"*Rule {label} · {kind} `{risk['entry']}`{finding_footer_value(kind, configured)}*"
     if "_footer" in risk and footer:
         footer = f"*Rule {label} · {risk['_footer']}*"
-    if footer and (decision := with_decision(risk)):
-        first = stories.setdefault(("decision", risk["decision"]), target)
-        same = stories.setdefault(("decision", decision), target)
-        if first != target and len(decision) > 40:
-            rest = "" if same != target else decision.partition(risk["decision"])[2]
-            decision = f"*Who decides:* As in [{first.removeprefix('Claude Code ')}](#{anchor(first)}).{rest}"
-        if ("decision-shown", target, decision) not in stories:
-            stories[("decision-shown", target, decision)] = target
+    if footer and (decision := with_decision(risk)) and not local_answer(report, risk):
+        source = None if report.get("_discovered") else risk["entry"].partition(":")[0]
+        check = risk.get("_who_check")
+        independent = risk.get("_base_decision") == approval_decision.UNKNOWN and risk["rule"] != "configured_program"
+        scope = target if independent or not check else (report["harness"], source, check)
+        key = ("decision", scope, decision)
+        if key not in stories:
+            stories[key] = target
             footer = f"{decision}\n\n{footer}"
     return evidence, footer
 

@@ -1,12 +1,14 @@
 Your saved approvals in this project weren't checked. That includes sharing.
 Run: python3 -m stay_safe --include-private
 Your agent can do 4 risky things without asking you:
+
 1. Run any code            you approved every python3 and npm command
 2. Publish and merge code  you approved git push and gh pr merge
 3. Delete files            you approved every rm command
 1-3: We couldn't determine who decides. Check PreToolUse group 1, hook 1.
 A hijacked agent could reach other people through your account.
 1 more like these. 2 other findings. Not checked: 1 private settings file.
+
 Back up once and keep the first backup out of Git:
 [ -e ~/claude-settings-backup.json ] ||
 (umask 077 && cp -n ~/.claude/settings.json ~/claude-settings-backup.json)

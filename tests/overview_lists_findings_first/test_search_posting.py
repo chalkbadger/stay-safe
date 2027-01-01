@@ -140,18 +140,18 @@ class SearchPosting(ConfigCase):
         paired = inspect([second, first])
         self.assertIn(SHORT, opening(paired).splitlines())
         self.assertNotIn(EDIT, opening(paired))
-        for text in (render(paired),):
-            self.assertEqual(re.findall(r"Live search and issue approval in [^:]+:", text),
-                             ["Live search and issue approval in config-2:"])
+        self.assertEqual(re.findall(r"Live search and issue approval in [^:]+:", render(paired)),
+                         ["Live search and issue approval in config-2:"])
         second.write_text(BASE + 'web_search="private-value"\n', encoding="utf-8")
         mixed = inspect([second, first])
         self.assertIn("Not checked:", opening(mixed))
         self.assertIn(SHORT, opening(mixed).splitlines())
         self.assertNotIn(EDIT, opening(mixed))
-        for text in (render(mixed),):
-            self.assertEqual(text.count(WARNING), 1)
-            self.assertIn("Live search and issue approval in config-2:", text)
-            self.assertNotIn("private-value", text)
+        self.assertNotIn("private-value", opening(mixed))
+        text = render(mixed)
+        self.assertEqual(text.count(WARNING), 1)
+        self.assertIn("Live search and issue approval in config-2:", text)
+        self.assertNotIn("private-value", text)
         first.write_text(BASE + 'web_search="disabled"\n' + EDIT, encoding="utf-8")
         self.assertNotIn(SHORT, opening(inspect([first])))
         second.write_text(BASE + LIVE, encoding="utf-8")

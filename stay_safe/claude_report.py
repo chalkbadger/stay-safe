@@ -1779,6 +1779,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if decision == answers.ALREADY_APPROVED and not proposal.locked:
             effect = "block" if mode == "dontAsk" else "require approval for"
             risk["advice"] += f" To {effect} Node commands, add `Bash(node *)` to `permissions.ask`."
+    if local_copy_advice and any(claude_decisions.local_answer(report, risk) for risk in risks):
+        name = "`.claude/settings.local.json`."
+        local_copy_advice["opening"] = local_copy_advice["opening"].replace(name, name + " It can change who decides.", 1)
     claude_instruction_state.add_states(report, feature_pushes.global_instructions, permission_readers, discovered_files,
                                         unsupported_mode, mode)
     disclosure.settle_claude(report, discovered_files)

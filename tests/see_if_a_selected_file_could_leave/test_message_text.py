@@ -325,7 +325,10 @@ class MessageTextTests(ConfigCase):
         self.configure(folder, "default", [MAIL, COMMENT, "Bash(git push:*)", "Bash(rm:*)", "Edit"],
                        ask=["mcp__post__reply"], deny=["mcp__post__forward"])
         run = self.combined(folder)
-        self.assertIn("Gmail, GitHub text permissions and decisions in --full.", run.stdout)
+        self.assertIn("Claude: Gmail (post) email: Already approved. reply: You decide. forward: Blocked.", plain(run.stdout))
+        self.assertIn("Claude: GitHub (repo) issue comment: Already approved. PR reply: You decide.", run.stdout)
+        for number in range(6):
+            self.assertIn(f"Claude: Gmail email, reply, forward (other{number}): You decide.", run.stdout)
         full = run_home(folder.parent, "--agent", "claude", "--records", FILE, "--full", cwd=folder)
         for expected in ("Gmail email (post) in Claude Code: Already approved.",
                          "Gmail reply to an existing message (post) in Claude Code: You decide.",

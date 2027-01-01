@@ -44,3 +44,18 @@ class SharedAnswers(ConfigCase):
                     self.assertNotIn(LOCAL, run.stdout)
                     self.assertEqual(run.stdout.count(HOOK), int(bool(hooks)))
                     self.assertNotIn("Who decides:* As in", run.stdout)
+
+    # Why: #1966
+    def test_a_file_that_may_not_load_keeps_the_open_answer_with_the_finding(self):
+        home = agent_home(self.root, claude=settings(RULES))
+        folder = self.root / "project" / ".claude"
+        folder.mkdir(parents=True)
+        (folder / "settings.local.json").write_text("{}", encoding="utf-8")
+        (folder / "settings.json").write_text('{"permissions":{"deny":false}}', encoding="utf-8")
+        run = run_home(home, "--agent", "claude", "--full", cwd=folder.parent)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("Claude Code may skip .claude/settings.json", run.stdout.replace("`", ""))
+        self.assertNotIn("It can change who decides.", run.stdout)
+        findings = run.stdout.split("## Claude Code findings")[1].split("## Claude Code not checked")[0]
+        self.assertIn("*Who decides:* We couldn't determine who decides. " + LOCAL, findings)
+        self.assertNotIn("*Who decides:* Already approved.", findings)
