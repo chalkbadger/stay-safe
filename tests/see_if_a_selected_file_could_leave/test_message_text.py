@@ -384,6 +384,19 @@ class MessageTextTests(ConfigCase):
                 self.assertEqual(self.findings(report), [])
                 self.assertTrue(any(MAIL in gap for gap in report["inspection_gaps"]))
 
+    # Why: #1956
+    def test_dontask_leaves_a_hook_controlled_ask_open_but_keeps_a_deny(self):
+        folder = self.project([])
+        self.configure(folder, "dontAsk", ask=[MAIL], deny=[COMMENT])
+        path = folder / ".claude" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        settings["hooks"] = {"PreToolUse": [{"matcher": ".*", "hooks": [{"type": "command", "command": "fixture"}]}]}
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        rows = self.messages(self.scan(folder))
+        self.assertEqual(rows[MAIL]["decision"], "We couldn't determine who decides.")
+        self.assertEqual(rows[COMMENT]["decision"], "Blocked.",
+                         "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode")
+
     # Why: #1908
     def test_matching_hook_changes_just_the_message_decision(self):
         folder = self.project([MAIL, COMMENT])

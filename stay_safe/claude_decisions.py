@@ -1,4 +1,4 @@
-from . import approval_decision as answers, claude, disclosure
+from . import approval_decision as answers, claude, claude_asks, disclosure
 from .claude_report_context import LOCAL_GAPS
 from .claude_report_permissions import classifies_all_shell
 from .claude_web import PSQL_RULES, approvals, excluded, permission_layers, sharing_gaps, strings, table
@@ -33,17 +33,31 @@ def covers(block, rule):
     return trailing(approved).startswith(denied[:-1])
 
 
-def limit_allowances(risks, readers, scopes, resolution, discovered, may_not_load):
+def limit_allowances(risks, readers, scopes, resolution, discovered, may_not_load, unread, hosted, release):
     by_entry = {risk["entry"]: risk for risk in risks}
     for source in [None] if discovered else list(readers):
-        _, permissions, _ = permission_layers(readers, scopes, resolution, source, may_not_load)
+        layers, permissions, blocks = permission_layers(readers, scopes, resolution, source, may_not_load)
+        mode = disclosure.claude_mode(layers, False, False)
+        unchecked = any(not reader.hooks_checked for name, reader in readers.items() if not source or name == source)
+        uncertain_bash = any((match := claude.RULE.fullmatch(block)) and match[1] == "Bash"
+                             and claude.uncertain_bash_pattern(match[2]) for block in blocks)
+        sandbox_ask = claude_asks.sandbox_auto(layers, release) and disclosure.whole_bash_denied(layers, "ask")
         for name, reader in readers.items():
             if source and name != source:
                 continue
             for number, rule in approvals(reader.web_settings):
                 risk = by_entry.get(f"{name}:permissions.allow.{number}")
-                if risk and (limit := limiting(rule, permissions)):
+                if not risk:
+                    continue
+                limit = limiting(rule, permissions)
+                if limit:
                     risk["_limit"] = limit
+                if mode == "dontAsk":
+                    risk["_permission_mode"] = mode
+                    bash_gap = rule.startswith("Bash") and (uncertain_bash or limit == "ask" and sandbox_ask)
+                    if (hosted or name in may_not_load or resolution and resolution.uncertain
+                            or limit != "deny" and (unchecked or discovered and unread or bash_gap)):
+                        risk["_mode_gap"] = True
 
 
 def hook_name(record):
@@ -119,13 +133,13 @@ def action_decision(risk, title, report):
     return settle(risk["_base_decision"], tools, report["_deciding"].get(risk["entry"].partition(":")[0], []))
 
 
-def settle(base, tools, hooks):
+def settle(base, tools, hooks, mode=None):
     if base in (None, answers.BLOCKED):
         return base, None
     for record, full, short in hooks:
         if receives(record, tools):
             return answers.UNKNOWN, (full, short)
-    return base, None
+    return disclosure.mode_decision(mode, base), None
 
 
 def base_answer(risk, report):
@@ -200,9 +214,9 @@ def label(report, files=None):
         source = risk["entry"].partition(":")[0]
         if source not in hooks:
             hooks[source] = deciding_hooks(report, source, files) + unread_evidence(report, source, files)
-        base = base_answer(risk, report)
+        base = answers.UNKNOWN if risk.get("_mode_gap") else base_answer(risk, report)
         risk["_base_decision"] = base
-        decision, check = settle(base, risk_tools(risk), hooks[source])
+        decision, check = settle(base, risk_tools(risk), hooks[source], risk.get("_permission_mode"))
         if decision == answers.UNKNOWN and check is None and base == answers.UNKNOWN and risk["rule"] == "configured_program":
             record = next(record for record in report["_hooks"][risk["entry"]]["handlers"] if claude.decision_hook(record))
             check = (f"{hook_name(record)} in {place(source, files)}", short_name(record))
@@ -274,7 +288,8 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
                   for block in blocks)
     grants = {f"{origin}:permissions.allow.{position}" for origin, kind, position in routes if kind == "allow"}
     matches = [item for item in report["risks"] if item["entry"] in grants and item["rule"] == "saved_approval"]
-    unsupported = disclosure.claude_mode(layers, report["_implicit_auto"], False) not in disclosure.ASK_MODES
+    mode = disclosure.claude_mode(layers, report["_implicit_auto"], False)
+    unsupported = mode not in disclosure.ASK_MODES or mode == "dontAsk" and report["_hosted"]
     if gap or partial or unsupported:
         for grant in matches:
             grant["_base_decision"] = grant["decision"] = answers.UNKNOWN
@@ -284,7 +299,7 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
         answer, check = action_decision(matches[0], "Run psql", report)
     else:
         base = answers.UNKNOWN if gap or partial or not limit else base_answer({"rule": "saved_approval", "_limit": limit}, report)
-        answer, check = settle(base, ["Bash"], report["_deciding"].get(source, ()))
+        answer, check = settle(base, ["Bash"], report["_deciding"].get(source, ()), mode)
     for grant in matches:
         grant.pop("_unrated", None)
     location = place(key, files)
@@ -296,8 +311,9 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
         note += f" {condition} command could pass `DATABASE_URL` to the client. Whether the database accepts changes is unknown."
     if answer == answers.ALREADY_APPROVED:
         change = "Ask your administrator to add" if scopes.get(key) == "managed" else "Add"
+        effect = "block" if mode == "dontAsk" else "ask before"
         matches[0]["advice"] = (f"{change} `Bash(psql *)` to `permissions.ask` in {location} "
-                                "to ask before direct psql commands. Other programs can still use the address.")
+                                f"to {effect} direct psql commands. Other programs can still use the address.")
     risk["_database_client"] = answer
     risk["explanation"] += note
     risk["_opening"] += note

@@ -297,5 +297,10 @@ runpy.run_module("stay_safe", run_name="__main__")
                     self.assertEqual("Already approved." in report, approved)
                 with self.subTest(mode=mode, rules=rules, output="short"):
                     screen = self.screen("--agent", "claude")
-                    self.assertIn(expected, next(line for line in screen.splitlines() if PAIR.search(line)), docs)
-                    self.assertEqual(bool(re.search(r"(?m)^\d+\. Run psql", screen)), approved)
+                    pair = next(line for line in screen.splitlines() if PAIR.search(line))
+                    if approved:
+                        self.assertIn("without asking you", screen, docs)
+                        self.assertRegex(pair, r"^\d+\. Run psql")
+                    else:
+                        self.assertIn(expected, pair, docs)
+                        self.assertNotRegex(screen, r"(?m)^\d+\. Run psql")

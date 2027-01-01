@@ -36,7 +36,10 @@ class DontAsk(InstructionCase):
         settings = {"permissions": {"defaultMode": "dontAsk", "allow": RULES[:1], "ask": RULES[:1]}}
         hook = {"type": "command", "command": "fictional-hook"}
         for project, expected in (({}, "Blocked."), ({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]}},
-                                                    UNKNOWN), ({"permissions": {"allow": 42}}, UNKNOWN)):
+                                                    UNKNOWN), ({"permissions": {"allow": 42}}, UNKNOWN),
+                                  ({"hooks": {"PreToolUse": "unchecked"}}, UNKNOWN),
+                                  ({"permissions": {"deny": ["Bash( *)"]}}, UNKNOWN),
+                                  ({"enabledPlugins": {"fictional@fixture": True}}, UNKNOWN)):
             with self.subTest(project=project):
                 report, _ = self.scan(settings, project)
                 grant, = self.found(report, "saved_approval")
@@ -48,3 +51,22 @@ class DontAsk(InstructionCase):
                              mode + ".json") for mode in ("default", "dontAsk")]
         self.assertEqual([risk["decision"] for risk in self.found(inspect(paths), "saved_approval")],
                          [APPROVED, "Blocked."], DOCS)
+
+    # Why: #1956
+    def test_mcp_ask_takes_precedence_without_promising_a_prompt(self):
+        report, files = self.scan({"permissions": {"defaultMode": "dontAsk", "allow": RULES, "ask": RULES}})
+        for risk in report["risks"]:
+            self.assertEqual(risk["decision"], "Blocked.", DOCS)
+        full = render(report, "plain", files)
+        self.assertIn("Blocked.", full)
+        for phrase in ("asks first", "makes Claude Code ask", "keep Claude Code asking", "could require approval"):
+            self.assertNotIn(phrase, full)
+
+    # Why: #1956
+    def test_dontask_keeps_the_fourth_approval_in_overflow(self):
+        report, files = self.scan({"permissions": {"defaultMode": "dontAsk", "allow": [*RULES, "Bash(python *)"]}})
+        lines, targets = short_lines([(report, files)])
+        self.assertIn("Your agent can do 4 risky things without asking you:", lines, DOCS)
+        self.assertEqual(sum(line.startswith(("1. ", "2. ", "3. ")) for line in lines), 3)
+        self.assertIn("1 more like these.", lines)
+        self.assertTrue(targets)

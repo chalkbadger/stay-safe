@@ -218,6 +218,26 @@ class NodeRequest(InstructionCase):
                         self.assertIn(UNKNOWN, exact)
                         self.assertNotIn("runs without asking", exact)
 
+    # Why: #1956
+    def test_dontask_uses_the_effective_mode_and_keeps_uncertain_node_calls_open(self):
+        docs = "https://code.claude.com/docs/en/permission-modes#deny-tool-calls-that-need-approval-with-dontask-mode"
+        mode = {"defaultMode": "dontAsk"}
+        for rules, project, expected in (
+            ({}, {}, "Blocked."),
+            ({"allow": ["Bash(node:*)"]}, {}, "Already approved."),
+            ({"allow": [NODE]}, {"permissions": {"deny": [EXACT], "ask": [NODE]}}, "Blocked."),
+            ({"allow": [NODE]}, {"permissions": {"deny": ["Bash( *)"]}}, UNKNOWN),
+            ({"allow": [NODE]}, {"permissions": {"deny": [NODE]}, "cleanupPeriodDays": "invalid"}, UNKNOWN),
+            ({"ask": [NODE]}, {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+                {"type": "command", "command": "fixture"}]}]}}, UNKNOWN),
+            ({"ask": [NODE]}, {"enabledPlugins": {"fictional@fixture": True}}, UNKNOWN),
+        ):
+            with self.subTest(rules=rules, project=project):
+                report, _ = self.scan({"permissions": {**mode, **rules}}, project)
+                self.assertEqual(self.warning(report, expected)["decision"], expected, docs)
+        report, _ = self.scan(user(allow=[NODE]), {"permissions": {**mode, "ask": [NODE]}})
+        self.warning(report, "Blocked.")
+
     # Why: #1910
     def test_matching_one_request_keeps_the_broader_rule_gap_and_incomplete_exit(self):
         for settings, key, answer in (

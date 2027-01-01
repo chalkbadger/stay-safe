@@ -347,7 +347,7 @@ def selected_file_place(selected, plugin_home):
 
 
 def selected_file_result(place, readers, scopes, resolution, hosted, discovered_files, gaps, sources_read,
-                         project_unread, may_not_load, implicit_auto, uncertain_mode):
+                         project_unread, may_not_load, implicit_auto, uncertain_mode, hooks):
     layers, locked = selected_layers(readers, scopes, resolution)
     web = claude_web.context(readers, scopes, resolution, hosted)[3]
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
@@ -355,9 +355,12 @@ def selected_file_result(place, readers, scopes, resolution, hosted, discovered_
                   or (resolution and resolution.uncertain) or may_not_load)
     permissions = claude_web.permission_layers(readers, scopes, resolution)[1]
     approved = any(rule not in claude_web.FETCH and claude_decisions.limiting(rule, permissions) is None for rule in web)
-    item = disclosure.claude_result(layers, locked, *place, unread=unread, implicit_auto=implicit_auto,
-                                    uncertain_mode=uncertain_mode, network_approved=approved, placed=[])
-    return item, disclosure.claude_mode(layers, implicit_auto, uncertain_mode), unread, permissions
+    mode = disclosure.claude_mode(layers, implicit_auto, uncertain_mode)
+    if hosted and mode == "dontAsk":
+        mode = None
+    item = disclosure.claude_result(layers, locked, *place, unread=unread, mode=mode, hooks=hooks,
+                                    network_approved=approved, placed=[])
+    return item, mode, unread, permissions
 
 
 def other_project_items(others, place, readers, scopes, resolution, discovered_files, gaps, sources_read,
@@ -366,7 +369,7 @@ def other_project_items(others, place, readers, scopes, resolution, discovered_f
     settings = {source: name for source, name in (discovered_files or {}).items() if source.startswith("settings-")}
     unread = bool(unread_settings(settings, gaps, sources_read) or project_unread
                   or (resolution and resolution.uncertain) or may_not_load
-                  or disclosure.claude_mode(layers, implicit_auto, uncertain_mode) not in disclosure.ASK_MODES)
+                  or disclosure.claude_mode(layers, implicit_auto, uncertain_mode) not in disclosure.OTHER_PROJECT_MODES)
     _, cwd, user, home = place
     folders = [cwd[:-1] + (name,) if cwd and len(cwd) > 1 else None for name in others]
     return [other_projects.item("Claude Code", number, other_projects.claude_routes(
@@ -913,6 +916,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     user_bypass_disabled = discovered and not cloud and bypass_turned_off(by_id, user_sources)
     project_bypass = False
     bypass_requests = set()
+    files = discovered_files or {}
+    unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
+    if PROJECT_FOLDER_GAP in gaps:
+        unread.append(".claude/settings.json")
+    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered,
+                                      settings_that_may_not_load, unread, hosted or cloud, release)
     for risk in risks:
         entry = by_id[risk["entry"]]
         risk["configured_evidence"] = list(entry["observations"])
@@ -1092,12 +1101,17 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             snapshot = (set(discovered_files) if discovered_files else {entry["source"]}) | plugin_sources
             granted = (any(granting_hook(other) for other in entries if other["source"] in snapshot),
                        GRANT_LOCAL if local_unread else "")
-            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"], granted)
+            dont_ask = risk.get("_permission_mode") == "dontAsk"
+            risk["explanation"], risk["advice"] = mcp_allow_text(entry["facts"]["mcp_allow"], granted, dont_ask)
+            if dont_ask:
+                entry["observations"] = risk["configured_evidence"] = [
+                    note.removesuffix(" asks first") if note.startswith("ask rule ") else note
+                    for note in entry["observations"]]
             if any(granted):
                 risk["_granting_hook"] = True
                 risk["configured_evidence"] = [granted_note(note) for note in risk["configured_evidence"]]
                 entry["observations"] = [granted_note(note) for note in entry["observations"]]
-            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True)
+            risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered, True, mode=risk.get("_permission_mode"))
         elif cloud and risk["rule"] == "configured_program":
             risk["title"] = f"`{entry['name']}`"
             risk["explanation"] = (f"This project file specifies a command in `{entry['name']}`. "
@@ -1118,7 +1132,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = deny_headline(risk)
             blocked = blocked_allowance(risk)
             risk["explanation"] += competing_rule_note(entry["source"], competing_rules, discovered,
-                                                       blocked, elsewhere[0] if elsewhere else None)
+                                                       blocked, elsewhere[0] if elsewhere else None, risk.get("_permission_mode"))
             if risk["explanation"].startswith(original) and risk["explanation"] != original:
                 risk["_competition"] = risk["explanation"][len(original):]
             if entry["facts"].get("script_runner") and not (blocked or elsewhere):
@@ -1473,10 +1487,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         if allowance["server"] in recognized and allowance["tool"] in GITHUB_ACTIONS:
             risk["_github_action"] = GITHUB_ACTIONS[allowance["tool"]]
             risk["_unchecked_rule"] = any(item[3] == "unchecked" for item in allowance["competing"])
-    files = discovered_files or {}
-    unread = unread_settings({key: files.get(key, key) for key in settings_results}, gaps, sources_read)
-    if PROJECT_FOLDER_GAP in gaps:
-        unread.append(".claude/settings.json")
     chrome = next((r for r in risks if r.get("_chrome")), None)
     chrome_route = False
     if chrome:
@@ -1506,17 +1516,26 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                           or (not discovered and mode_omissions)
                           or (startup and not discovered_auto and (not release or release >= claude.AUTO_ELIGIBLE))
                           or (mode_omissions and any(gap in LOCAL_GAPS for gap in gaps)))
+    hook_fields = ("handlers", "allowlist", "project", "private", "from_plugin", "from_project", "plugin_advice",
+                   "failure_context", "managed_hook_block", "turned_off", "http_list_matched")
+    decision_context = {
+        "_managed_hooks": managed_hooks, "_discovered": discovered, "inspection_gaps": gaps,
+        "sources": inputs.entries, "_settings_that_may_not_load": sorted(settings_that_may_not_load),
+        "_hooks": {entry["id"]: {key: entry["facts"][key] for key in hook_fields if key in entry["facts"]}
+                   for entry in entries if entry["kind"] == "hook"}}
     selected_results, messages = [], []
     if selected_place is not None:
+        hooks = (claude_decisions.deciding_hooks(decision_context, None, files)
+                 + claude_decisions.unread_evidence(decision_context, None, files))
         item, mode, uncertain, permissions = selected_file_result(
             selected_place, permission_readers, source_scopes, resolution, hosted or cloud, discovered_files,
-            gaps, sources_read, project_unread, settings_that_may_not_load, implicit_auto, uncertain_mode)
+            gaps, sources_read, project_unread, settings_that_may_not_load, implicit_auto, uncertain_mode, hooks)
         gaps.extend(disclosure.gaps(item))
         if disclosure.discloses(item):
             risks.append(disclosure.finding(item, disclosure.entry_id()))
         item.pop("_how", None)
         selected_results.append(item)
-        messages = list(message_text.routes(entries, eligible, coverage, permissions, item["read"], mode, uncertain, gaps))
+        messages = list(message_text.routes(entries, eligible, coverage, permissions, item["read"], mode, uncertain, gaps, hooks))
         for route in messages:
             if route["send"] == disclosure.UNDECIDED:
                 gaps.append(f"Check the server and permission rules for {route['rule']}.")
@@ -1536,7 +1555,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     prompted, edit_tools, skill_actions, skill_details, skill_commands = promote(
         risks, permission_readers, source_scopes, resolution, discovered, hosted or cloud, eligible,
         unread, settings_that_may_not_load, bypass_requests, skill_grants, entries, gaps, chrome_route)
-    claude_decisions.limit_allowances(risks, permission_readers, source_scopes, resolution, discovered, settings_that_may_not_load)
     limit = account_advice(risks, entries, paths, discovered, remote_known, settings_that_may_not_load, chrome, local_unread)
     if limit:
         report_scope.insert(account_position, limit)
@@ -1623,11 +1641,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         report_scope.append(LAUNCH_ACCESS)
     parent_mcp_note = parent_note(mcp_labels)
     login_count, warnings, short_logins = login_warnings(risks, {f"settings-{i}": path for i, path in enumerate(paths, 1)}, files)
-    report = {"format_version": 3, "harness": HARNESS, "_auto_sources": hook_auto_sources, "_managed_hooks": managed_hooks, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
+    report = {"format_version": 3, "harness": HARNESS, "_auto_sources": hook_auto_sources, **decision_context, "provenance": provenance, "scope": report_scope + read_note() + parent_mcp_note + protections,
             "_sandboxed_npm": sandboxed_npm,
             "_protection_notes": protections,
-            "sources": inputs.entries,
-            "_discovered": discovered,
             "_selection_count": 0 if discovered else len(paths),
             "_edit_tools": edit_tools,
             "_login_warnings": warnings,
@@ -1663,7 +1679,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_sandbox_off": sandbox_off,
             "_sandbox_on_source": sandbox_on_source,
             "_sandbox_reads": sandbox_reads,
-            "_settings_that_may_not_load": sorted(settings_that_may_not_load),
             "_configured_blocks": [entry["id"] for entry in entries if entry["kind"] == "MCP server"
                                    and (start := entry["facts"].get("literal_start"))
                                    and tuple(start["serverCommand"]) in blocked_commands],
@@ -1690,14 +1705,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_source_scopes": source_scopes,
             "_skill_labels": {entry["source"]: entry["facts"]["skill"] for entry in skill_entries},
             "_user_settings_location": user_settings_location,
-            "_hooks": {entry["id"]: {key: entry["facts"][key] for key in ("handlers", "allowlist", "project", "private", "from_plugin",
-                                                                    "from_project", "plugin_advice", "failure_context",
-                                                                    "managed_hook_block", "turned_off",
-                                                                    "http_list_matched")
-                                    if key in entry["facts"]}
-                       for entry in entries if entry["kind"] == "hook"},
             "risks": risks, "grouped_changes": changes, "incident_status": INCIDENT_STATUS,
-            "incident_links": links, "inspection_gaps": gaps, **({"gap_notes": gap_notes} if gap_notes else {}),
+            "incident_links": links, **({"gap_notes": gap_notes} if gap_notes else {}),
             **({"auto_mode_script_scope": AUTO_SCRIPT_SCOPE} if explicit_auto or discovered_auto else {}),
             **({"gap_advice": gap_advice} if gap_advice else {}),
             **({"managed_policy": managed_policy} if managed_policy else {})}
@@ -1705,10 +1714,12 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     report["_project_container_error"] = project_container_error
     report["_cloud_load_gap"] = problem if project_container_error and claude.PROJECT_CLOUD_NOTE in problem else None
     claude_decisions.label(report, discovered_files)
+    mode = "default"
     unsupported_mode = False
     if discovered:
         layers, _ = selected_layers(permission_readers, source_scopes, resolution)
-        unsupported_mode = disclosure.claude_mode(layers, implicit_auto, False) not in disclosure.ASK_MODES
+        mode = disclosure.claude_mode(layers, implicit_auto, False)
+        unsupported_mode = mode not in disclosure.ASK_MODES or mode == "dontAsk" and (hosted or cloud)
     for risk in risks:
         if unsupported_mode and risk["rule"] == "saved_approval" and "tool: Bash" in risk["configured_evidence"]:
             report["_unsupported_shell_mode"] = True
@@ -1729,14 +1740,15 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             base = answers.UNKNOWN
             risk["_who_check"] = (check, check)
         source = risk["entry"].partition(":")[0]
-        decision, hook = claude_decisions.settle(base, ["Bash"], report["_deciding"][source])
+        decision, hook = claude_decisions.settle(base, ["Bash"], report["_deciding"][source], mode)
         risk["_base_decision"], risk["decision"] = base, decision
         if hook:
             risk["_who_check"] = hook
         if decision == answers.ALREADY_APPROVED and not proposal.locked:
-            risk["advice"] += " To require approval for Node commands, add `Bash(node *)` to `permissions.ask`."
+            effect = "block" if mode == "dontAsk" else "require approval for"
+            risk["advice"] += f" To {effect} Node commands, add `Bash(node *)` to `permissions.ask`."
     claude_instruction_state.add_states(report, feature_pushes.global_instructions, permission_readers, discovered_files,
-                                        unsupported_mode)
+                                        unsupported_mode, mode)
     disclosure.settle_claude(report, discovered_files)
     if messages:
         message_text.settle_routes(report, messages, discovered_files)

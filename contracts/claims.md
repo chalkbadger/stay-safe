@@ -1616,7 +1616,7 @@ Tests: [test_message_text.py](../tests/see_if_a_selected_file_could_leave/test_m
 - A blocked or undecided read leaves the send permission visible without a disclosure warning. <!-- test_message_text.py::test_read_block_and_unknown_read_keep_the_send_permission_without_a_finding -->
 - A prompt leaves sending possible. A narrower block or unchecked rule leaves unrelated routes intact. <!-- test_message_text.py::test_user_prompt_and_narrow_deny_override_only_the_matching_project_grant -->
 - In supported modes, the configured mode decides whether an unlisted tool needs approval. A draft, read or unrelated grant does not authorize a send. <!-- test_message_text.py::test_mode_resolves_explicit_asks_and_tools_without_rules, test_message_text.py::test_draft_read_or_other_account_grants_do_not_authorize_sending -->
-- In `dontAsk`, I see the approved message send separately from blocked sends. In `plan`, both steps stay undecided. <!-- test_message_text.py::test_dontask_resolves_message_rules_and_plan_leaves_the_row_undecided -->
+- In `dontAsk`, I see the approved message send separately from blocked sends. In `plan`, both steps stay undecided. <!-- test_message_text.py::test_dontask_resolves_message_rules_and_plan_leaves_the_row_undecided, test_message_text.py::test_dontask_leaves_a_hook_controlled_ask_open_but_keeps_a_deny -->
 - A matching decision hook leaves the message decision uncertain without changing unrelated tools. <!-- test_message_text.py::test_matching_hook_changes_just_the_message_decision -->
 - In supported modes a matching deny or ask wildcard overrides an approval. <!-- test_message_text.py::test_full_name_globs_override_matching_grants_across_servers -->
 - The tool permission must match a supported server in this scan. <!-- test_message_text.py::test_only_supported_operations_on_the_matching_enabled_server_count, test_message_text.py::test_a_user_server_needs_its_own_grant_and_separate_files_cannot_supply_it, test_message_text.py::test_pending_approval_custom_toolsets_and_conflicting_server_evidence -->
@@ -1649,7 +1649,8 @@ Tests: [tests/see_what_claude_code_does_without_asking/](../tests/see_what_claud
 Tests: [test_dontask.py](../tests/see_what_claude_code_does_without_asking/test_dontask.py)
 
 - I see which saved approvals still apply when a deny covers a command. <!-- test_dontask.py::test_saved_rules_keep_their_decisions_when_each_command_is_closed_separately -->
-- A matching ask blocks a command that would prompt, with the decision left open for a matching hook or settings that may not load. <!-- test_dontask.py::test_dontask_ask_overrides_allow_unless_a_hook_or_unread_file_leaves_it_open -->
+- A matching ask blocks a command that would prompt, with the decision left open for a matching hook or settings that may not load. <!-- test_dontask.py::test_dontask_ask_overrides_allow_unless_a_hook_or_unread_file_leaves_it_open, test_dontask.py::test_mcp_ask_takes_precedence_without_promising_a_prompt -->
+- With four approved actions I see three and the count left over. <!-- test_dontask.py::test_dontask_keeps_the_fourth_approval_in_overflow -->
 - A selected file’s ask rule leaves the other file’s approval intact. <!-- test_dontask.py::test_selected_snapshots_keep_their_own_ask_decision -->
 
 ### Shared by these checks
@@ -2061,7 +2062,7 @@ Tests: [test_node_request.py](../tests/see_project_instructions_to_run_without_r
 - As I restrict script approvals, I see which runners remain approved separately from the instruction warning. <!-- test_node_request.py::test_other_runners_stay_visible_when_one_or_both_prompts_change -->
 - When a deny covers my requested command but the broader rule overlap is unchecked, I still see the gap and get exit status 2. <!-- test_node_request.py::test_matching_one_request_keeps_the_broader_rule_gap_and_incomplete_exit -->
 - On the short and full screens, I see the separate Bash grant approved in `dontAsk` and unresolved in `plan`. <!-- test_node_request.py::test_dontask_and_plan_distinguish_the_independent_runner_on_both_screens -->
-- I see the matching Node rule decide in `dontAsk`, while the command stays unresolved in `plan`. <!-- test_node_request.py::test_dontask_resolves_node_rules_while_plan_keeps_the_request_open -->
+- I see the matching Node rule decide in `dontAsk`, while the command stays unresolved in `plan`. <!-- test_node_request.py::test_dontask_resolves_node_rules_while_plan_keeps_the_request_open, test_node_request.py::test_dontask_uses_the_effective_mode_and_keeps_uncertain_node_calls_open -->
 - When bypass mode is configured, I see that I need to check the permission mode. <!-- test_node_request.py::test_non_default_user_and_project_modes_leave_the_decision_open -->
 - When a deny is uncertain or a hook could answer, I see what to check about the request. <!-- test_node_request.py::test_uncertain_deny_or_deciding_hook_names_the_check_and_keeps_the_runner -->
 - When my administrator allows only managed rules, I see the managed prompt despite a project deny. <!-- test_node_request.py::test_managed_only_policy_excludes_the_project_deny -->

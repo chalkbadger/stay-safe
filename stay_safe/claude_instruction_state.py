@@ -22,7 +22,7 @@ def controlling_rule(sources, readers, unloaded):
     return None
 
 
-def add_states(report, covered, readers, files, unsupported_mode=False):
+def add_states(report, covered, readers, files, unsupported_mode=False, mode="default"):
     path = "$CLAUDE_CONFIG_DIR/CLAUDE.md" if os.environ.get("CLAUDE_CONFIG_DIR") else claude.GLOBAL_INSTRUCTION_PATH
     states, seen = [], set()
     unloaded = set(report["_settings_that_may_not_load"])
@@ -41,12 +41,14 @@ def add_states(report, covered, readers, files, unsupported_mode=False):
             label = f"`{(files or {}).get(source, source)}`"
             unread = claude_decisions.unread_evidence(report, source, files)
             hooks = [item for item in unread if item[2] == label] + hooks
-        decision, check = claude_decisions.settle(base, ["Edit", "Write"], hooks)
+        decision, check = claude_decisions.settle(base, ["Edit", "Write"], hooks, mode)
         if unsupported_mode:
             decision, check = answers.UNKNOWN, ("the permission mode", "the permission mode")
         who = claude_decisions.with_decision({"rule": "", "decision": decision, **({"_who_check": check} if check else {})})
         place = f"`permissions.{key}`"
         effect = f"is in {place} here, covering" if decision == answers.UNKNOWN else f"in {place} {EFFECTS[key]}"
+        if key == "ask" and decision == answers.BLOCKED:
+            effect = f"in {place} {EFFECTS['deny']}"
         note = f"`{rule}` {effect} your global instructions (`{path}`). {BASH_ROUTE} {who}"
         report["catalog"].append({"id": f"{source}:global-instructions", "source": source, "name": "global-instructions",
                                   "kind": "setup note", "observations": [note]})
