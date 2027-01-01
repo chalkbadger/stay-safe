@@ -61,22 +61,34 @@ class ProjectStartup(ScopeCase):
         self.config(json.dumps(settings()), self.path)
         combined = self.scan()
         self.assertIn(WARNING, combined)
-        self.assertIn("To change these, see the steps in --full.", combined)
         self.assertIn("See it all: python3 -m stay_safe --full", combined)
-        self.assertNotIn("claude-settings-backup.json", combined)
         full = self.scan("--full")
-        self.assertIn("cp -i ~/.claude/settings.json ~/claude-settings-backup.json", full)
-        self.assertIn("Rescan. To undo, copy your backup over", full)
-        self.assertIn("cp ~/claude-settings-backup.json ~/.claude/settings.json", full)
+        self.assertIn("Before you edit, copy `~/.claude/settings.json`", full)
+        self.assertIn("Rescan. To undo, copy your backup over `~/.claude/settings.json`", full)
         inline = self.scan("--agent", "claude")
         self.assertIn(WARNING, inline)
-        self.assertIn("cp -n ~/.claude/settings.json ~/claude-settings-backup.json", inline)
         self.assertIn("Rescan: python3 -m stay_safe --agent claude", inline)
-        self.assertIn("cp -i ~/claude-settings-backup.json ~/.claude/settings.json", inline)
+        edits = [inline]
+        if sys.platform == "win32":
+            self.assertIn("Rescan: python3 -m stay_safe", combined.splitlines())
+            edits.append(combined)
+        else:
+            self.assertIn("To change these, see the steps in --full.", combined)
+            self.assertNotIn("claude-settings-backup.json", combined)
+            self.assertIn("cp -i ~/.claude/settings.json ~/claude-settings-backup.json", full)
+            self.assertIn("cp ~/claude-settings-backup.json ~/.claude/settings.json", full)
+            self.assertIn("cp -n ~/.claude/settings.json ~/claude-settings-backup.json", inline)
+            self.assertIn("cp -i ~/claude-settings-backup.json ~/.claude/settings.json", inline)
+        for text in edits:
+            self.assertIn("Back up once and keep the first backup out of Git", text)
+            self.assertIn("Edit ~/.claude/settings.json manually.", text)
+            self.assertIn("Undo: restore that file from its first backup", text)
+            if sys.platform == "win32":
+                self.assertNotIn("cp -", text)
         rules = {"Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr merge *)",
                  "Bash(gh release create *)", "Bash(rm *)", "Bash(claude plugin*)"}
-        for text in (inline, full):
-            block = text.split("claude-settings-backup.json", 1)[1].split("```json\n", 1)[1].split("\n```", 1)[0]
+        for text in [*edits, full.split("Before you edit, copy `~/.claude/settings.json`", 1)[1]]:
+            block = text.split("```json\n", 1)[1].split("\n```", 1)[0]
             self.assertLessEqual(rules, set(json.loads(block)["permissions"]["ask"]))
 
     # Why: #1934
