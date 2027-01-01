@@ -184,6 +184,17 @@ class FinancialServices(ConfigCase):
                 self.assertEqual(report.get("financial_services", "absent"), ["Mercury", "PayPal"] if named else "absent")
 
     # Why: #1919
+    def test_a_selected_codex_server_with_an_invalid_header_helper_is_not_named(self):
+        gap = "config-1: An MCP header-helper command is invalid; its value was withheld."
+        for helper, named in ((7, False), (None, True)):
+            with self.subTest(helper=helper):
+                fields = {"url": "https://api.brex.com/mcp", **({"http_headers_helper": helper} if helper else {})}
+                config = self.config(QUIET_CODEX + codex_table("ledger", **fields), "ledger.toml")
+                report = json.loads(self.scan("--agent", "codex", "--config", str(config), "--format", "json").stdout)
+                self.assertEqual(gap in report["inspection_gaps"], not named)
+                self.assertEqual(report.get("financial_services", "absent"), ["Brex"] if named else "absent")
+
+    # Why: #1919
     def test_a_discovered_codex_project_declaration_is_not_named_until_its_file_is_selected(self):
         self.write()
         (self.project / ".git").mkdir()
