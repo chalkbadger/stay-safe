@@ -1,8 +1,11 @@
 import json
+import sys
 from unittest import skipUnless
+from unittest.mock import patch
 
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
 
+from stay_safe import claude
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.support import ConfigCase, agent_home, run_home
@@ -14,6 +17,26 @@ class FileAllows(ConfigCase):
 
     def grants(self, report):
         return [risk for risk in report["risks"] if ":permissions.allow." in risk["entry"]]
+
+    def managed(self, rules, **user):
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", {"permissions": {"allow": rules}})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            return inspect([self.settings(**user)], discovered=True, scopes=["user"],
+                           discovered_files={"settings-1": "~/.claude/settings.json"})
+
+    # Why: #2025
+    def test_managed_file_approvals_are_reported_and_sent_to_the_administrator(self):
+        for rule, covered in (("Read(~/.ssh/**)", "Read covers SSH."), ("Edit(~/.aws/credentials)", "Edit covers AWS."),
+                              ("Read(//**/.env)", "Read covers project .env."), ("Read", "Read covers SSH and AWS.")):
+            with self.subTest(rule=rule):
+                report = self.managed([rule])
+                risk, = self.findings_for_rule(report, "file_grant")
+                self.assertEqual(risk["explanation"], f"`managed-policy-1:permissions.allow.1` — {covered}")
+                self.assertEqual(risk["advice"], "Ask your administrator to remove or narrow the listed rules.")
+                self.assertIn(risk["advice"], render(report))
+        self.assertEqual(self.findings_for_rule(self.managed(["Read(~/.ssh/**)"], deny=["Read(~/.ssh/**)"]), "file_grant"), [])
 
     # Why: #1502
     def test_numbered_grants_share_one_fix_and_withhold_paths(self):
