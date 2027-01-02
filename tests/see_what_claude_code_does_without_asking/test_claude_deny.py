@@ -1,6 +1,6 @@
 import json
 
-from tests.support import without_bold
+from tests.support import without_bold, SUBAGENT_LAUNCH
 from tests.support import ConfigCase, ReportRuns, agent_home, items, run_home, section, with_claude_finding_titles
 
 BROAD = "Any Bash command can run without asking when allow rule 1 applies."
@@ -66,6 +66,7 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
                         "- Allow rule 1: `WebFetch`, some addresses (left out)",
                         f"- Allow rule 2: {setup}, blocked by deny rule 1 (`{deny}`)",
                         "- Sandbox: off",
+                        "- " + SUBAGENT_LAUNCH,
                     ])
 
     # Why: #387

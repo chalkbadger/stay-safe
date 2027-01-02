@@ -11,11 +11,9 @@ from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from stay_safe.short_report import short_lines
 
-from tests.support import ROOT, ConfigCase, agent_home, fixture_pythonpath, hang_guard, section
+from tests.support import ROOT, SUBAGENT_LAUNCH, ConfigCase, agent_home, fixture_pythonpath, hang_guard, section
 
 
-LAUNCH = ("One request can launch many subagents without asking. "
-          "Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
 YOU = "You decide."
 AI = "Another AI decides."
 BLOCKED = "Blocked."
@@ -387,7 +385,7 @@ class HelperDecisionTests(ConfigCase):
 
     def launch_sources(self, report):
         return [entry["source"] for entry in report["catalog"]
-                if entry["kind"] == "setup note" and entry["observations"] == [LAUNCH]]
+                if entry["kind"] == "setup note" and entry["observations"] == [SUBAGENT_LAUNCH]]
 
     # Why: #2011
     def test_manual_launch_advice_is_one_full_setup_note_and_off_the_first_screen(self):
@@ -399,7 +397,7 @@ class HelperDecisionTests(ConfigCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.count("One request can launch"), int(bool(fmt)))
                 if fmt == "markdown":
-                    self.assertIn("- " + LAUNCH, section(result.stdout, "Claude Code setup").splitlines())
+                    self.assertIn("- " + SUBAGENT_LAUNCH, section(result.stdout, "Claude Code setup").splitlines())
                 elif fmt == "json":
                     report = json.loads(result.stdout)
                     self.assertEqual(self.launch_sources(report), ["settings-1"])
@@ -407,7 +405,7 @@ class HelperDecisionTests(ConfigCase):
                 elif fmt == "sarif":
                     run, = json.loads(result.stdout)["runs"]
                     self.assertEqual(run["results"], [])
-                    self.assertIn({"level": "note", "message": {"text": "settings-1: " + LAUNCH}},
+                    self.assertIn({"level": "note", "message": {"text": "settings-1: " + SUBAGENT_LAUNCH}},
                                   run["invocations"][0]["toolExecutionNotifications"])
 
     # Why: #2011
