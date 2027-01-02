@@ -1,5 +1,5 @@
 from collections import Counter
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 import os
@@ -155,7 +155,7 @@ class ReportSizeTests(unittest.TestCase):
         self.assertTrue(all(row[0] > 0 for row in values))
         self.assertGreater(values[0][1], 0)
 
-    def compare_reports(self, base, head, *, format_changes=None, options=()):
+    def compare_reports(self, base, head, *, format_changes=None, options=(), statuses=(0, 0)):
         formats = {"markdown": (base, head),
                    "json": ('{"risks": [], "inspection_gaps": []}',) * 2,
                    "sarif": ('{"version": "2.1.0", "runs": []}',) * 2,
@@ -164,7 +164,7 @@ class ReportSizeTests(unittest.TestCase):
 
         def scan(checkout, fixture, output_format, env):
             before, after = formats[output_format]
-            return subprocess.CompletedProcess([], 0, after if checkout == ROOT else before)
+            return subprocess.CompletedProcess([], statuses[checkout == ROOT], after if checkout == ROOT else before)
 
         with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as stdout:
             fixtures = Path(directory)
@@ -393,6 +393,50 @@ class ReportSizeTests(unittest.TestCase):
         for name, change in cases.items():
             with self.subTest(output=name), self.assertRaisesRegex(SystemExit, "first screens or exit statuses changed"):
                 self.compare_reports("Same.", "Same.", format_changes={name: change}, options=[same])
+        with self.assertRaisesRegex(SystemExit, "first screens or exit statuses changed"):
+            self.compare_reports("Same.", "Same.", options=[same], statuses=(0, 2))
+
+    # Why: #1513
+    def test_only_code_fingerprints_are_left_out_of_the_provenance_comparison(self):
+        def report(**changes):
+            return json.dumps({"risks": [], "inspection_gaps": [], "provenance": {
+                "tool_revision": "a", "rules_revision": "a", "source_revision": "a", "source_status": "a",
+                "local_modifications": "not checked", **changes}})
+
+        moved = report(tool_revision="b", rules_revision="b", source_revision="b", source_status="b")
+        self.assertIn("No report text changed", self.compare_reports(
+            "Same.", "Same.", format_changes={"json": (report(), moved)}))
+        self.assertIn("- JSON output changed.", self.compare_reports(
+            "Same.", "Same.", format_changes={"json": (report(), report(local_modifications="checked"))}))
+
+    # Why: #1513
+    def test_fixtures_in_both_folders_need_different_names(self):
+        with TemporaryDirectory() as directory:
+            folders = [Path(directory) / name for name in ("fixtures", "report_comparison_fixtures")]
+            for folder in folders:
+                folder.mkdir()
+                (folder / "cc-auto.json").touch()
+            with patch.object(report_size, "FIXTURES", folders[0]), patch.object(sys, "argv", ["report_size.py"]), \
+                    redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                report_size.main()
+            self.assertIn("two fixtures share a name: cc-auto.json", errors.getvalue())
+
+    # Why: #1513
+    def test_shared_rules_can_only_shrink_after_the_first_claim_moves(self):
+        with TemporaryDirectory() as directory:
+            checkout = Path(directory)
+            (checkout / "stay_safe").mkdir()
+            source = 'RULES = (Rule("first", "", ()), Rule("second", "", ()))'
+            (checkout / "stay_safe" / "rules.py").write_text(source, encoding="utf-8")
+            self.assertIsNone(report_size.allowed_shared_rules(checkout))
+            (checkout / "stay_safe" / "claims").mkdir()
+            self.assertEqual(report_size.allowed_shared_rules(checkout), {"first", "second"})
+        current = report_size.shared_rules(ROOT)
+        with patch.object(report_size, "allowed_shared_rules", return_value={*current, "already_moved"}):
+            self.compare_reports("Same.", "Same.")
+        with patch.object(report_size, "allowed_shared_rules", return_value=set(current[1:])), \
+                self.assertRaisesRegex(SystemExit, f"not stay_safe/rules.py: {current[0]}$"):
+            self.compare_reports("Same.", "Same.")
 
     # Why: #1513
     def test_fixtures_show_each_secret_finding(self):

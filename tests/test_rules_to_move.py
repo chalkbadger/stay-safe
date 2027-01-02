@@ -1,11 +1,11 @@
-import ast
 from pathlib import Path
 import unittest
 
+from scripts.report_size import shared_rules
 from stay_safe.rules import RULES
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "stay_safe" / "rules.py"
+ROOT = Path(__file__).resolve().parents[1]
 
 RULES_TO_MOVE = {
     "1. What my agent does without asking": (
@@ -46,26 +46,20 @@ RULES_TO_MOVE = {
 }
 
 
-def defined_rules(source):
-    return [node.args[0].value for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Rule"]
-
-
 class RulesToMoveTests(unittest.TestCase):
     # Why: #1513
     def test_list_matches_the_rules_still_in_the_shared_file(self):
-        defined = defined_rules(SOURCE.read_text(encoding="utf-8"))
+        defined = shared_rules(ROOT)
         listed = [rule for rules in RULES_TO_MOVE.values() for rule in rules]
         self.assertEqual(len(listed), len(set(listed)), "A rule is listed under two claims.")
         self.assertEqual(sorted(set(listed) - set(defined)), [],
                          "These rules have left stay_safe/rules.py. Delete them from RULES_TO_MOVE.")
         self.assertEqual(sorted(set(defined) - set(listed)), [],
-                         "RULES_TO_MOVE should only shrink. Put a new rule in its claim's module. Before any claim "
-                         "has moved, list the rule here under its claim.")
+                         "Put a new rule in its claim's module. Before the first claim moves, list it here instead.")
 
     # Why: #1513
     def test_every_rule_the_report_uses_is_found_in_the_source(self):
-        defined = defined_rules(SOURCE.read_text(encoding="utf-8"))
+        defined = shared_rules(ROOT)
         self.assertLessEqual(set(defined), {rule.id for rule in RULES})
         self.assertEqual(len(defined), len(set(defined)))
 

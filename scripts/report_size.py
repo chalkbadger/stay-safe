@@ -1,4 +1,5 @@
 import argparse
+import ast
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
@@ -114,7 +115,8 @@ def measure(checkout, fixture, *, statuses=None):
         report = json.loads(SOURCE_REVISION.sub(r"\1", scans["json"].stdout))
         sarif = json.loads(SOURCE_REVISION.sub(r"\1", scans["sarif"].stdout))
     markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
-    report.pop("provenance", None)
+    for field in ("tool_revision", "rules_revision", "source_revision", "source_status"):
+        report.get("provenance", {}).pop(field, None)
     counts, _ = sentence_counts(markdown)
     near_duplicate_counts, _ = sentence_counts(markdown, prose_only=True)
     metrics = (
@@ -148,6 +150,18 @@ def bullets(checkout):
             if line.startswith("- ") and line[2:].strip()}
 
 
+def shared_rules(checkout):
+    path = checkout / "stay_safe" / "rules.py"
+    if not path.is_file():
+        return []
+    return [node.args[0].value for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Rule"]
+
+
+def allowed_shared_rules(checkout):
+    return set(shared_rules(checkout)) if (checkout / "stay_safe" / "claims").is_dir() else None
+
+
 def measure_base(ref, fixtures):
     revision = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"],
@@ -160,7 +174,7 @@ def measure_base(ref, fixtures):
             cwd=ROOT, check=True,
         )
         try:
-            return (*measure_all(checkout, fixtures), bullets(checkout))
+            return (*measure_all(checkout, fixtures), bullets(checkout), allowed_shared_rules(checkout))
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                            cwd=ROOT, check=True)
@@ -260,9 +274,11 @@ def main():
         key=lambda path: path.name)
     if not fixtures:
         parser.error(f"no report-size fixtures in {FIXTURES}")
+    if repeated := [name for name, count in Counter(path.name for path in fixtures).items() if count > 1]:
+        parser.error(f"two fixtures share a name: {', '.join(repeated)}")
 
     head, head_reports = measure_all(ROOT, fixtures)
-    base, base_reports, notes = measure_base(args.base, fixtures) if args.base else (None, None, None)
+    base, base_reports, notes, allowed = measure_base(args.base, fixtures) if args.base else (None,) * 4
     headings = ["Fixture"]
     for metric in METRICS:
         headings.append(metric)
@@ -281,6 +297,8 @@ def main():
     if base_reports is not None:
         print_report_changes(base_reports, head_reports)
         failures = []
+        if allowed is not None and (added := sorted(set(shared_rules(ROOT)) - allowed)):
+            failures.append(f"Define new rules in their claim's module, not stay_safe/rules.py: {', '.join(added)}")
         if args.require_same_reports and head_reports != base_reports:
             failures.append("Reports, first screens or exit statuses changed. See the changes above.")
         if args.require_release_note and head_reports != base_reports and not bullets(ROOT) - notes:

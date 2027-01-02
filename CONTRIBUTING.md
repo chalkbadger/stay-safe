@@ -92,6 +92,9 @@ For a change that only moves code, add `--require-same-reports`. It fails when t
 Markdown, JSON, SARIF or an exit status changes on any fixture. First check that a fixture shows each
 finding you are moving. Add missing ones to `tests/report_comparison_fixtures`, which only this comparison reads.
 
+After the first claim moves ([#1513](https://github.com/chalkbadger/stay-safe/issues/1513)), the comparison also fails
+when a pull request adds a rule to `stay_safe/rules.py`. Define it in its claim's module.
+
 - **Characters** counts the Markdown characters, including formatting, after removing commit hashes from repository link targets.
 - **Findings** counts the findings in the JSON report.
 - **Not checked items** counts the inspection gaps in the JSON report.
