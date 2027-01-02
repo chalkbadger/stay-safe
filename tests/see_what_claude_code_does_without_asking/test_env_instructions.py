@@ -7,7 +7,7 @@ from unittest.mock import patch
 from stay_safe.cli import discover_runs
 from stay_safe.report import render
 from tests.instruction_support import NOTE
-from tests.support import ConfigCase, run_home, section, without_rule_links, with_claude_finding_titles
+from tests.support import ConfigCase, run_home, section, without_rule_links, with_claude_finding_titles, SUBAGENT_LAUNCH
 
 RULE = "unenforced_env_instruction"
 PUSH_RULE = "unenforced_push_instruction"
@@ -195,7 +195,7 @@ class EnvInstructions(ConfigCase):
                 self.assertNotIn("Add", risk["advice"])
                 self.assertIn("`.claude/settings.local.json`", risk["advice"])
                 block, = [block for block in render(report, "markdown", files).split("\n---\n") if RULE in block]
-                self.assertNotIn("Add ", block)
+                self.assertNotIn("Add ", block.replace(SUBAGENT_LAUNCH, "", 1))
         (self.project / ".claude" / "settings.local.json").unlink()
         self.assertEqual(self.found(self.scan(user(["Read(**/.env)"], SANDBOX_ON), PROJECT_BLOCK)[0]), [])
         sandbox = {**SANDBOX_ON, "filesystem": {"denyRead": ["~/**/.env"]}}

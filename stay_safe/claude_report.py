@@ -66,7 +66,7 @@ from .claude_report_opening import (
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
     ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
-    read_tool_risks, SPENDING, UNREAD_LAUNCHES,
+    read_tool_risks, subagent_launch_notes, SPENDING, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     write_limit_notes, saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice, helper_decisions,
 )
@@ -1651,6 +1651,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk[field] += " " + " ".join(notes)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source, feature_pushes.remaining_asks, option_note)
     if not cloud and not hosted:
+        entries.extend(subagent_launch_notes(permission_readers, source_scopes, resolution, discovered))
         entries.extend(bash_ask_notes(hook_auto_sources, discovered, permission_readers, changes, feature_pushes.managed_only, risks))
     proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
                                 feature_pushes.managed_only, resolution and resolution.uncertain)

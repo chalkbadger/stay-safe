@@ -16,6 +16,10 @@ from scripts.report_data import report_bundle
 
 FEEDBACK = "Report a problem or suggest an idea: https://github.com/chalkbadger/stay-safe/issues/new/choose\n"
 
+SUBAGENT_LAUNCH = ("One request can launch many subagents without asking. "
+                   "Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
+SUBAGENT_NOTIFICATION = {"level": "note", "message": {"text": "settings-1: " + SUBAGENT_LAUNCH}}
+
 INLINE_OVERRIDE = ("On versions that support inline profiles, settings in the selected table can override "
                    "your top-level settings.")
 SELECTOR_GAP = ("Codex 0.172.0 rejects a top-level profile selector in the configuration it uses at startup. "

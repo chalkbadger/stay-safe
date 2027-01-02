@@ -1,5 +1,6 @@
 # Unreleased
 
+- In Manual and Accept Edits modes, the full Claude Code report now shows how to request approval for subagent launches. (#2011)
 - Stay Safe warns about possible logins in quoted commands, form fields and PowerShell rules saved in Claude Code settings.
 - Claude Code reports now flag whole-home reads, more command runners and saved Git and rsync approvals that can discard or share work.
 - The first screen warns when MCP tool labels may let Codex skip prompts. The inherited-variables check now tells app-server daemon users when to restart it. (#1975)

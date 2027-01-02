@@ -8,7 +8,7 @@ from stay_safe.report import render_all
 from stay_safe.short_report import short_lines
 
 from tests.skill_command_support import SkillCase
-from tests.support import run_home
+from tests.support import run_home, SUBAGENT_NOTIFICATION
 
 
 class SkillGrants(SkillCase):
@@ -61,7 +61,8 @@ class SkillGrants(SkillCase):
                         self.assertIn(phrase, full)
                     invocation, = json.loads(sarif)["runs"][0]["invocations"]
                     self.assertFalse(invocation["executionSuccessful"])
-                    warning, = invocation["toolExecutionNotifications"]
+                    warning, note = invocation["toolExecutionNotifications"]
+                    self.assertEqual(note, SUBAGENT_NOTIFICATION)
                     self.assertEqual(warning["level"], "warning")
                     self.assertIn("SKILL.md", warning["message"]["text"])
             skill.unlink()
