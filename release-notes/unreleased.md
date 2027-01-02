@@ -2,7 +2,6 @@
 
 - Stay Safe warns about possible logins in quoted commands, form fields and PowerShell rules saved in Claude Code settings.
 - Claude Code reports now flag whole-home reads, more command runners and saved Git and rsync approvals that can discard or share work.
-
 - The first screen warns when MCP tool labels may let Codex skip prompts. The inherited-variables check now tells app-server daemon users when to restart it. (#1975)
 - The first screen warns when an approved command may run as a Claude Code skill loads. (#1986)
 - Beside spending advice or after findings for saved allowances, the full Claude Code report shows how to stop a task from resuming after a usage limit resets.
