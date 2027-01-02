@@ -14,6 +14,7 @@ from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
 from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, mcp_auto, ordered, overview_label, parts
+from .claims import secrets
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -110,8 +111,8 @@ def codex_action(risk, modes):
         return None
     if rule in ("saved_approval", "automatic_tools", "commands_without_prompts"):
         return 5, fallback_title(risk), ""
-    if rule == "environment_inheritance":
-        return 8, "Read tokens your terminal passes to commands", 'set inherit = "core"'
+    if rule == secrets.INHERITANCE.id:
+        return 8, *secrets.FIRST_SCREEN[rule]
     return None
 
 
@@ -681,7 +682,7 @@ def short_content(runs, startup="", crowded=False, helpers=True, labels=()):
     total -= len(labels)
     total -= sum(report.get("_login_count", 0) for report, _ in runs)
     lines.extend(read_failure(runs))
-    if runs[0][0].get("_no_setup") and [risk["rule"] for risk in runs[0][0]["risks"]] == ["environment_inheritance"]:
+    if runs[0][0].get("_no_setup") and [risk["rule"] for risk in runs[0][0]["risks"]] == [secrets.INHERITANCE.id]:
         lines.append("No Claude Code or Codex setup found.")
         actions, total = [], 0
     notifications = [risk for report, _ in runs if report["harness"] == "Codex"

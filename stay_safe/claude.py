@@ -19,7 +19,8 @@ from .codex import MAX_BYTES, Reader, bounded_descriptor, bounded_read, exclude_
 from .codex import open_input, public_name, series, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
-from .rules import CREDENTIAL_SERVICES, CREDENTIALS, DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
+from .claims.secrets import CREDENTIAL_SERVICES, CREDENTIALS, ENV_CREDENTIALS, ENV_SCRUB, claude_credentials
+from .rules import DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 from .urls import split_url
 
 if sys.platform == "darwin":
@@ -1816,14 +1817,10 @@ CLASSIFY_SELECTED = ("counts only when this file is your user settings or passed
                      "it in `.claude/settings.json`")
 STRICT_PROJECT = "Claude Code doesn't read strictAllowlist from project settings"
 CLOUD_MODES = {"acceptEdits", "plan", "default", "auto"}
-ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 ENV_SHELL_PREFIX = "CLAUDE_CODE_SHELL_PREFIX"
-ENV_CREDENTIALS = {*CREDENTIAL_SERVICES, "DATABASE_URL"}
 PROXY_NAMES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY")
 GATEWAY_ENDPOINTS = {"ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
                      "ANTHROPIC_AWS_BASE_URL", "ANTHROPIC_GOOGLE_CLOUD_BASE_URL"}
-SCRUB_KEEPS = {"GH_TOKEN", "GITHUB_TOKEN"}
-SCRUB_REMOVES = {"ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"}
 ENV_OTHER_NAMES = "env was checked only for credential names stay-safe recognizes; its other names were withheld."
 ENV_UNCHECKED_NAMES = "env has other names outside reader coverage; their names and values were withheld."
 
@@ -2082,8 +2079,7 @@ class SettingsReader(Reader):
                 facts = {MODEL_GATEWAY.id: True, "endpoints": endpoints if self.proxy_settings else [name],
                          "proxy_settings": self.proxy_settings}
             self.add(["env", name], "setting", ["configured"], facts)
-        scrub = table.get(ENV_SCRUB) == "1"
-        names = sorted(name for name in table if name.upper() in ENV_CREDENTIALS)
+        names, scrub = claude_credentials(table)
         if names:
             self.add(["env"], "setting", [f"names: {', '.join(names)}", *([f"{ENV_SCRUB}: 1"] if scrub else [])],
                      {CREDENTIALS.id: True, "names": names, "scrub": scrub})

@@ -31,9 +31,6 @@ RULES_TO_MOVE = {
         "unreviewed_program_instruction", "project_checks_off_launch", "model_response_shell",
         "project_auto_memory_directory", "known_worm_hook", "configured_program", "broad_workspace_trust",
     ),
-    "9. Which secrets commands can see": (
-        "environment_credentials", "environment_inheritance", "inline_bearer_token",
-    ),
     "10. What connected tools can do": (
         "approved_mcp_tools", "automatic_tools", "destructive_tools", "self_described_tools",
         "kubernetes_mcp_kubeconfig", "mcp_read_only_warning", "mcp_package_advisory", "startup_connection",

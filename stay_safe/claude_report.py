@@ -17,6 +17,8 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, RECOGNIZED, read_instruction, unreviewed_program_explanation, within,
 )
+from .claims import secrets
+from .claims.secrets import CREDENTIALS
 from .model_shell import MODEL_CREDENTIALS
 from .project_launches import (
     AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE, ScriptReferences,
@@ -27,7 +29,8 @@ from .provenance import (
     fingerprints, GAP, identify, INSTALLED, Inventory, MCP_READ_ONLY_CATALOG, read_catalog, REPOSITORY, ROOT, source_link,
 )
 from .rules import (
-    ACCEPT_EDITS, ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS, DELETES, evaluate,
+    RULE_SOURCES,
+    ACCEPT_EDITS, ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, DELETES, evaluate,
     EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     CONFIRMATION_INSTRUCTION_RULES, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING,
@@ -62,7 +65,7 @@ from .claude_report_opening import (
 )
 from .claude_report_permissions import (
     FeaturePushes, auto_mode_risks, bash_ask_notes, bash_allowance_reminder, confirmation_mode, database_instruction_risks, env_instruction_risks,
-    env_messages, ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
+    ENV_OBSERVED, fallback_risks, flag_bypass_setting, instruction_risks, layered_instruction_risks,
     read_tool_risks, subagent_launch_notes, SPENDING, UNREAD_LAUNCHES,
     edit_subject, LAYERED_KINDS, mode_omission, NO_ENV_OBSERVED, NO_PUSH_INSTRUCTION, peer_setup, project_reliance,
     write_limit_notes, saved_approval_title, selected_default_risks, SERVERS_BYPASS, SERVERS_UNASKED, SERVERS_UNREAD, subagent_workflow_advice, helper_decisions,
@@ -953,7 +956,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         risk["configured_evidence"] = list(entry["observations"])
         if "state_note" in entry and not (scoped_bypass and entry is project_mode):
             risk["state_note"] = entry["state_note"]
-        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
+        risk["rule_source"] = source_link(revision, RULE_SOURCES[risk["rule"]])
         risk["interpretation_source"] = source_link(revision, "harnesses/claude-code.md")
         if (risk["rule"] == "saved_approval" and "tool: PowerShell" in entry["observations"]
                 and (note := claude.credential_note(entry["observations"]))):
@@ -980,8 +983,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             risk["explanation"] = " ".join(lines)
             continue
         if risk["rule"] == CREDENTIALS.id:
-            risk["explanation"], risk["advice"] = env_messages(
-                entry["facts"], entry["source"] in settings_that_may_not_load)
+            risk["explanation"], risk["advice"] = secrets.claude_message(
+                entry["facts"]["names"], entry["facts"]["scrub"], entry["source"] in settings_that_may_not_load)
         if risk["rule"] == MODEL_GATEWAY.id:
             if entry["facts"].get("gateway_tool"):
                 describe_launch_gateway(risk, entry)
@@ -1297,7 +1300,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         for risk in risks:
             if risk["rule"] == CREDENTIALS.id:
                 facts = by_id[risk["entry"]]["facts"]
-                if not facts["scrub"] and MODEL_CREDENTIALS.intersection(facts["names"]):
+                if any(secrets.reaches_programs(name, facts["scrub"]) for name in MODEL_CREDENTIALS.intersection(facts["names"])):
                     risk["explanation"] += (" The project script could inherit a model key from the environment "
                                             "even with login files hidden.")
                     break

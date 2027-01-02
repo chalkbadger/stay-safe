@@ -173,7 +173,7 @@ class EnvironmentInheritanceTests(ConfigCase):
                         revision = report['provenance']['source_revision']
                         prefix = f'https://github.com/chalkbadger/stay-safe/blob/{revision}/'
                         self.assertEqual(risk['interpretation_source'], prefix + 'harnesses/codex.md')
-                        self.assertEqual(risk['rule_source'], prefix + 'stay_safe/rules.py')
+                        self.assertEqual(risk['rule_source'], prefix + 'stay_safe/claims/secrets.py')
                         self.assertEqual(report['incident_links']['I23'], prefix + 'incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command')
                     else:
                         self.assertIn(f"**{DEFAULT_TITLE}** {TOKEN_EXAMPLE}" + '\n\n*How it has gone wrong:* ', run.stdout)

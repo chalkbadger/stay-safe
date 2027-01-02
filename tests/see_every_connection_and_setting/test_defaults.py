@@ -75,7 +75,7 @@ class DefaultConfigTests(ConfigCase):
                         'explanation': ("For example, a command that receives `GITHUB_TOKEN` can read code from private "
                                         "repositories the token has permission to read."),
                         'incidents': ['I23'], 'configured_evidence': DEFAULTS,
-                        'rule_source': prefix + 'stay_safe/rules.py', 'interpretation_source': prefix + 'harnesses/codex.md',
+                        'rule_source': prefix + 'stay_safe/claims/secrets.py', 'interpretation_source': prefix + 'harnesses/codex.md',
                     }])
                     self.assertEqual(report['incident_links'], {
                         'I23': prefix + 'incidents.md#i23-production-tables-dropped-by-a-dev-only-migration-command'})

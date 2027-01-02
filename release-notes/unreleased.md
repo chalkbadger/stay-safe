@@ -7,4 +7,5 @@
 - The first screen warns when an approved command may run as a Claude Code skill loads. (#1986)
 - Beside spending advice or after findings for saved allowances, the full Claude Code report shows how to stop a task from resuming after a usage limit resets.
 - Stay Safe identifies Claude Code approvals for GitHub token reads and scheduled prompts, Codex command environment values and trusted Downloads folders. Recognized Claude Code preferences alone can now change exit 2 to 0. Attribution stays under review unless an object explicitly disables session links and contains only supported text fields alongside that setting. (#1989)
+- In JSON, the rule source link for secrets findings now opens the file that explains the claim, its evidence and its tests.
 - The full Claude Code report no longer stops with an error when `Write` or another file approval is listed before an approval such as `Bash(python3 *)`.

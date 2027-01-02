@@ -18,7 +18,7 @@ from .report import count, inspect, render_all, report_problems
 from .repo_locations import index_entries
 from .save import NAME, quote_path, save
 from .provenance import INSTALLED
-from .rules import CREDENTIAL_SERVICES
+from .claims.secrets import CREDENTIAL_SERVICES
 from .startup_summary import summary
 from .short_report import command_without_options, options, short_lines, short_report
 

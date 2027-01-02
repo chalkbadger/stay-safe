@@ -9,7 +9,7 @@ import sys
 from unittest.mock import patch
 
 from stay_safe.cli import main
-from stay_safe.rules import CREDENTIAL_SERVICES
+from stay_safe.claims.secrets import CREDENTIAL_SERVICES
 from tests.support import ConfigCase, REPORT, ROOT, full_scope, hang_guard
 
 

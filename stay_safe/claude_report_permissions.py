@@ -4,8 +4,8 @@ import re
 from . import approval_decision, claude
 from .provenance import REPOSITORY, source_link
 from .claude import (
-    PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, ENV_SCRUB, MISSING_FILE_MODE,
-    PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, SCRUB_KEEPS, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL,
+    PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, MISSING_FILE_MODE,
+    PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL,
     WEB_TOOLS,
 )
 from .rules import (
@@ -835,40 +835,6 @@ def peer_risks(entry, sources, entries, scopes, files):
                              f"{scope}. {WHY[PEERS.id]}"),
              "_mode": "auto", "_conditions": (AUTO_CONDITION,),
              "advice": advice}]
-
-
-def env_messages(facts, may_not_load):
-    def listed(names):
-        return series([f"`{name}`" for name in names], " and ")
-
-    names = facts["names"]
-    scrub = facts["scrub"]
-    them = "it" if len(names) == 1 else "them"
-    storage = (f"Claude can expose {listed(names)} by reading this settings file, "
-               f"where `env` stores {them} in plain text.")
-    kept = [name for name in names if name in SCRUB_KEEPS]
-    if scrub:
-        removed = [name for name in names if name in claude.SCRUB_REMOVES]
-        uncertain = [name for name in names if name not in SCRUB_KEEPS and name not in claude.SCRUB_REMOVES]
-        command = (f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the "
-                   "shape of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens "
-                   "and proxy settings in place.")
-        if removed:
-            command += f" It removes {listed(removed)} from those subprocesses."
-        if kept:
-            command += f" It leaves {listed(kept)} in place, so commands still get {'it' if len(kept) == 1 else 'them'}."
-        if uncertain:
-            pronoun = "it" if len(uncertain) == 1 else "them"
-            command += f" It removes {listed(uncertain)} only when it recognizes {pronoun}."
-    else:
-        command = (f"Every command Claude runs, and every program it starts, gets {listed(names)} from `env`, "
-                   f"so Claude can use or print {them} without asking.")
-    if may_not_load:
-        command = f"If Claude Code loads this file, {command[0].lower()}{command[1:]}"
-    advice = f"Remove {listed(names)} from `env`."
-    advice += (" Supply it only to the program that needs it." if len(names) == 1
-               else " Supply each credential only to the program that needs it.")
-    return f"{storage} {command}", advice
 
 
 FALLBACK_ADVICE = ("Where every machine using these settings supports the sandbox, set `sandbox.failIfUnavailable` "

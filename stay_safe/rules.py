@@ -1,12 +1,5 @@
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True)
-class Rule:
-    id: str
-    explanation: str
-    incidents: tuple[str, ...]
-    advice: str = ""
+from .claims import Rule
+from .claims.secrets import BEARER_TOKEN, CREDENTIALS, INHERITANCE
 
 
 SANDBOX_OFF_EXPLANATION = (
@@ -106,23 +99,6 @@ OTHER_PROJECTS = Rule(
     "Code you run in this project could read the folders you selected beside it.",
     ("credentials-bf682e",),
 )
-
-
-CREDENTIAL_SERVICES = {
-    "ANTHROPIC_API_KEY": "Anthropic",
-    "ANTHROPIC_AUTH_TOKEN": "Anthropic",
-    "GH_TOKEN": "GitHub",
-    "GITHUB_TOKEN": "GitHub",
-    "OPENAI_API_KEY": "OpenAI",
-    "GEMINI_API_KEY": "Gemini API",
-    "GOOGLE_API_KEY": "Gemini API",
-    "AWS_SECRET_ACCESS_KEY": "AWS",
-}
-
-
-CREDENTIALS = Rule("environment_credentials",
-                   "Claude Code settings store a credential in plain text under env.",
-                   ("I36", "I23"))
 
 
 MODEL_GATEWAY = Rule(
@@ -429,9 +405,7 @@ RULES = (
          "An allow rule lets Claude Code use matching MCP tools without asking; injected text could steer it to "
          "call them.",
          ("I7", "I8", "I15")),
-    Rule("inline_bearer_token",
-         "Sharing this file would share the configured bearer token. Anyone who gets a working token can use the access it grants.",
-         ("I7",)),
+    BEARER_TOKEN,
     SELECTED_FILE,
     OTHER_PROJECTS,
     Rule("network_access",
@@ -440,12 +414,10 @@ RULES = (
     Rule("self_described_tools",
          "Documented in source, not yet observed: auto and writes use server-declared hints for tool approval.",
          ("I15", "I21")),
-    Rule("environment_inheritance",
-         "The selected configuration starts shell command environments from the parent process environment, "
-         "apart from a few Codex launch variables. "
-         "Inherited credentials could be misused, even with automatic name filtering enabled.",
-         ("I23",)),
+    INHERITANCE,
 )
+
+RULE_SOURCES = {rule.id: rule.source for rule in RULES}
 
 
 BRANCH_INCIDENT = "I69"

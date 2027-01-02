@@ -12,6 +12,7 @@ REPOSITORY = "https://github.com/chalkbadger/stay-safe"
 MCP_READ_ONLY_CATALOG = "stay_safe/mcp_read_only.json"
 SOURCE_FILES = (
     "stay_safe/__init__.py", "stay_safe/__main__.py", "stay_safe/activity.py", "stay_safe/approval_decision.py",
+    "stay_safe/claims/__init__.py", "stay_safe/claims/secrets.py",
     "stay_safe/claude.py",
     "stay_safe/claude_asks.py", "stay_safe/claude_decisions.py", "stay_safe/claude_env.py",
     "stay_safe/claude_instruction_state.py", "stay_safe/claude_report.py",
