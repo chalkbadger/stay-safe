@@ -51,7 +51,7 @@ class InterpreterSharing(SharingCase):
                         for phrase in (SHARE, rule, "running scripts", "Approve only needed scripts"):
                             self.assertIn(phrase, detail)
 
-    # Why: #2015
+    # Why: #2014
     def test_a_file_approval_before_or_after_a_command_approval_gives_a_full_report(self):
         for command in ("Bash(python3 *)", "Bash(awk *)", "Bash(npm install *)"):
             for rules in (("Write", command), (command, "Write")):
