@@ -31,6 +31,7 @@ LIST_MARKER = re.compile(r"^(?:\d+\.|[-+*])\s+")
 LEADING_LINK = re.compile(LINK + r"(?=$| — )")
 EMPHASIS = re.compile(r"^(\*{1,3}|_{1,3})(.+?)\1(?![\*_])(?=\s|$)")
 SOURCE = "https://github.com/chalkbadger/stay-safe/blob/"
+REVISION = "REVISION"
 
 
 def looks_alike(left, right):
@@ -112,20 +113,23 @@ def measure(checkout, fixture, *, statuses=None):
         if statuses is not None:
             statuses.update({name: result.returncode for name, result in scans.items()})
         revision = json.loads(scans["json"].stdout).get("provenance", {}).get("source_revision")
-        markdown, report, sarif = (scans[name].stdout.replace(f"{SOURCE}{revision}/", SOURCE)
+        markdown, report, sarif = (scans[name].stdout.replace(f"{SOURCE}{revision}/", f"{SOURCE}{REVISION}/")
                                    for name in ("markdown", "json", "sarif"))
         report, sarif = json.loads(report), json.loads(sarif)
-    for field in ("tool_revision", "rules_revision", "source_revision", "source_status"):
-        report.get("provenance", {}).pop(field, None)
-    counts, _ = sentence_counts(markdown)
-    near_duplicate_counts, _ = sentence_counts(markdown, prose_only=True)
+    provenance = report.get("provenance", {})
+    for field in ("tool_revision", "rules_revision", "source_revision"):
+        if isinstance(provenance.get(field), str):
+            provenance[field] = re.sub(r"[0-9a-f]{64}|[0-9a-f]{40}", REVISION, provenance[field])
+    measured = markdown.replace(f"{SOURCE}{REVISION}/", SOURCE)
+    counts, _ = sentence_counts(measured)
+    near_duplicate_counts, _ = sentence_counts(measured, prose_only=True)
     metrics = (
-        len(markdown), len(report["risks"]), len(report["inspection_gaps"]),
+        len(measured), len(report["risks"]), len(report["inspection_gaps"]),
         sum(count - 1 for count in counts.values()),
         sum(looks_alike(left, right) for left, right in combinations(near_duplicate_counts, 2)),
     )
     markdown = re.sub(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )",
-                      "Made by stay-safe", markdown, flags=re.MULTILINE)
+                      f"Made by stay-safe `{REVISION}`", markdown, flags=re.MULTILINE)
     return metrics, (markdown, report, sarif, scans[SCREEN].stdout)
 
 

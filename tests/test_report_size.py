@@ -400,14 +400,18 @@ class ReportSizeTests(unittest.TestCase):
     def test_only_code_fingerprints_are_left_out_of_the_provenance_comparison(self):
         def report(**changes):
             return json.dumps({"risks": [], "inspection_gaps": [], "provenance": {
-                "tool_revision": "a", "rules_revision": "a", "source_revision": "a", "source_status": "a",
+                "tool_revision": "sha256:" + "a" * 64, "rules_revision": "sha256:" + "a" * 64,
+                "source_revision": "a" * 40, "source_status": "checkout commit",
                 "local_modifications": "not checked", **changes}})
 
-        moved = report(tool_revision="b", rules_revision="b", source_revision="b", source_status="b")
+        moved = report(tool_revision="sha256:" + "b" * 64, rules_revision="sha256:" + "b" * 64, source_revision="b" * 40)
         self.assertIn("No report text changed", self.compare_reports(
             "Same.", "Same.", format_changes={"json": (report(), moved)}))
-        self.assertIn("- JSON output changed.", self.compare_reports(
-            "Same.", "Same.", format_changes={"json": (report(), report(local_modifications="checked"))}))
+        for change in ({"local_modifications": "checked"}, {"source_status": "revision unknown"},
+                       {"tool_revision": None}, {"rules_revision": ""}, {"source_revision": None}):
+            with self.subTest(change=change):
+                self.assertIn("- JSON output changed.", self.compare_reports(
+                    "Same.", "Same.", format_changes={"json": (report(), report(**change))}))
 
     # Why: #1513
     def test_a_boolean_changed_to_a_number_counts_as_a_change(self):
@@ -427,6 +431,10 @@ class ReportSizeTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 output = self.compare_reports(f"See {prefix}{old}/a.md", f"See {prefix}{new}/a.md", format_changes=formats)
                 self.assertEqual("No report text changed" in output, matches)
+        for before, after in ((f"See {report_size.SOURCE}{old}/a.md", f"See {report_size.SOURCE}a.md"),
+                              ("Made by stay-safe `123abcd` · report format 3", "Made by stay-safe · report format 3")):
+            with self.subTest(lost=before):
+                self.assertNotIn("No report text changed", self.compare_reports(before, after, format_changes=formats))
         pin = f"See {report_size.SOURCE}{'c' * 40}/a.md"
         self.assertNotIn("No report text changed",
                          self.compare_reports(pin, pin.replace("c" * 40, "d" * 40), format_changes=formats))
