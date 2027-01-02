@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -103,7 +102,9 @@ def write_project(fixture, project):
     for name, lines in json.loads(fixture.read_text(encoding="utf-8")).items():
         path = project / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes("".join(f"{line}\n" for line in lines).encode("utf-8"))
+        utf_16 = isinstance(lines, dict)
+        text = "".join(f"{line}\n" for line in (lines["utf-16"] if utf_16 else lines))
+        path.write_bytes(("\ufeff" + text).encode("utf-16-le") if utf_16 else text.encode("utf-8"))
     return project
 
 
@@ -111,12 +112,7 @@ def measure(checkout, fixture, *, statuses=None):
     env = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
     with TemporaryDirectory() as home:
         env.update(HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
-        if fixture.is_dir():
-            project = Path(home) / fixture.name
-            shutil.copytree(fixture, project)
-            subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, env=env, check=True)
-            fixture = project
-        elif fixture.suffix == ".project":
+        if fixture.suffix == ".project":
             fixture = write_project(fixture, Path(home) / fixture.stem)
             subprocess.run(["git", "init", "--quiet", "--template="], cwd=fixture, env=env, check=True)
         with ThreadPoolExecutor(len(OUTPUTS)) as pool:
@@ -291,7 +287,7 @@ def main():
         parser.error("--fail-on-repeat-increase requires --base")
     folders = (FIXTURES, FIXTURES.with_name("report_comparison_fixtures"))
     fixtures = sorted((path for folder in folders for path in (
-        *folder.glob("*.json"), *folder.glob("*.toml"), *folder.glob("*.project"), *(path for path in folder.glob("cc-*") if path.is_dir()))),
+        *folder.glob("*.json"), *folder.glob("*.toml"), *folder.glob("*.project"))),
         key=lambda path: path.name)
     if not fixtures:
         parser.error(f"no report-size fixtures in {FIXTURES}")

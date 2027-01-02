@@ -2,7 +2,7 @@ import json
 import re
 import shutil
 
-from scripts.report_size import FIXTURES
+from scripts.report_size import FIXTURES, write_project
 from stay_safe.report import page, plain_markdown
 from tests.findings_say_what_to_do.test_plain_findings import HOW
 from tests.support import ConfigCase, agent_home, run_home
@@ -12,7 +12,7 @@ class IncidentStoryTests(ConfigCase):
     # Why: #1620
     def test_servers_and_hook_share_the_first_story_and_keep_their_own_incidents(self):
         project = self.root / "project"
-        shutil.copytree(FIXTURES / "cc-multi-warning", project)
+        write_project(FIXTURES / "cc-multi-warning.project", project)
         self.check_stories(project, expanded=True)
         original = self.root / "original"
         shutil.copytree(project, original, ignore=shutil.ignore_patterns("node_modules"))

@@ -1,8 +1,7 @@
 import json
-import shutil
 import subprocess
 
-from scripts.report_size import FIXTURES
+from scripts.report_size import FIXTURES, write_project
 from tests.support import ConfigCase, agent_home, hang_guard, run_home
 
 
@@ -11,7 +10,7 @@ class McpCounts(ConfigCase):
     def test_both_openings_count_nested_server_warnings_across_formats(self):
         home = agent_home(self.root, codex=(FIXTURES / "codex-default.toml").read_text(encoding="utf-8"))
         project = home / "project"
-        shutil.copytree(FIXTURES / "cc-multi-warning", project)
+        write_project(FIXTURES / "cc-multi-warning.project", project)
         subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, check=True, timeout=hang_guard())
         (project / "AGENTS.md").write_text("Never push.\n", encoding="utf-8")
         (project / "Makefile").write_text("check:\n\tclaude --dangerously-skip-permissions\n\tcodex --yolo\n",

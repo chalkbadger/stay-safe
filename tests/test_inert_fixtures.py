@@ -10,8 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOADED_NAMES = {"claude.md", "claude.local.md", "agents.md", "agents.override.md", "gemini.md", "skill.md",
                 ".mcp.json", "hooks.json", "package.json"}
 LOADED_FOLDERS = {".agents", ".claude", ".codex", ".cursor", ".gemini", ".husky", ".vscode"}
-NOT_YET_INERT = {"tests/companion_runs", "tests/report_size_fixtures/cc-discovery",
-                 "tests/report_size_fixtures/cc-multi-warning"}
+NOT_YET_INERT = {"tests/companion_runs"}
 
 
 def loaded_by_an_agent(path):
