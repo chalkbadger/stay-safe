@@ -19,6 +19,7 @@ from .codex import MAX_BYTES, Reader, bounded_descriptor, bounded_read, exclude_
 from .codex import open_input, public_name, series, user_home
 from .codex_permissions import docker_socket_path
 from .codex_rules import PROGRAMS
+from .claims.saved_approvals import COLON_TEXT, CREDENTIAL_LOCATIONS, CREDENTIAL_PATHS, UNCERTAIN_BASH, WHOLE_HOME
 from .claims.secrets import CREDENTIAL_SERVICES, CREDENTIALS, ENV_CREDENTIALS, ENV_SCRUB, claude_credentials
 from .rules import DELETES, I69_STARTUP_COMMAND, MODEL_GATEWAY, PLUGIN_INSTALLS, PUSHES, SHELL_PREFIX, TRUST_INCIDENT
 from .urls import split_url
@@ -126,7 +127,6 @@ APPROVAL_WORD = re.compile(r"""(?:[^\s'"\\;&|]|'[^']*'|"[^"\\]*")+""")
 ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)=(.*)", re.DOTALL)
 CREDENTIAL_NOTE = "may contain a credential"
 KNOWN_CREDENTIAL = "contains a credential"
-COLON_TEXT = "colon: read as text"
 
 
 def credential_note(notes):
@@ -1283,7 +1283,6 @@ DRIVE_PATH = re.compile(r"[A-Za-z]:[/\\]")
 RULE = re.compile(r"([^\s()]+)(?:\((.*)\))?", re.DOTALL)
 GLOBAL_INSTRUCTION_PATH = "~/.claude/CLAUDE.md"
 GLOBAL_INSTRUCTION_RULES = ("Edit", f"Edit({GLOBAL_INSTRUCTION_PATH})", "Edit(~/.claude/**)")
-UNCERTAIN_BASH = "Bash pattern scope unchecked"
 EVERY_TOOL = "every tool on this server"
 ONE_TOOL = "one tool (name withheld)"
 UNCERTAIN_BASH_DENY = "scope of a Bash deny rule was not checked"
@@ -1567,21 +1566,6 @@ RULE_GAP = re.compile(r"([^:]+): Rule ([0-9]+) in (permissions\.(?:allow|ask|den
 WEB_TOOLS = ("WebFetch", "WebSearch")
 
 
-CREDENTIAL_LOCATIONS = {
-    "~/.ssh/**": "SSH",
-    "~/.aws/**": "AWS",
-    "//**/.env": "project .env",
-}
-CREDENTIAL_PATHS = {
-    **CREDENTIAL_LOCATIONS,
-    ".env": "project .env",
-    "./.env": "project .env",
-    "~/.ssh/id_rsa": "SSH",
-    "~/.ssh/id_ed25519": "SSH",
-    "~/.aws/credentials": "AWS",
-}
-
-
 def read_home(spec, discovered):
     if spec in (None, "//**"):
         return True
@@ -1657,7 +1641,7 @@ def file_grants(readers, release=None):
         for number, tool, paths in reader.file_allows:
             remaining = [path for path in paths if (tool, path) not in blocks]
             if remaining:
-                locations = [CREDENTIAL_PATHS.get(path, "SSH and AWS in a home folder") for path in remaining]
+                locations = [CREDENTIAL_PATHS.get(path, WHOLE_HOME) for path in remaining]
                 version = tool == "Write" and bool(version_checks.intersection(remaining))
                 reader.add(["permissions", "allow", str(number)], "allow rule", [f"tool: {tool}", *locations],
                            {"write_version": version})

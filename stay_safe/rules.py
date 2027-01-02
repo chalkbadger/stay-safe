@@ -1,4 +1,5 @@
 from .claims import Rule
+from .claims.saved_approvals import FILE_GRANT, SAVED_APPROVAL
 from .claims.secrets import BEARER_TOKEN, CREDENTIALS, INHERITANCE
 from .claims.skills import FORKED_SKILL_HOOKS
 
@@ -315,9 +316,7 @@ RULES = (
     MANAGED_SETTINGS_MODE,
     USER_MANAGED_SETTINGS,
     LEGACY_MANAGED_SETTINGS,
-    Rule("saved_approval",
-         "A saved rule declares matching commands allowed outside the sandbox without prompting.",
-         ("I26", "I30")),
+    SAVED_APPROVAL,
     Rule("commands_without_prompts",
          "Permitted commands run without asking; injected or mistaken instructions could execute code.",
          ("I2", "I3", "I24")),
@@ -353,8 +352,7 @@ RULES = (
     PEERS,
     HOSTS,
     CREDENTIALS,
-    Rule("file_grant", "Configured file rules cover credential locations.", ("I30",),
-         "Remove or narrow the listed rules in `permissions.allow` and scan again."),
+    FILE_GRANT,
     MODEL_GATEWAY,
     SOCKETS,
     UNIX_SOCKET,

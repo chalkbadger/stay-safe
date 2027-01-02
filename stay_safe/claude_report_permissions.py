@@ -4,10 +4,11 @@ import re
 from . import approval_decision, claude
 from .provenance import REPOSITORY, source_link
 from .claude import (
-    PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, COLON_TEXT, DISABLE_AUTO_GAP, ENV_READ, MISSING_FILE_MODE,
+    PROJECT_BYPASS_END, DOTTED, ALLOW_WRITE, BYPASS_DISABLE_INVALID, DISABLE_AUTO_GAP, ENV_READ, MISSING_FILE_MODE,
     PR_COMMAND, PROCESS_COMMANDS, PUSH_COMMAND, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY, UNCERTAIN_POWERSHELL,
     WEB_TOOLS,
 )
+from .claims.saved_approvals import approval_title
 from .rules import (
     AUTO_BASH_APPROVAL, AUTO_BASH_CLASSIFIER, FALLBACK, GLOBAL_INSTRUCTIONS, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     INSTRUCTED_COMMITS, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
@@ -1373,26 +1374,7 @@ def saved_approval_title(risk):
     program = next((note.removeprefix("program: ") for note in notes if note.startswith("program: ")), None)
     if claude.PUSH_PREFIX in notes:
         program = PUSH_COMMAND
-    kind = scope(risk)
-    if blocked_elsewhere(risk) or blocked_allowance(risk):
-        pattern = f" (starts with `{program}`)" if program else ""
-        if claude.NARROW_GIT in notes:
-            pattern = " (a narrower set of `git` commands)"
-        title = "A deny rule blocks all Bash commands, including {allowance}" + pattern + "."
-    elif kind == UNCERTAIN_BASH:
-        title = "Bash {allowance} can skip prompts, but stay-safe couldn't determine its scope."
-    elif kind == "broad: every command":
-        title = ("Bash can skip prompts under {allowance} for commands your deny rules leave uncovered."
-                 if any(SCOPED_DENY.fullmatch(note) or note == UNCERTAIN_BASH_DENY for note in notes) else
-                 "Any Bash command can run without asking when {allowance} applies.")
-    elif claude.NARROW_GIT in notes:
-        title = "Bash can skip prompts for a narrower set of `git` commands when {allowance} applies."
-        if kind == COLON_TEXT:
-            title = "Bash {allowance} covers a narrower set of `git` commands and can skip prompts for its literal pattern."
-    elif program and kind == COLON_TEXT:
-        title = f"Bash {{allowance}} names `{program}` and can skip prompts for its literal pattern."
-    elif program:
-        title = f"Bash can skip prompts when a command starts with `{program}` and {{allowance}} applies."
-    else:
-        title = "Matching Bash commands can skip prompts when {allowance} applies."
+    title = approval_title(
+        scope(risk), program, narrow_git=claude.NARROW_GIT in notes, blocked=blocked_elsewhere(risk) or blocked_allowance(risk),
+        partly_denied=any(SCOPED_DENY.fullmatch(note) or note == UNCERTAIN_BASH_DENY for note in notes))
     return title, f"allow rule {number}"

@@ -1,7 +1,7 @@
 import re
 
 from . import approval_decision, claude, disclosure
-from .claims import skills
+from .claims import saved_approvals, skills
 from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
@@ -145,8 +145,8 @@ def shell_openings(layers, hosted, shell):
     return outside, "", enabled
 
 
-SHARE = "A hijacked agent could reach other people through your account."
-HURT = "A hijacked agent could hurt you."
+SHARE = saved_approvals.WORK_TOGETHER.what_we_claim
+HURT = saved_approvals.HIJACK_HURTS_YOU
 SHORT = "Outside text could get Claude to run code."
 NEAR = "One approval away: pushing or publishing."
 PUBLISH_NEAR = "Publishing is one approval away."
