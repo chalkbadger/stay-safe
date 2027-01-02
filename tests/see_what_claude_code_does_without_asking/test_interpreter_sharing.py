@@ -51,6 +51,18 @@ class InterpreterSharing(SharingCase):
                         for phrase in (SHARE, rule, "running scripts", "Approve only needed scripts"):
                             self.assertIn(phrase, detail)
 
+    # Why: #2015
+    def test_a_file_approval_before_or_after_a_command_approval_gives_a_full_report(self):
+        for command in ("Bash(python3 *)", "Bash(awk *)", "Bash(npm install *)"):
+            for rules in (("Write", command), (command, "Write")):
+                with self.subTest(rules=rules):
+                    report = self.scan(settings(*rules))
+                    self.assertTrue(report["risks"][0]["title"].startswith("A hijacked agent could "))
+                    for fmt in ("markdown", "plain", "html"):
+                        text = unescape(re.sub("<[^>]+>", "", render(report, fmt)))
+                        for rule in rules:
+                            self.assertIn(rule, text)
+
     # Why: #1761, #1827
     def test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox(self):
         for spec in ("python3 scripts/check.py", "python3", "/bin/python3 *", "env python3 *", "py example.py *"):

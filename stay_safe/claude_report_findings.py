@@ -152,7 +152,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
     lead = risk.get("_opening", risk["explanation"])
     if "_web_group" in risk:
         advice = risk["_web_detail"]
-        return title, lead, FINDINGS[rule]["how"], f"*What to do:* {advice}"
+        return title, lead, FINDINGS.get(rule, {}).get("how", ""), f"*What to do:* {advice}"
     if rule in ("file_grant", "read_tool_env", "other_project_reads"):
         return title, lead, "", f"*What to do:* {risk['advice']}"
     if rule == "selected_file_disclosure":
