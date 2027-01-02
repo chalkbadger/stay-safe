@@ -7,7 +7,7 @@ from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, bounded_descriptor, open_input, public_name
 from .instructions import FENCE, LIST_ITEM
 from .project_launches import PROJECT_UNREAD, instruction_launches, launch_entries, launch_location
-from .claims.skills import FORKED_SKILL_HOOKS, approved_on_load, commands_on_load, load_warning, own_hooks_may_be_skipped
+from .claims.skills import FORKED_SKILL_HOOKS, approved_on_load, commands_on_load, load_commands_off, load_warning, own_hooks_may_be_skipped
 from .rules import SKILL_INCIDENT, cite
 from . import claude
 from .claude_web import approvals, auto_mode, permission_layers
@@ -296,14 +296,9 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
     if not commands:
         return
     layers, permissions, blocks = permission_layers(readers, scopes, resolution)
-    for scope, data in reversed(layers):
-        disabled = data.get(claude.DISABLE_SKILL_SHELL)
-        if scope == "managed":
-            disabled = claude.managed_boolean(disabled)
-        if disabled is True:
-            return
-        if disabled is False:
-            break
+    switches = [(scope, data.get(claude.DISABLE_SKILL_SHELL)) for scope, data in reversed(layers)]
+    if load_commands_off(claude.managed_boolean(value) if scope == "managed" else value for scope, value in switches):
+        return
     by_entry = {risk["entry"]: risk for risk in risks if risk["rule"] == "saved_approval"}
     auto = auto_mode(layers)
     allows = []

@@ -14,8 +14,9 @@ APPROVES_WHILE_IN_USE = Claim(
     why_we_believe_it="Documented by Claude Code, linked under Skill frontmatter in harnesses/claude-code.md: a skill's "
                       "`allowed-tools` approve those tools while it is in use, and the approval clears when you send a "
                       "message after the turn that used the skill.",
-    when_false_or_uncertain="False for a rule your ask or deny rules cover. Only the main conversation's duration is "
-                            "documented. `allowed-tools` in a form stay-safe can't read gives a Not checked item. Plugin "
+    when_false_or_uncertain="False for a rule your ask or deny rules cover, and when managed settings allow only managed "
+                            "rules (approvals_count). The report can still show a file approval when a deny for a parent "
+                            "folder covers it. The duration is stated for the main conversation. `allowed-tools` in a form stay-safe can't read gives a Not checked item. Plugin "
                             "skills aren't checked, and a scan with `--config` leaves skills out.",
     tests=("overview_lists_findings_first/test_skill_sharing.py::test_one_skill_leads_once_with_turn_and_shareable_rules",
            "overview_lists_findings_first/test_skill_sharing.py::test_only_settings_can_supply_a_missing_step_and_blocks_win",
@@ -31,6 +32,10 @@ APPROVAL_DURATION = ("In the main conversation, skill approvals clear when you s
                      "after the turn that uses the skill ends.")
 APPROVAL_EDIT = "Narrow or remove `allowed-tools` in the skill file."
 APPROVAL_CHECK = "Check `allowed-tools` in the skill file."
+
+
+def approvals_count(managed_rules_only):
+    return not managed_rules_only
 
 
 def approved_by(location, approvals):
@@ -60,9 +65,11 @@ RUNS_ON_LOAD = Claim(
     why_we_believe_it="Claude Code's docs say these commands run when a skill loads, linked under Skill commands in "
                       "harnesses/claude-code.md. Incident skill-656c8c describes a quoted example that ran and wrote a "
                       "GitHub token to a file.",
-    when_false_or_uncertain="False when an ask or deny rule covers the command, `disableSkillShellExecution` is on, or the "
-                            "skill selects PowerShell. Commands with shell syntax outside SIMPLE_COMMAND aren't checked, and "
-                            "command_warning in claude_skills.py decides which settings and approvals count.",
+    when_false_or_uncertain="False when an ask or deny rule covers the command, or `disableSkillShellExecution` is on "
+                            "(load_commands_off). Not checked: commands with shell syntax outside SIMPLE_COMMAND, a skill "
+                            "that selects PowerShell, which can fall back to Bash, a fenced block opened with `!`, and a "
+                            "command that only the skill's own `allowed-tools` approve (#2020). command_warning in "
+                            "claude_skills.py decides which saved approvals count.",
     tests=("each_risk_shows_its_cause/test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once",
            "each_risk_shows_its_cause/test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill",
            "each_risk_shows_its_cause/test_skill_commands.py::test_attached_marker_stays_literal",
@@ -78,6 +85,10 @@ RUNS_ON_LOAD = Claim(
 LOAD_COMMAND = re.compile(r"(?<!\S)!`([^`\r]+)`")
 SIMPLE_COMMAND = re.compile(r"""[\w./+-][\w ./+:,@%='"\t-]*(?:>>?[ \t]*[\w./-]+)?""")
 LOAD_FIRST_SCREEN = "A skill has an approved command that may run on load. See --full."
+
+
+def load_commands_off(switches):
+    return next((switch for switch in switches if isinstance(switch, bool)), False)
 
 
 def commands_on_load(body):
@@ -126,6 +137,7 @@ OWN_HOOKS_SKIPPED = Claim(
     when_false_or_uncertain="False for a skill that runs inline or has no hooks. Other Claude Code versions are unconfirmed. "
                             "Frontmatter in a form stay-safe can't read gives a Not checked item.",
     tests=("see_what_my_hooks_can_do/test_claude_skill_hooks.py::test_forked_user_and_project_skills_with_hooks_get_guard_advice",
+           "overview_lists_findings_first/test_first_screen.py::test_forked_skill_names_the_guard_that_may_be_skipped",
            "see_what_my_hooks_can_do/test_claude_skill_hooks.py::test_unsupported_and_unreadable_frontmatter_get_scoped_gaps"))
 
 

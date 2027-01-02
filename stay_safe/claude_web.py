@@ -794,7 +794,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     edits.setdefault(None if discovered else source, []).append((source, rule))
                 if not risk:
                     edit_locations.setdefault(rule, f"{source}:permissions.allow.{number}")
-    if discovered and grants and not locked:
+    if discovered and grants and skills.approvals_count(locked):
         groups.setdefault(None, [])
     for source, candidates in groups.items():
         layers, permissions, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
@@ -858,7 +858,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
         path = sharing(candidates, active, blocks, wildcard, servers, layers)
         skill = None
-        if discovered and grants and not locked:
+        if discovered and grants and skills.approvals_count(locked):
             shown = set()
             skill_layers, skill_permissions, skill_blocks, skill_web = layers, permissions, blocks, web
             if may_not_load:
