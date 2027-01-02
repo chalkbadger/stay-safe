@@ -38,6 +38,17 @@ class ClaudeDenyTests(ConfigCase, ReportRuns):
         report = json.loads(data.stdout)
         return report, [risk["explanation"] for risk in report["risks"]], markdown.stdout
 
+    # Why: #1513
+    def test_an_approval_beside_narrower_denies_says_to_check_the_overlap(self):
+        for deny, rules in ((["Bash(rm *)"], "rule 1"), (["Bash(rm *)", "Bash(git push *)"], "rules 1 and 2")):
+            with self.subTest(deny=deny):
+                report, _, markdown = self.scan({"allow": [f"Bash({PRIVATE} *)"], "deny": deny})
+                risk, = (risk for risk in report["risks"] if risk["rule"] == "saved_approval")
+                advice = (f"Before relying on this allowance, check whether its pattern overlaps {rules} in "
+                          "`permissions.deny`. A matching deny takes precedence.")
+                self.assertTrue(risk["advice"].startswith(advice), risk["advice"])
+                self.assertIn(advice, markdown)
+
     # Why: #387, #1345
     def test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block(self):
         for deny in ("Bash", "Bash(*)"):
