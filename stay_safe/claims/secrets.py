@@ -52,14 +52,17 @@ PASSED_TO_SUBPROCESSES_BY_CLAUDE = Claim(
     what_we_claim="Every command Claude runs, and every program it starts, gets {names} from `env`, so Claude can use or "
                   "print {them} without asking.",
     what_we_look_for="The same names, and whether the same `env` sets ENV_SCRUB to exactly \"1\". "
-                     "reaches_programs gives the answer for each name.",
+                     "reaches_programs answers for each name. The `psql` decision in claude_decisions.py and the "
+                     "project-script note in claude_report.py use the same answer.",
     why_we_believe_it="Documented by Claude Code, linked from the `env` row of harnesses/claude-code.md: [env setting] says "
                       "programs get these variables, and [Scrub table] lists what the scrub removes (SCRUB_REMOVES) and "
-                      "leaves (SCRUB_KEEPS). Incidents I36 and I23 describe agents using a credential they received.",
+                      "leaves (SCRUB_KEEPS). Incident I36 describes an agent using a paid key from its environment.",
     when_false_or_uncertain="False for a name in SCRUB_REMOVES when the scrub is on. Uncertain for any other name outside "
                             "SCRUB_KEEPS when the scrub is on, including a listed name in another letter case. "
-                            "Conditional when Claude Code may not load the file. Other settings files, managed settings "
-                            "and the shell can also set variables, and this claim covers one file.",
+                            "Conditional when Claude Code may not load the file. The docs say a project file's `env` "
+                            "applies after you trust the folder, or in a `-p` run; the finding doesn't say so. "
+                            "Other settings files, managed settings and the shell can also set variables, and this claim "
+                            "covers one file.",
     tests=("test_env_credentials.py::test_scrubbed_keys_are_not_reported_as_reaching_commands",
            "test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves",
            "test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off",
@@ -68,7 +71,10 @@ PASSED_TO_SUBPROCESSES_BY_CLAUDE = Claim(
            "test_env_credentials.py::test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized",
            "test_env_credentials.py::test_scrub_removes_anthropic_auth_token_only_when_recognized",
            "test_env_credentials.py::test_the_scrub_classifies_names_and_its_switch_by_exact_spelling",
-           "test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain"))
+           "test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain",
+           "test_database_client.py::test_scrub_leaves_storage_visible_without_claiming_inheritance",
+           "test_database_client.py::test_a_project_override_changes_which_address_commands_could_receive",
+           "../see_model_shell_calls/test_sources.py::test_credential_note_requires_a_finding_and_unscrubbed_model_key"))
 
 
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
