@@ -1130,25 +1130,29 @@ def usage_controls(sources, readers):
 SPENDING = "Check Claude Code spending: claude.ai/settings/usage or where you pay."
 
 
-def subagent_launch_notes(readers, scopes, resolution, discovered):
+def subagent_launch_notes(readers, scopes, resolution, discovered, implicit_source):
     from .claude_web import permission_layers, table
 
     for snapshot in (None,) if discovered else readers:
         layers, _, blocks = permission_layers(readers, scopes, resolution, snapshot)
         if any(tool in blocks for tool in claude.AGENT_TOOLS):
             continue
+        source = implicit_source
         for _, data in reversed(layers):
             permissions = table(data.get("permissions"))
+            if not isinstance(data.get("permissions", {}), dict) or "disableAutoMode" in data or "disableAutoMode" in permissions:
+                source = None
             if "defaultMode" not in permissions:
                 continue
-            mode = permissions["defaultMode"]
-            if mode in ("default", "manual", "acceptEdits"):
+            source = None
+            if permissions["defaultMode"] in ("default", "manual", "acceptEdits"):
                 source = next(key for key, reader in readers.items() if reader.web_settings is data)
-                note = ("One request can launch many subagents without asking. "
-                        "Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
-                yield {"id": f"{source}:subagent-launch", "source": source, "name": "subagent-launch",
-                       "kind": "setup note", "observations": [note], "facts": {}}
             break
+        if source:
+            note = ("One request can launch many subagents without asking. "
+                    "Add `Agent` to `permissions.ask` to request approval for Agent tool calls.")
+            yield {"id": f"{source}:subagent-launch", "source": source, "name": "subagent-launch",
+                   "kind": "setup note", "observations": [note], "facts": {}}
 
 
 def subagent_decision(layers):

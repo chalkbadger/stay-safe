@@ -11,7 +11,7 @@ from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from stay_safe.short_report import short_lines
 
-from tests.support import ROOT, SUBAGENT_LAUNCH, ConfigCase, agent_home, fixture_pythonpath, hang_guard, section
+from tests.support import ROOT, SUBAGENT_LAUNCH, SUBAGENT_NOTIFICATION, ConfigCase, agent_home, fixture_pythonpath, hang_guard, section
 
 
 YOU = "You decide."
@@ -271,7 +271,8 @@ class HelperDecisionTests(ConfigCase):
 
     def managed_report(self, user, policy):
         path = self.config(json.dumps(user), "user.json")
-        document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy,
+                                          "Could not read the policy." if policy is None else "")
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[document]):
@@ -424,9 +425,17 @@ class HelperDecisionTests(ConfigCase):
         for surface in ({"cloud": True}, {"hosted": True}):
             self.assertEqual(self.launch_sources(inspect(paths[:3], **surface)), [])
 
-    # Why: #2011
+    # Why: #2011, #2018
     def test_discovery_uses_the_highest_mode_and_rules_from_applicable_files(self):
         for user, project, local, expected in (
+            *[({"defaultMode": mode}, {}, {}, []) for mode in ("auto", "plan", "dontAsk", "bypassPermissions")],
+            ({"defaultMode": "acceptEdits"}, {}, {}, ["settings-1"]),
+            ({}, {"defaultMode": "auto"}, {}, []),
+            ({}, {}, {"defaultMode": "bypassPermissions"}, []),
+            ({}, {"ask": ["Task"]}, {}, []),
+            ({}, {}, {"deny": ["Agent"]}, []),
+            ({}, {"ask": ["Agent(Explore)"]}, {"allow": ["Task"]}, []),
+            ({}, {"ask": ["Agent(Explore)"]}, {"allow": ["Task", "Bash(npm test)"]}, ["settings-1"]),
             ({"defaultMode": "manual"}, {}, {}, ["settings-1"]),
             ({"defaultMode": "manual"}, {"defaultMode": "auto"}, {}, []),
             ({"defaultMode": "manual"}, {}, {"defaultMode": "auto"}, []),
@@ -456,3 +465,69 @@ class HelperDecisionTests(ConfigCase):
             with self.subTest(permissions=permissions):
                 report = self.managed_report(user, {"allowManagedPermissionRulesOnly": True, "permissions": permissions})
                 self.assertEqual(self.launch_sources(report), expected)
+
+    # Why: #2018
+    def test_discovery_shows_one_full_launch_note_for_builtin_auto_and_keeps_explicit_advice(self):
+        user = self.home / ".claude/settings.json"
+        user.parent.mkdir()
+        for data, status in ((selected(), 2), ({"permissions": {"defaultMode": "default"}}, 0),
+                             ({}, 0), ({"permissions": {"allow": ["Bash(npm test)"]}}, 0), (None, 2)):
+            if data is None:
+                user.unlink()
+            else:
+                user.write_text(json.dumps(data), encoding="utf-8")
+            for fmt in ("", "markdown", "json", "sarif"):
+                with self.subTest(settings=data, format=fmt):
+                    result = self.scan("--agent", "claude", *(("--format", fmt) if fmt else ()))
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    detailed = data == selected()
+                    self.assertEqual(result.stdout.count(OPENING), int(bool(fmt) and detailed))
+                    self.assertEqual(result.stdout.count(SUBAGENT_LAUNCH), int(bool(fmt) and not detailed))
+                    if not detailed:
+                        self.assertEqual(helper_lines(result.stdout.splitlines()), [])
+                        self.assertNotIn("Add `Workflow`", result.stdout)
+                        if fmt == "markdown":
+                            self.assertIn("- " + SUBAGENT_LAUNCH, section(result.stdout, "Claude Code setup").splitlines())
+                        elif fmt == "json":
+                            self.assertEqual(self.launch_sources(json.loads(result.stdout)), ["settings-1"])
+                        elif fmt == "sarif":
+                            run, = json.loads(result.stdout)["runs"]
+                            self.assertIn(SUBAGENT_NOTIFICATION, run["invocations"][0]["toolExecutionNotifications"])
+
+    # Why: #2018
+    def test_only_builtin_auto_gets_new_advice_across_launcher_versions(self):
+        path = self.config("{}", "user.json")
+        for version, expected in (("2.1.227", []), ("2.1.282", []), ("2.1.283", ["settings-1"])):
+            with self.subTest(version=version), patch("stay_safe.claude_launcher.inspect", return_value=(version, {}, [])):
+                report = inspect([path], discovered=True, scopes=["user"], discovered_files={"settings-1": "user"},
+                                 check_launcher=True)
+                self.assertEqual(self.launch_sources(report), expected)
+
+    # Why: #2018
+    def test_discovery_withholds_new_advice_when_mode_inputs_are_invalid_or_unread(self):
+        user = self.home / ".claude/settings.json"
+        user.parent.mkdir()
+        user.write_text("{}", encoding="utf-8")
+        project = self.project / ".claude/settings.json"
+        project.parent.mkdir()
+        for content in ('{"disableAutoMode":true}', '{"permissions":{"defaultMode":"unknown"}}',
+                        '{"permissions":false}', '{'):
+            with self.subTest(content=content):
+                project.write_text(content, encoding="utf-8")
+                result = self.scan("--agent", "claude", "--format", "json")
+                report = json.loads(result.stdout)
+                self.assertTrue(report["inspection_gaps"])
+                self.assertEqual(self.launch_sources(report), [])
+
+    # Why: #2018
+    def test_builtin_auto_respects_managed_only_launch_rules(self):
+        locked = {"allowManagedPermissionRulesOnly": True}
+        ask = {"permissions": {"ask": ["Agent"]}}
+        for user, policy, expected in (
+            (ask, {}, []), (ask, locked, ["settings-1"]),
+            (ask, {**locked, "permissions": {"deny": ["Task"]}}, []),
+            ({}, ask, []), ({}, None, []), ({}, {"permissions": {"defaultMode": "plan"}}, []),
+            ({}, {"disableAutoMode": True}, []), ({}, {"permissions": {"disableAutoMode": True}}, []),
+        ):
+            with self.subTest(user=user, policy=policy):
+                self.assertEqual(self.launch_sources(self.managed_report(user, policy)), expected)
