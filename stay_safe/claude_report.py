@@ -1511,8 +1511,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         entry = by_id.get(risk["entry"])
         if entry is not None:
             qualify_settings_load(risk, entry, settings_that_may_not_load)
-    claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
-                                  discovered_files)
+    own_loads = claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
+                                              discovered_files, skill_grants)
     from .claude_web import GITHUB_ACTIONS, permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
     recognized = {server for server, _ in templates.values()}
@@ -1612,6 +1612,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
     skill_note = ""
     if skill_details:
         skill_note = skills.approval_note(skill_details, any(risk.get("_skill_grant") for risk in risks))
+    if own_loads:
+        skill_note = f"{skills.own_load_warning(own_loads)} {skill_note}".rstrip()
+    if skill_note:
         report_scope.append(skill_note)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())
@@ -1707,6 +1710,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             "_skill_commands": skill_commands,
             "_github_controls": controls,
             "_skill_note": skill_note,
+            "_skill_loads": bool(own_loads),
             "_implicit_auto": implicit_auto,
             "_uncertain_mode": uncertain_mode,
             **({"selected_file": selected_results} if selected is not None else {}),

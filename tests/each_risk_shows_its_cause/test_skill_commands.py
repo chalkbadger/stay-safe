@@ -105,6 +105,54 @@ class SkillCommands(SkillCase):
                         self.assertEqual("skill-656c8c" in output, warns)
                         self.assertEqual("SKILL.md:1" in output, warns)
 
+    def own_loads(self, tools, body, settings="{}", project="{}"):
+        self.settings.write_text(settings, encoding="utf-8")
+        (self.project / ".claude" / "settings.json").write_text(project, encoding="utf-8")
+        self.skill.write_text(f"---\nallowed-tools: {tools}\n---\n{body}\n", encoding="utf-8")
+        found = {key: "may run each time the skill loads" in output for key, output in self.reports().items()}
+        self.assertEqual(len(set(found.values())), 1, found)
+        return found[1, "markdown"]
+
+    # Why: #2020
+    def test_a_skill_that_approves_its_own_load_command_warns_with_its_line(self):
+        self.assertTrue(self.own_loads("Bash(printf *)", "!`printf private-value`"))
+        for output in self.reports().values():
+            self.assertIn(".claude/skills/demo/SKILL.md:4", output)
+            self.assertNotIn("private-value", output)
+        self.assertTrue(self.own_loads("Bash(printf *)", "!`cat x | printf fixture`"))
+        for tools in ("Bash(echo *)", "Read"):
+            with self.subTest(tools=tools):
+                self.assertFalse(self.own_loads(tools, "!`printf fixture`"))
+        self.assertFalse(self.own_loads("Bash(printf *)", "Run printf fixture."))
+
+    # Why: #2020
+    def test_rules_and_switches_that_stop_a_load_command_clear_the_skills_own_warning(self):
+        for settings in ({"permissions": {"deny": ["Bash(printf *)"]}}, {"permissions": {"ask": ["Bash"]}},
+                         {"disableSkillShellExecution": True}):
+            with self.subTest(settings=settings):
+                self.assertFalse(self.own_loads("Bash(printf *)", "!`printf fixture`", json.dumps(settings)))
+        auto = json.dumps({"permissions": {"defaultMode": "auto"}})
+        self.assertFalse(self.own_loads("Bash(python3 *)", "!`python3 x.py`", auto))
+        self.assertTrue(self.own_loads("Bash(python3 *)", "!`python3 x.py`"))
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", {"allowManagedPermissionRulesOnly": True})
+        with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
+                claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
+                claude, "read_managed_documents", return_value=[document]):
+            self.assertFalse(self.own_loads("Bash(printf *)", "!`printf fixture`"))
+
+    # Why: #2020
+    def test_commands_in_a_fenced_load_block_count_like_inline_ones(self):
+        block = "```!\n# printf comment\nprintf one\nprintf two\n```\nprintf after"
+        self.assertTrue(self.own_loads("Bash(printf *)", block))
+        for output in self.reports().values():
+            self.assertIn("SKILL.md:6", output)
+            self.assertIn("1 more line matches.", output)
+        self.assertFalse(self.own_loads("Bash(printf *)", block.replace("```!", "```")))
+        self.configure(allow=["Bash(printf *)"])
+        self.skill.write_text(block, encoding="utf-8")
+        self.assertIn(".claude/skills/demo/SKILL.md:3", self.reports()[1, "markdown"])
+        self.assertIn("Bash allow rule 1", self.reports()[1, "markdown"])
+
     # Why: #1592
     def test_attached_marker_stays_literal(self):
         self.configure(allow=["Bash(printf *)"])
