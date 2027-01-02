@@ -40,7 +40,8 @@ STORED_BY_CLAUDE = Claim(
     why_we_believe_it="The name is in the file. Incident I30 and anthropics/claude-code#120385 describe agents exposing "
                       "credentials by reading local files.",
     when_false_or_uncertain="The subprocess scrub doesn't change this claim, because the file still holds the value. "
-                            "Names outside ENV_CREDENTIALS give a Not checked item instead of a finding.",
+                            "Names outside ENV_CREDENTIALS give no finding. claude.py checks a few of them for other "
+                            "reasons, such as gateway addresses, and the rest give a Not checked item.",
     tests=("test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports",
            "test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning",
            "test_env_credentials.py::test_credential_names_in_another_case_warn_by_the_name_as_written",
@@ -101,9 +102,10 @@ def claude_message(names, scrub, may_not_load):
         return "it" if len(names) == 1 else "them"
 
     stored = STORED_BY_CLAUDE.what_we_claim.format(names=listed(names), them=pronoun(names))
+    kept, removed, uncertain = ([name for name in names if reaches_programs(name, scrub) is answer]
+                                for answer in (True, False, None))
+    passed = ""
     if scrub:
-        kept, removed, uncertain = ([name for name in names if reaches_programs(name, scrub) is answer]
-                                    for answer in (True, False, None))
         passed = (f"`{ENV_SCRUB}` is on in this `env`. It removes credentials it recognizes by name or by the "
                   "shape of their value from Bash commands, hooks and stdio MCP servers, and leaves GitHub tokens "
                   "and proxy settings in place.")
@@ -113,12 +115,12 @@ def claude_message(names, scrub, may_not_load):
             passed += f" It leaves {listed(kept)} in place, so commands still get {pronoun(kept)}."
         if uncertain:
             passed += f" It removes {listed(uncertain)} only when it recognizes {pronoun(uncertain)}."
-    else:
-        passed = PASSED_TO_SUBPROCESSES_BY_CLAUDE.what_we_claim.format(names=listed(names), them=pronoun(names))
-    if may_not_load:
+    elif kept:
+        passed = PASSED_TO_SUBPROCESSES_BY_CLAUDE.what_we_claim.format(names=listed(kept), them=pronoun(kept))
+    if passed and may_not_load:
         passed = f"If Claude Code loads this file, {passed[0].lower()}{passed[1:]}"
     supply = "it" if len(names) == 1 else "each credential"
-    return (f"{stored} {passed}",
+    return (f"{stored} {passed}".rstrip(),
             f"Remove {listed(names)} from `env`. Supply {supply} only to the program that needs it.")
 
 
@@ -135,8 +137,9 @@ INHERITED_BY_CODEX_COMMANDS = Claim(
     why_we_believe_it="Read in Codex's source code, linked from the `shell_environment_policy` rows of harnesses/codex.md: "
                       "[shell-environment-input] for the default and [shell-environment] for each value. "
                       "Incident I23 describes an agent using a database URL it could read.",
-    when_false_or_uncertain="False for \"core\" and \"none\". The other policy fields can add or filter variables, so they "
-                            "give a Not checked item. The report doesn't look at which variables exist; `--check-env` does. "
+    when_false_or_uncertain="False for \"core\" and \"none\". An invalid `inherit` or `ignore_default_excludes` gives a "
+                            "Not checked item and no finding, even beside `inherit = \"all\"`. The other policy fields "
+                            "can add or filter variables, so they give a Not checked item. The report doesn't look at which variables exist; `--check-env` does. "
                             "A Codex helper can keep an earlier environment until it restarts.",
     tests=("test_codex_environment_risks.py::test_absent_empty_partial_and_explicit_policies_identify_each_setting",
            "test_codex_environment_risks.py::test_only_full_inheritance_matches_regardless_of_name_filtering",
@@ -169,12 +172,13 @@ ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_pol
 HELD_IN_CODEX_HEADERS = Claim(
     what_we_claim="Sharing this file would also share the {tokens} configured for `{server}`.",
     what_we_look_for="With `--check-header-credentials`, an `Authorization` entry with a value matching BEARER in "
-                     "`http_headers` of a server that is turned on.",
+                     "`http_headers` of an HTTP server that is turned on and whose settings stay-safe could read.",
     why_we_believe_it="The token is in the file. Codex's source code, linked as [mcp-inline-fields] in harnesses/codex.md, "
                       "takes header values literally. Incident I7 describes an agent using an API token it found.",
-    when_false_or_uncertain="Without the option, the headers give a Not checked item. Other headers are listed for review "
-                            "because stay-safe can't tell whether they hold a credential. A server that is turned off isn't "
-                            "checked. Moving a token doesn't revoke it or erase earlier copies.",
+    when_false_or_uncertain="Without the option, the headers give a Not checked item. `Accept: application/json` needs no "
+                            "review; any other header is listed because stay-safe can't tell whether it holds a credential. "
+                            "Headers aren't checked for a server that is turned off, runs a command, or has an invalid "
+                            "setting. Moving a token doesn't revoke it or erase earlier copies.",
     tests=("test_headers.py::test_default_warning_offers_the_local_check",
            "test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding",
            "test_headers.py::test_only_the_known_accept_value_clears_review",
