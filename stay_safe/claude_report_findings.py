@@ -5,13 +5,13 @@ from .claude import (
     BASH_DEFAULT_OFF, DOTTED, decides, HELPER_USE, LOCAL_COMMAND_SCOPE, LOCAL_MCP_SOURCE, MCP_FILE, PROJECT, runs,
     USER_MCP_SOURCE, WORKSPACE_COMMANDS,
 )
-from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
+from .claims.skills import FORKED_SKILL_HOOKS, HOOKS_REPORT
 from .project_launches import GEMINI_SIGNATURE_HISTORY
 from .claims.secrets import CREDENTIALS, claude_change
 from .rules import (
     ACCEPT_EDITS, ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
     DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
-    FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
+    FALLBACK, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     CONFIRMATION_INSTRUCTION_RULES, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
     MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING, MODEL_GATEWAY, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS,
     PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES, SHELL_PREFIX, SOCKETS, UNIX_SOCKET, UNREVIEWED_PROGRAM,
@@ -203,7 +203,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
                        "\n\n*Check:* Scan again to see whether the warning clears.")
         return title, lead, FINDINGS[rule]["how"], advice
     if rule == FORKED_SKILL_HOOKS.id:
-        return title, lead, f"[Claude Code issue #120102]({FORKED_SKILL_REPORT})", f"*What to do:* {risk['advice']}"
+        return title, lead, HOOKS_REPORT, f"*What to do:* {risk['advice']}"
     if rule in (EXTERNAL_IMPORT.id, HIDDEN_INSTRUCTION.id, UNREVIEWED_PROGRAM.id, PROJECT_LAUNCH.id, PROJECT_MEMORY.id):
         return title, lead, FINDINGS[rule]["how"], f"*What to do:* {risk['advice']}"
     if risk.get("_gemini_hook_signature"):

@@ -17,8 +17,9 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, RECOGNIZED, read_instruction, unreviewed_program_explanation, within,
 )
-from .claims import secrets
+from .claims import secrets, skills
 from .claims.secrets import CREDENTIALS
+from .claims.skills import FORKED_SKILL_HOOKS
 from .model_shell import MODEL_CREDENTIALS
 from .project_launches import (
     AUTO_SCRIPT_SCOPE, GEMINI_SETTINGS, LAUNCH_ACCESS, RESTORED_SCRIPT_ALLOWANCE, SCRIPT_ALLOWANCE, ScriptReferences,
@@ -31,7 +32,7 @@ from .provenance import (
 from .rules import (
     RULE_SOURCES,
     ACCEPT_EDITS, ALLOWED_DOMAINS, BRANCH_INCIDENT, BROAD_WRITES, cite, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, DELETES, evaluate,
-    EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
+    EXCLUDED_COMMANDS, EXTERNAL_IMPORT, FALLBACK, GLOBAL_INSTRUCTIONS, GOAL_INCIDENT, HIDDEN_INSTRUCTION,
     CONFIRMATION_INSTRUCTION_RULES, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS,
     INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP, MANAGED_SETTINGS_MODE, MCP_PACKAGE_ADVISORY, MCP_READ_ONLY_WARNING,
     MODEL_GATEWAY, MODEL_SHELL, PARENT_INSTRUCTION, PEERS, PLUGIN_INSTALLS, PROCESSES, PROJECT_LAUNCH, PROJECT_MEMORY, PUSHES,
@@ -1048,9 +1049,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     risk.update(title="Claude may load outside instructions.", explanation=note,
                                 advice="Remove the backticked reference.", _possible_import=True)
         elif risk["rule"] == FORKED_SKILL_HOOKS.id:
-            skill = entry["facts"]["skill"]
-            risk["title"] = f"Claude Code may skip the hooks for the {skill}."
-            risk["explanation"] = f"The {skill} configures its own hooks. {risk['explanation']}"
+            risk["title"], risk["explanation"] = skills.hooks_finding(entry["facts"]["skill"], risk["explanation"])
         elif risk["rule"] == HIDDEN_INSTRUCTION.id:
             risk["explanation"] = f"{entry['facts']['label']} contains hidden text."
             risk["advice"] = HIDDEN_TEXT_ADVICE
@@ -1514,7 +1513,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             qualify_settings_load(risk, entry, settings_that_may_not_load)
     claude_skills.command_warning(skill_commands, permission_readers, source_scopes, resolution, risks,
                                   discovered_files)
-    from .claude_web import GITHUB_ACTIONS, SKILL_DURATION, SKILL_EDIT, permission_layers, promote, strings, table
+    from .claude_web import GITHUB_ACTIONS, permission_layers, promote, strings, table
     templates, eligible = github_servers(entries if discovered else ())
     recognized = {server for server, _ in templates.values()}
     for risk in risks:
@@ -1612,9 +1611,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
         report_scope.insert(account_position, limit)
     skill_note = ""
     if skill_details:
-        skill_note = "Skills can approve these actions during use: " + " ".join(skill_details)
-        if not any(risk.get("_skill_grant") for risk in risks):
-            skill_note += f" {SKILL_DURATION} {SKILL_EDIT}"
+        skill_note = skills.approval_note(skill_details, any(risk.get("_skill_grant") for risk in risks))
         report_scope.append(skill_note)
     links = cited_links(citations, revision, gaps, catalog,
                         additional=(INHERITED_CREDENTIALS_INCIDENT,) if settings_read else ())

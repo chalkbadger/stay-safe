@@ -42,11 +42,11 @@ STORED_BY_CLAUDE = Claim(
     when_false_or_uncertain="The subprocess scrub doesn't change this claim, because the file still holds the value. "
                             "Names outside ENV_CREDENTIALS give no finding. claude.py checks a few of them for other "
                             "reasons, such as gateway addresses, and the rest give a Not checked item.",
-    tests=("test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports",
-           "test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning",
-           "test_env_credentials.py::test_credential_names_in_another_case_warn_by_the_name_as_written",
-           "test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked",
-           "test_env_credentials.py::test_other_names_get_their_own_env_item_that_names_none_of_them"))
+    tests=("see_where_commands_reach_credentials/test_env_credentials.py::test_env_storage_warning_and_advice_in_shareable_reports",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_my_story_moving_the_key_out_clears_the_warning",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_credential_names_in_another_case_warn_by_the_name_as_written",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_only_recognized_names_give_the_finding_and_take_env_off_not_checked",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_other_names_get_their_own_env_item_that_names_none_of_them"))
 
 
 PASSED_TO_SUBPROCESSES_BY_CLAUDE = Claim(
@@ -64,19 +64,19 @@ PASSED_TO_SUBPROCESSES_BY_CLAUDE = Claim(
                             "applies after you trust the folder, or in a `-p` run; the finding doesn't say so. "
                             "Other settings files, managed settings and the shell can also set variables, and this claim "
                             "covers one file.",
-    tests=("test_env_credentials.py::test_scrubbed_keys_are_not_reported_as_reaching_commands",
-           "test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves",
-           "test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off",
-           "test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses",
-           "test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses",
-           "test_env_credentials.py::test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized",
-           "test_env_credentials.py::test_scrub_removes_anthropic_auth_token_only_when_recognized",
-           "test_env_credentials.py::test_the_scrub_classifies_names_and_its_switch_by_exact_spelling",
-           "test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain",
-           "test_database_client.py::test_scrub_leaves_storage_visible_without_claiming_inheritance",
-           "test_database_client.py::test_a_project_override_changes_which_address_commands_could_receive",
-           "../see_model_shell_calls/test_sources.py::test_configured_key_context_names_environment_access_once_without_values",
-           "../see_model_shell_calls/test_sources.py::test_credential_note_requires_a_finding_and_unscrubbed_model_key"))
+    tests=("see_where_commands_reach_credentials/test_env_credentials.py::test_scrubbed_keys_are_not_reported_as_reaching_commands",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_scrub_on_says_what_it_removes_and_leaves",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_github_tokens_reach_commands_with_the_scrub_on_or_off",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_with_the_scrub_on_anthropic_api_key_is_removed_from_subprocesses",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_with_the_scrub_on_aws_secret_access_key_is_removed_from_subprocesses",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_with_the_scrub_on_gemini_names_are_removed_only_when_recognized",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_scrub_removes_anthropic_auth_token_only_when_recognized",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_the_scrub_classifies_names_and_its_switch_by_exact_spelling",
+           "see_where_commands_reach_credentials/test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain",
+           "see_where_commands_reach_credentials/test_database_client.py::test_scrub_leaves_storage_visible_without_claiming_inheritance",
+           "see_where_commands_reach_credentials/test_database_client.py::test_a_project_override_changes_which_address_commands_could_receive",
+           "see_model_shell_calls/test_sources.py::test_configured_key_context_names_environment_access_once_without_values",
+           "see_model_shell_calls/test_sources.py::test_credential_note_requires_a_finding_and_unscrubbed_model_key"))
 
 
 ENV_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
@@ -142,13 +142,13 @@ INHERITED_BY_CODEX_COMMANDS = Claim(
                             "Not checked item and no finding, even beside `inherit = \"all\"`. The other policy fields "
                             "can add or filter variables, so they give a Not checked item. The report doesn't look at which variables exist; `--check-env` does. "
                             "A Codex helper can keep an earlier environment until it restarts.",
-    tests=("test_codex_environment_risks.py::test_absent_empty_partial_and_explicit_policies_identify_each_setting",
-           "test_codex_environment_risks.py::test_only_full_inheritance_matches_regardless_of_name_filtering",
-           "test_codex_environment_risks.py::test_invalid_fields_are_gaps_without_fabricated_defaults",
-           "test_codex_environment_risks.py::test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown",
-           "test_codex_environment_risks.py::test_set_can_pass_values_even_with_core_but_filters_remain_unchecked",
-           "test_codex_environment_risks.py::test_daemon_restart_stays_in_the_inheritance_check",
-           "test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance"))
+    tests=("see_where_commands_reach_credentials/test_codex_environment_risks.py::test_absent_empty_partial_and_explicit_policies_identify_each_setting",
+           "see_where_commands_reach_credentials/test_codex_environment_risks.py::test_only_full_inheritance_matches_regardless_of_name_filtering",
+           "see_where_commands_reach_credentials/test_codex_environment_risks.py::test_invalid_fields_are_gaps_without_fabricated_defaults",
+           "see_where_commands_reach_credentials/test_codex_environment_risks.py::test_extra_fields_preserve_the_starting_policy_and_leave_the_final_environment_unknown",
+           "see_where_commands_reach_credentials/test_codex_environment_risks.py::test_set_can_pass_values_even_with_core_but_filters_remain_unchecked",
+           "see_where_commands_reach_credentials/test_codex_environment_risks.py::test_daemon_restart_stays_in_the_inheritance_check",
+           "see_where_commands_reach_credentials/test_codex_project_inheritance.py::test_selected_project_warns_about_its_server_and_only_explicit_all_inheritance"))
 
 
 DEFAULT_INHERIT = "all"
@@ -180,12 +180,12 @@ HELD_IN_CODEX_HEADERS = Claim(
                             "review; any other header is listed because stay-safe can't tell whether it holds a credential. "
                             "The Codex reader's `mcp` method decides which servers get the check. It skips one that is "
                             "turned off or runs a command, and some with invalid settings. Moving a token doesn't revoke it or erase earlier copies.",
-    tests=("test_headers.py::test_default_warning_offers_the_local_check",
-           "test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding",
-           "test_headers.py::test_only_the_known_accept_value_clears_review",
-           "test_headers.py::test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check",
-           "test_headers.py::test_case_variant_bearers_identify_every_entry_to_remove",
-           "test_keep_or_change.py::test_moving_a_bearer_token_protects_future_copies_without_revoking_it"))
+    tests=("see_where_commands_reach_credentials/test_headers.py::test_default_warning_offers_the_local_check",
+           "see_where_commands_reach_credentials/test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding",
+           "see_where_commands_reach_credentials/test_headers.py::test_only_the_known_accept_value_clears_review",
+           "see_where_commands_reach_credentials/test_headers.py::test_opt_in_keeps_disabled_servers_and_stdio_outside_the_header_check",
+           "see_where_commands_reach_credentials/test_headers.py::test_case_variant_bearers_identify_every_entry_to_remove",
+           "see_where_commands_reach_credentials/test_keep_or_change.py::test_moving_a_bearer_token_protects_future_copies_without_revoking_it"))
 
 
 BEARER = re.compile(r"Bearer +[a-zA-Z0-9._~+/-]+=*", re.ASCII | re.IGNORECASE)

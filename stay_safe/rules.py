@@ -1,5 +1,6 @@
 from .claims import Rule
 from .claims.secrets import BEARER_TOKEN, CREDENTIALS, INHERITANCE
+from .claims.skills import FORKED_SKILL_HOOKS
 
 
 SANDBOX_OFF_EXPLANATION = (
@@ -226,15 +227,6 @@ KNOWN_WORM_HOOK = Rule(
     "known_worm_hook",
     "A project startup hook runs the command a known worm planted in repositories' Claude Code settings.",
     ("I19", "I69"),
-)
-
-
-FORKED_SKILL_HOOKS = Rule(
-    "forked_skill_hooks",
-    "Claude Code 2.1.357 was reported to skip hooks in a skill's frontmatter when it runs with `context: fork`.",
-    ("hook-425cfa",),
-    "Move the guard to hooks in Claude Code settings. For a restriction that must hold, use `permissions.deny` "
-    "for tool calls or `sandbox.filesystem.denyRead` to restrict sandboxed file reads.",
 )
 
 

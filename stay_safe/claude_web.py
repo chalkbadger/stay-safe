@@ -1,6 +1,7 @@
 import re
 
 from . import approval_decision, claude, disclosure
+from .claims import skills
 from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
@@ -667,11 +668,6 @@ def approval_label(rule, blocks):
     return " / ".join(names or [tool]) + " (arguments withheld)"
 
 
-SKILL_DURATION = ("In the main conversation, skill approvals clear when you send a message "
-                  "after the turn that uses the skill ends.")
-SKILL_EDIT = "Narrow or remove `allowed-tools` in the skill file."
-
-
 def skill_actions(grants, layers, blocks, shown, gaps):
     from .short_report import claude_actions
     actions = set()
@@ -716,8 +712,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
                 for _, title in choices:
                     labels.setdefault(title, {})[label] = None
         if labels:
-            pairs = [title + " (" + ", ".join(f"`{item}`" for item in items) + ")" for title, items in labels.items()]
-            details.append(", ".join(pairs) + f" from `allowed-tools` in `{location}`.")
+            details.append(skills.approved_actions(location, labels))
     return sorted(actions), details, commands
 
 
@@ -755,8 +750,7 @@ def skill_path(grants, candidates, layers, blocks, web, servers, hosted, entries
                 shown.add((location, rule))
             label = "GitHub MCP write" if rule.startswith("mcp__") else approval_label(rule, blocks)
             labels.append(f"`{label}`" + ("" if risk is anchor else f" at `{risk['entry']}`"))
-        text = (f"Skill approval from `allowed-tools` in `{location}`. {SKILL_DURATION} "
-                f"Approvals outside auto mode: {', '.join(labels)}.")
+        text = skills.approved_by(location, labels)
         if condition and shell:
             text += " " + condition
         if api:
@@ -800,7 +794,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                     edits.setdefault(None if discovered else source, []).append((source, rule))
                 if not risk:
                     edit_locations.setdefault(rule, f"{source}:permissions.allow.{number}")
-    if discovered and grants and not locked:
+    if discovered and grants and skills.approvals_count(locked):
         groups.setdefault(None, [])
     for source, candidates in groups.items():
         layers, permissions, blocks, web, condition, enabled = context(readers, scopes, resolution, hosted, source)
@@ -864,7 +858,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         wildcard = any(rule not in SHELL and rule not in FETCH for _, rule in active)
         path = sharing(candidates, active, blocks, wildcard, servers, layers)
         skill = None
-        if discovered and grants and not locked:
+        if discovered and grants and skills.approvals_count(locked):
             shown = set()
             skill_layers, skill_permissions, skill_blocks, skill_web = layers, permissions, blocks, web
             if may_not_load:
@@ -898,7 +892,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
         curl_only = not path and shell and all(web_command(rule) == "curl" for rule in rules)
         if skill:
             title, explanation, setup = "", "", ""
-            action = SKILL_EDIT
+            action = skills.APPROVAL_EDIT
             advice = ""
         elif active:
             title, explanation, action, setup, advice = message(
@@ -942,7 +936,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
             explanation += next((risk["_npm_note"] for risk, _ in members if "_npm_note" in risk), "")
             advice = " ".join(filter(None, (fix, action, setup.strip(), advice)))
             if skill:
-                action = "Check `allowed-tools` in the skill file."
+                action = skills.APPROVAL_CHECK
                 active = [(anchor, "allowed-tools")]
                 consumed.update(id(risk) for risk, _ in members if risk is not anchor)
                 consumed.discard(id(anchor))
