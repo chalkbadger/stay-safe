@@ -1647,6 +1647,7 @@ def file_grants(readers, release=None):
                            {"write_version": version})
                 group.append(reader.entries[-1])
         if group:
+            group.sort(key=lambda entry: entry["observations"][0] == "tool: Write")
             group[0]["facts"].update(file_grant=True, related_entries=[entry["id"] for entry in group[1:]])
 
 
