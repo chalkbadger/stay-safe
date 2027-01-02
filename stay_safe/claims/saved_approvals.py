@@ -230,8 +230,9 @@ WORK_TOGETHER = Claim(
                      "warning.",
     why_we_believe_it="Explained under Approvals that work together in harnesses/claude-code.md. Incidents I15 and I21 "
                       "describe instructions in issues steering an agent toward private data and secrets.",
-    when_false_or_uncertain="False when ask or deny rules block every route; blocking one can leave another. The warning is "
-                            "HIJACK_HURTS_YOU when no route found reaches other people. Auto mode drops some interpreter "
+    when_false_or_uncertain="False when ask or deny rules block every route; blocking one can leave another. When no "
+                            "route found reaches other people, promote can say HIJACK_HURTS_YOU, show what couldn't be "
+                            "checked, or give no warning. Auto mode drops some interpreter "
                             "approvals until you leave it. GitHub branch protection and required reviews aren't visible to "
                             "stay-safe.",
     tests=("see_what_claude_code_does_without_asking/test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps",
