@@ -424,7 +424,7 @@ class HelperDecisionTests(ConfigCase):
         for surface in ({"cloud": True}, {"hosted": True}):
             self.assertEqual(self.launch_sources(inspect(paths[:3], **surface)), [])
 
-    # Why: #2011
+    # Why: #2011, #2018
     def test_discovery_uses_the_highest_mode_and_rules_from_applicable_files(self):
         for user, project, local, expected in (
             *[({"defaultMode": mode}, {}, {}, []) for mode in ("auto", "plan", "dontAsk", "bypassPermissions")],
@@ -519,9 +519,13 @@ class HelperDecisionTests(ConfigCase):
 
     # Why: #2018
     def test_builtin_auto_respects_managed_only_launch_rules(self):
-        user = {"permissions": {"ask": ["Agent"]}}
-        for policy, expected in (({}, []), ({"allowManagedPermissionRulesOnly": True}, ["settings-1"]),
-                                 ({"allowManagedPermissionRulesOnly": True, "permissions": {"deny": ["Task"]}}, []),
-                                 ({"permissions": {"ask": ["Agent"]}}, []), ({"permissions": {"defaultMode": "plan"}}, [])):
-            with self.subTest(policy=policy):
+        locked = {"allowManagedPermissionRulesOnly": True}
+        ask = {"permissions": {"ask": ["Agent"]}}
+        for user, policy, expected in (
+            (ask, {}, []), (ask, locked, ["settings-1"]),
+            (ask, {**locked, "permissions": {"deny": ["Task"]}}, []),
+            ({}, ask, []), ({}, {"permissions": {"defaultMode": "plan"}}, []),
+            ({}, {"disableAutoMode": True}, []), ({}, {"permissions": {"disableAutoMode": True}}, []),
+        ):
+            with self.subTest(user=user, policy=policy):
                 self.assertEqual(self.launch_sources(self.managed_report(user, policy)), expected)
