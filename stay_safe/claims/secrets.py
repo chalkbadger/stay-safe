@@ -178,8 +178,8 @@ HELD_IN_CODEX_HEADERS = Claim(
                       "takes header values literally. Incident I7 describes an agent using an API token it found.",
     when_false_or_uncertain="Without the option, the headers give a Not checked item. `Accept: application/json` needs no "
                             "review; any other header is listed because stay-safe can't tell whether it holds a credential. "
-                            "Headers aren't checked for a server that is turned off or runs a command, or when its "
-                            "address, header table, header helper, tool filters or tool approval setting is invalid. Moving a token doesn't revoke it or erase earlier copies.",
+                            "The Codex reader's `mcp` method decides which servers get the check. It skips one that is "
+                            "turned off or runs a command, and some with invalid settings. Moving a token doesn't revoke it or erase earlier copies.",
     tests=("test_headers.py::test_default_warning_offers_the_local_check",
            "test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding",
            "test_headers.py::test_only_the_known_accept_value_clears_review",
