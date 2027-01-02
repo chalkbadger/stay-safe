@@ -14,7 +14,7 @@ from .claude_report_permissions import SPENDING
 from .claude_web import HURT, NEAR, PUBLISH_NEAR, SHARE, SHARED, SHARING_GAP
 from .expected_repo import short_lines as short_lines_for_repository
 from .report import FULL_ACCESS_SCREEN, OVERVIEW_LABELS, count, mcp_auto, ordered, overview_label, parts
-from .claims import secrets
+from .claims import secrets, skills
 from .rules import LEGACY_CREDENTIAL_READS, OTHER_PROJECTS, PROFILE_CREDENTIAL_READS, READS, SELECTED_FILE
 
 
@@ -426,7 +426,7 @@ def action_list(runs):
                 checks[check[1]] = None
         for rank, title in report.get("_skill_actions", ()):
             label = f"{agent}: {title}" if len(runs) > 1 else title
-            actions[rank, label] = {"reason": "a skill approves it while in use", "ids": set(), "targets": {},
+            actions[rank, label] = {"reason": skills.APPROVES_WHILE_IN_USE.what_we_claim, "ids": set(), "targets": {},
                                     "decisions": [settle(approval_decision.ALREADY_APPROVED, "any",
                                                          [hook for hooks in report.get("_deciding", {}).values()
                                                           for hook in hooks])[0]]}
@@ -832,8 +832,8 @@ def short_content(runs, startup="", crowded=False, helpers=True, labels=()):
                 if findings and not startup:
                     first = findings[0]
                     label = overview_label(first, first.get("title") or first.get("_title") or "")
-                    if first["rule"] == "forked_skill_hooks":
-                        label = "A skill's guard hook may not run"
+                    if first["rule"] == skills.FORKED_SKILL_HOOKS.id:
+                        label = skills.HOOKS_FIRST_SCREEN
                     if label.startswith(("Commands ", "Read ", "Run ", "Use ", "Line ", "Deny ", "Attempt ")):
                         label = label[0].lower() + label[1:]
                     prefix = "1 finding:" if total == 1 else f"{total} findings. First:"
@@ -868,10 +868,7 @@ def short_content(runs, startup="", crowded=False, helpers=True, labels=()):
     if checks and not crowded and any(approval_decision.UNKNOWN in line for line in lines):
         lines.extend(screen_rows(f"Check {checks[0]}."))
     if skill:
-        location = skill["_skill_file"]
-        edit_line = f"Narrow or remove allowed-tools in {location}."
-        lines.append(edit_line if location and len(edit_line) <= 80 else
-                     "Narrow or remove allowed-tools in the skill files listed in --full.")
+        lines.append(skills.approval_first_screen_edit(skill["_skill_file"]))
     if flags:
         counts.append(f"Startup flags: {flags}.")
     if any(report.get("_private_requested") for report, _ in runs):
@@ -1035,7 +1032,7 @@ def short_screen(runs, args, crowded=False, helpers=True, labels=()):
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers, labels=labels)
     skill_warning = any(risk.get("_skill_warning") for report, _ in runs for risk in report["risks"])
     if skill_warning:
-        lines.append("A skill has an approved command that may run on load. See --full.")
+        lines.append(skills.LOAD_FIRST_SCREEN)
     lead = read_failure(runs)
     start = lines.index(lead[-1]) + 1 if lead and lead[-1] in lines else 0
     lines[start:start] = short_lines_for_repository(runs)

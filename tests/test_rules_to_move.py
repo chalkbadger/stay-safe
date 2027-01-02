@@ -17,7 +17,6 @@ RULES_TO_MOVE = {
         "unenforced_edit_instruction", "unenforced_delete_instruction", "unenforced_network_instruction",
     ),
     "3. What my saved approvals still allow": ("saved_approval", "file_grant"),
-    "4. What a skill can do while in use": ("forked_skill_hooks",),
     "6. What the sandbox stops": (
         "unsandboxed_reads", "unsandboxed_processes", "read_tool_env", "auto_mode_sandbox_hosts",
         "sandbox_docker_socket", "sandbox_unix_socket", "sandbox_allowed_domains", "sandbox_shell_prefix",

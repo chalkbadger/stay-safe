@@ -7,12 +7,12 @@ from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, bounded_descriptor, open_input, public_name
 from .instructions import FENCE, LIST_ITEM
 from .project_launches import PROJECT_UNREAD, instruction_launches, launch_entries, launch_location
-from .rules import FORKED_SKILL_HOOKS, SKILL_INCIDENT, cite
+from .claims.skills import FORKED_SKILL_HOOKS, approved_on_load, commands_on_load, load_warning, own_hooks_may_be_skipped
+from .rules import SKILL_INCIDENT, cite
 from . import claude
 from .claude_web import approvals, auto_mode, permission_layers
 
 
-UPSTREAM = "https://github.com/anthropics/claude-code/issues/120102"
 KEY = re.compile(r"([A-Za-z0-9_-]+):(?: +(.+))?")
 CONTEXT = re.compile(r"""(?:([A-Za-z0-9_-]+)|'([A-Za-z0-9_-]+)'|"([A-Za-z0-9_-]+)")""")
 UNREADABLE = "Could not read `SKILL.md` frontmatter for {}."
@@ -155,7 +155,7 @@ def forked_hooks(frontmatter):
     if nested or context is None or not {"inline", "fork"}.intersection(context.groups()):
         raise ValueError()
     hooks = hook_map(*frontmatter["hooks"]) if "hooks" in frontmatter else False
-    return "fork" in context.groups() and hooks
+    return own_hooks_may_be_skipped("fork" if "fork" in context.groups() else "inline", hooks)
 
 
 def read_skill(folder):
@@ -288,14 +288,6 @@ def launch_skills(base, parts, prefix, scope, references, entries, gaps, *, cond
                      condition=condition, project=project)
 
 
-def inline_commands(content):
-    for number, line in enumerate(skill_body(content, bash=True).splitlines(), 1):
-        for match in re.finditer(r"(?<!\S)!`([^`\r]+)`", line):
-            command = match[1].strip()
-            if re.fullmatch(r"""[\w./+-][\w ./+:,@%='"\t-]*(?:>>?[ \t]*[\w./-]+)?""", command):
-                yield number, command
-
-
 def incident_link(links):
     return f"[{SKILL_INCIDENT}]({links[SKILL_INCIDENT]})" if SKILL_INCIDENT in links else SKILL_INCIDENT
 
@@ -327,28 +319,11 @@ def command_warning(commands, readers, scopes, resolution, risks, files):
     if not allows:
         return
     stops = [match[2] for rule in blocks if (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash"]
-    count = 0
-    for path, lines in commands:
-        previous = None
-        for line, command in lines:
-            command = command.partition(">")[0].rstrip()
-            if line == previous or any(claude.bash_matches(pattern, command) for pattern in stops):
-                continue
-            for pattern, risk, number, source in allows:
-                if claude.bash_matches(pattern, command):
-                    if not count:
-                        anchor = risk
-                        location = f"{path}:{line}"
-                        rule = f"Bash allow rule {number}"
-                        anchor["_skill_source"] = source
-                    count += 1
-                    previous = line
-                    break
-    if count:
+    if found := approved_on_load(commands, allows, stops, claude.bash_matches):
+        _, (_, anchor, _, source) = found[0]
         cite(anchor, SKILL_INCIDENT)
-        extra = " 1 more line matches." if count == 2 else f" {count - 1} more lines." if count > 2 else ""
-        anchor["_skill_warning"] = (f"{rule}: {location} may run unprompted when the skill loads. "
-                                    f"Remove or reword.{extra}")
+        anchor["_skill_source"] = source
+        anchor["_skill_warning"] = load_warning(found)
 
 
 def inspect(roots, *, launch_document=None, sources=None, commands=None, grants=None):
@@ -363,7 +338,7 @@ def inspect(roots, *, launch_document=None, sources=None, commands=None, grants=
             prefix = "$CLAUDE_CONFIG_DIR/" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/"
         limit_reported = False
         for position, name, skill, content in skill_documents(base, parts, scope, gaps, sources=sources):
-            if commands is not None and "!`" in content and (lines := list(inline_commands(content))):
+            if commands is not None and "!`" in content and (lines := list(commands_on_load(skill_body(content, bash=True)))):
                 commands.append((prefix + skill_folder(parts, position, name) + "SKILL.md", lines))
             if scope == "project" and launch_document is not None:
                 if position <= 128:
