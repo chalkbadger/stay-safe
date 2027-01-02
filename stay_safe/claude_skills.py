@@ -317,13 +317,11 @@ def command_warning(commands, readers, scopes, resolution, risks, files, grants=
         cite(anchor, SKILL_INCIDENT)
         anchor["_skill_source"] = source
         anchor["_skill_warning"] = load_warning(found)
-    reported = {location for location, _ in found}
     own = []
     if approvals_count(resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
         rules = {path: [match[2] for rule in listed if not claude.dropped_code(rule, auto)
                         and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash"] for path, listed in grants}
         for path, lines in commands:
-            lines = [(line, command) for line, command in lines if f"{path}:{line}" not in reported]
             own += approved_by_the_skill(path, lines, rules.get(path, ()), stops, claude.bash_matches)
     return own
 

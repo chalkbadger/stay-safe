@@ -119,18 +119,26 @@ class SkillCommands(SkillCase):
         for output in self.reports().values():
             self.assertIn(".claude/skills/demo/SKILL.md:4", output)
             self.assertNotIn("private-value", output)
-        self.assertTrue(self.own_loads("Bash(printf *)", "!`cat x | printf fixture`"))
+        for command in ("cat x | printf fixture", "timeout 5 printf fixture", "nice -n 5 printf $HOME", "printf a; printf b",
+                        "ls | xargs printf", "A=b command printf x", "echo $(printf x)"):
+            with self.subTest(command=command):
+                self.assertTrue(self.own_loads("Bash(printf *)", f"!`{command}`"))
         for tools in ("Bash(echo *)", "Read"):
             with self.subTest(tools=tools):
                 self.assertFalse(self.own_loads(tools, "!`printf fixture`"))
         self.assertFalse(self.own_loads("Bash(printf *)", "Run printf fixture."))
+        self.assertFalse(self.own_loads("Bash(printf *)", "!`npm ci && npm test`"))
+        both = json.dumps({"permissions": {"allow": ["Bash(printf *)"]}})
+        self.assertTrue(self.own_loads("Bash(printf *)", "!`printf fixture`", project=both))
+        self.assertIn("Bash allow rule 1", self.reports()[1, "markdown"])
 
     # Why: #2020
     def test_rules_and_switches_that_stop_a_load_command_clear_the_skills_own_warning(self):
         for settings in ({"permissions": {"deny": ["Bash(printf *)"]}}, {"permissions": {"ask": ["Bash"]}},
                          {"disableSkillShellExecution": True}):
             with self.subTest(settings=settings):
-                self.assertFalse(self.own_loads("Bash(printf *)", "!`printf fixture`", json.dumps(settings)))
+                for command in ("printf fixture", "timeout 5 printf fixture", "printf a; printf b"):
+                    self.assertFalse(self.own_loads("Bash", f"!`{command}`", json.dumps(settings)))
         auto = json.dumps({"permissions": {"defaultMode": "auto"}})
         self.assertFalse(self.own_loads("Bash(python3 *)", "!`python3 x.py`", auto))
         self.assertTrue(self.own_loads("Bash(python3 *)", "!`python3 x.py`"))
