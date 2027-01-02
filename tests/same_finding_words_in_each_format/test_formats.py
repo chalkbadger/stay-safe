@@ -2,7 +2,7 @@ import json
 import re
 import shutil
 
-from scripts.report_size import FIXTURES, findings, sentences, without_link_targets
+from scripts.report_size import FIXTURES, findings, sentences, without_link_targets, write_project
 from stay_safe import claude_report
 from stay_safe.report import render
 from tests.chalkbadger_signature_support import signed_data
@@ -18,10 +18,10 @@ FIXTURE_EXIT_STATUS = {
     "cc-auto.json": 2,
     "cc-bypass.json": 2,
     "cc-default.json": 0,
-    "cc-discovery": 2,
+    "cc-discovery.project": 2,
     "cc-hooks-mcp.json": 2,
     "cc-http-hook-allowlist.json": 2,
-    "cc-multi-warning": 2,
+    "cc-multi-warning.project": 2,
     "cc-pretool-hooks.json": 0,
     "codex-default.toml": 2,
     "codex-profile.toml": 2,
@@ -243,7 +243,7 @@ class FormatTests(ConfigCase):
                     for export in (json_risks[key], sarif_risks[key]):
                         self.assertIn(request, set(finding_sentences(export)))
                     shared_edits.add(request)
-                if name == "cc-multi-warning" and key == ("saved_approval", "settings-1:permissions.allow.2"):
+                if name == "cc-multi-warning.project" and key == ("saved_approval", "settings-1:permissions.allow.2"):
                     scope = ("An allow rule can cover more than the command you remember. A rule for a program you use to "
                              "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.")
                     self.assertEqual(numbered["3"].count(scope), 1)
@@ -324,7 +324,7 @@ class FormatTests(ConfigCase):
                     self.assertIn(location, text)
 
     def fixture_findings(self):
-        self.assertEqual({p.name for p in FIXTURES.iterdir() if p.is_dir() or p.suffix in (".json", ".toml")},
+        self.assertEqual({p.name for p in FIXTURES.iterdir() if p.is_dir() or p.suffix in (".json", ".project", ".toml")},
                          FIXTURE_EXIT_STATUS.keys())
         for name, status in FIXTURE_EXIT_STATUS.items():
             markdown, json_risks, sarif_risks, shared = self.scan_findings(FIXTURES / name, status)
@@ -336,7 +336,7 @@ class FormatTests(ConfigCase):
                     ("environment_inheritance", "config-1:shell_environment_policy"),
                 })
             yield name, markdown, json_risks, sarif_risks, shared
-            if name == "cc-multi-warning":
+            if name == "cc-multi-warning.project":
                 yield name, *self.scan_findings(FIXTURES / name, status, original=True)
 
     def check_grouped_launches(self, numbered, exported, sarif):
@@ -375,10 +375,11 @@ class FormatTests(ConfigCase):
         agent = "claude" if name.startswith("cc-") else "codex"
         args = ("--agent", agent)
         cwd = None
-        if config.is_dir():
+        if config.suffix == ".project":
             cwd = self.root / name if not original else self.root / "original" / name
-            shutil.copytree(config, cwd, ignore=shutil.ignore_patterns("node_modules") if original else None)
+            write_project(config, cwd)
             if original:
+                shutil.rmtree(cwd / "node_modules")
                 settings = cwd / ".claude" / "settings.json"
                 data = json.loads(settings.read_text(encoding="utf-8"))
                 del data["permissions"]["allow"]
@@ -393,7 +394,7 @@ class FormatTests(ConfigCase):
         numbered = dict(re.findall(r"(?ms)^### (?:Claude Code finding|Finding) (\d+)\n(.*?)(?=^#{1,3} |\Z)",
                                    outputs["markdown"]))
         text = without_rule_links(outputs["markdown"])
-        if name == "cc-multi-warning" and not original:
+        if name == "cc-multi-warning.project" and not original:
             note = "Claude Code may not load this settings file."
             link = "See [finding 3](#claude-code-finding-3) about loading `.claude/settings.json`."
             target = numbered["3"]
@@ -425,7 +426,7 @@ class FormatTests(ConfigCase):
         self.assertEqual(len(json_findings), len(json_risks), name)
         self.assertEqual(len(sarif_results), len(sarif_risks), name)
         grouped = set()
-        if name == "cc-multi-warning":
+        if name == "cc-multi-warning.project":
             if not original:
                 grouped.update(self.check_grouped_launches(numbered, json_risks, sarif_risks))
             for server in ("git-image", "git-package"):

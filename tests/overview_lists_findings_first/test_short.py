@@ -8,6 +8,7 @@ import sys
 from unittest import skipUnless
 from unittest.mock import patch
 
+from scripts.report_size import write_project
 from stay_safe import claude_report, report
 from stay_safe.short_report import short_lines
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
@@ -1756,7 +1757,7 @@ class ShortReport(ConfigCase):
             "cc-auto.json": (7, "auto mode"), "cc-bypass.json": (3, "bypass mode"),
             "cc-default.json": (0, "6 findings"), "cc-hooks-mcp.json": (2, "Edit files"),
             "cc-http-hook-allowlist.json": (2, "Send hook data"), "cc-pretool-hooks.json": (2, "Send hook data"),
-            "cc-discovery": (1, "before a tool call"), "cc-multi-warning": (1, "at startup"),
+            "cc-discovery.project": (1, "before a tool call"), "cc-multi-warning.project": (1, "at startup"),
             "codex-default.toml": (1, "Read tokens your terminal passes to commands"), "codex-profile.toml": (2, "Run any command"),
             "codex-ww.toml": (2, "Reach the network"),
         }
@@ -1767,8 +1768,8 @@ class ShortReport(ConfigCase):
                 path = fixtures / name
                 self.project = self.root / "project"
                 args = ["--agent", "claude" if name.startswith("cc") else "codex"]
-                if path.is_dir():
-                    self.project = path
+                if path.suffix == ".project":
+                    self.project = write_project(path, self.root / path.stem)
                 else:
                     args.extend(["--config", str(path)])
                 short = self.scan(*args)

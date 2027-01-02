@@ -73,7 +73,7 @@ class ReportSizeTests(unittest.TestCase):
                 "computer_use", "startup_connection",
             ),
         }
-        _, (_, report, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-multi-warning")
+        _, (_, report, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-multi-warning.project")
         entries = {(risk["rule"], risk["entry"]): risk["explanation"] for risk in report["risks"]}
         emitted = {rule for rule, _ in entries}
         for reason in exempt:
@@ -142,8 +142,8 @@ class ReportSizeTests(unittest.TestCase):
         script = ROOT / "scripts" / "report_size.py"
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
-            "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
-            "cc-http-hook-allowlist.json", "cc-instructions.project", "cc-multi-warning", "cc-pretool-hooks.json",
+            "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery.project", "cc-hooks-mcp.json",
+            "cc-http-hook-allowlist.json", "cc-instructions.project", "cc-multi-warning.project", "cc-pretool-hooks.json",
             "cc-sandbox.json", "codex-default.toml", "codex-permissions.toml", "codex-profile.toml",
             "codex-tools.toml", "codex-ww.toml",
         ]
@@ -297,7 +297,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1284, #1423, #1617
     def test_comparing_head_to_itself_reports_unchanged_fixture_text(self):
-        fixtures = ["cc-discovery", "codex-default.toml"]
+        fixtures = ["cc-discovery.project", "codex-default.toml"]
         result = run_fixture_reports(ROOT, *fixtures, base="HEAD")
         values = self.assert_metric_table(result, fixtures, compare=True)
         for row in values:
@@ -314,7 +314,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1301
     def test_discovery_fixture_measures_cloud_thread_note_and_missing_hook_script(self):
-        _, (markdown, _, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery")
+        _, (markdown, _, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery.project")
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
@@ -324,9 +324,9 @@ class ReportSizeTests(unittest.TestCase):
         env.pop("CLAUDECODE", None)
         rows = []
         for caller_env in (env, {**env, "CLAUDECODE": "1"}):
-            result = run_fixture_reports(ROOT, "cc-discovery", env=caller_env)
+            result = run_fixture_reports(ROOT, "cc-discovery.project", env=caller_env)
             self.assertEqual(result.returncode, 0, result.stderr)
-            row, = [line for line in result.stdout.splitlines() if line.startswith("| cc-discovery |")]
+            row, = [line for line in result.stdout.splitlines() if line.startswith("| cc-discovery.project |")]
             rows.append(row)
         self.assertEqual(rows[0], rows[1])
 
@@ -339,25 +339,27 @@ class ReportSizeTests(unittest.TestCase):
             try:
                 script = "scripts/report_size.py"
                 shutil.copyfile(ROOT / script, checkout / script)
-                settings = checkout / report_size.FIXTURES.relative_to(ROOT) / "cc-discovery" / ".claude" / "settings.json"
-                data = json.loads(settings.read_text(encoding="utf-8"))
+                fixture = checkout / report_size.FIXTURES.relative_to(ROOT) / "cc-discovery.project"
+                files = json.loads(fixture.read_text(encoding="utf-8"))
+                data = json.loads("".join(files[".claude/settings.json"]))
                 data["permissions"]["deny"] = ["Bash(gh issue create *)"]
-                settings.write_text(json.dumps(data), encoding="utf-8")
+                files[".claude/settings.json"] = [json.dumps(data)]
+                fixture.write_text(json.dumps(files), encoding="utf-8")
                 source = checkout / "stay_safe" / "claude.py"
                 original = source.read_text(encoding="utf-8")
                 note = "Cloud threads in projects skip this file's hooks and permission rules."
                 self.assertEqual(original.count(note), 1)
                 source.write_text(original.replace(note, note + " Fixture-only wording."), encoding="utf-8")
-                result = run_fixture_reports(checkout, "cc-discovery", "cc-multi-warning",
+                result = run_fixture_reports(checkout, "cc-discovery.project", "cc-multi-warning.project",
                                              "codex-default.toml", base="HEAD")
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                                cwd=ROOT, check=True, timeout=hang_guard(60))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(re.findall(r"^### .+$", result.stdout, re.MULTILINE),
-                         ["### cc-discovery", "### cc-multi-warning"])
-        self.assertIn("### cc-discovery\n\nReport text changed.", result.stdout)
-        self.assertIn("### cc-multi-warning\n\n- Changed `configured_program` · `settings-1:hooks`", result.stdout)
+                         ["### cc-discovery.project", "### cc-multi-warning.project"])
+        self.assertIn("### cc-discovery.project\n\nReport text changed.", result.stdout)
+        self.assertIn("### cc-multi-warning.project\n\n- Changed `configured_program` · `settings-1:hooks`", result.stdout)
         self.assertNotIn("No report text changed", result.stdout)
 
     # Why: #1301
@@ -455,6 +457,9 @@ class ReportSizeTests(unittest.TestCase):
             self.assertEqual((project / "CLAUDE.local.md").read_bytes(),
                              "Run the tests.\u200b\u202e Then stop.\n".encode("utf-8"))
             self.assertTrue((project / ".claude" / "skills" / "release" / "SKILL.md").is_file())
+            other = report_size.write_project(report_size.FIXTURES / "cc-multi-warning.project", Path(directory) / "other")
+            self.assertEqual((other / "CLAUDE.md").read_bytes(),
+                             b"\xff\xfe" + "Example instruction.\n".encode("utf-16-le"))
         _, (_, report, _, _) = report_size.measure(ROOT, fixture)
         self.assertLessEqual({"hidden_instruction_text", "forked_skill_hooks", "unenforced_push_instruction"},
                              {risk["rule"] for risk in report["risks"]})

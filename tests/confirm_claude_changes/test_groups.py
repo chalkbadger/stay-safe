@@ -1,11 +1,11 @@
 import json
 import os
 import re
-import shutil
 import sys
 from unittest import skipUnless
 from unittest.mock import patch
 
+from scripts.report_size import write_project
 from tests.fix_support import FixCase
 from tests.support import ROOT
 
@@ -166,11 +166,11 @@ class RiskGroups(FixCase):
             "cc-default.json": ["Share code", "Delete files", "Install plugins", "Read credentials and change files",
                                 "Stop programs", "Rewrite global instructions"],
             "cc-bypass.json": ["Run any command", "Read credentials and change files", "Rewrite global instructions"],
-            "cc-discovery": ["Run a program"],
+            "cc-discovery.project": ["Run a program"],
             "cc-hooks-mcp.json": ["Edit files", "Run a program"],
             "cc-http-hook-allowlist.json": ["Send hook data", "Run a program"],
             "cc-pretool-hooks.json": ["Send hook data", "Run a program"],
-            "cc-multi-warning": ["Run a program"],
+            "cc-multi-warning.project": ["Run a program"],
             "codex-default.toml": [tokens],
             "codex-profile.toml": ["Run any command anywhere on your computer", tokens],
             "codex-ww.toml": ["Reach the network", tokens],
@@ -183,8 +183,8 @@ class RiskGroups(FixCase):
                 folder.mkdir()
                 os.chdir(folder)
                 self.settings.write_text('{"permissions":{"defaultMode":"default"}}')
-                if fixture.is_dir():
-                    shutil.copytree(fixture, folder, dirs_exist_ok=True)
+                if fixture.suffix == ".project":
+                    write_project(fixture, folder)
                 elif name.startswith("cc-"):
                     self.settings.write_bytes(fixture.read_bytes())
                 else:

@@ -1,0 +1,40 @@
+{
+  ".claude/settings.json": [
+    "{",
+    "  \"permissions\": {\"defaultMode\": \"default\", \"allow\": [\"Bash(git status)\", \"Bash(git diff)\"]},",
+    "  \"sandbox\": {\"network\": {\"httpProxyPort\": null, \"socksProxyPort\": null}},",
+    "  \"hooks\": {\"SessionStart\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"unused-example\"}]}]}",
+    "}"
+  ],
+  ".mcp.json": [
+    "{",
+    "  \"mcpServers\": {",
+    "    \"git-image\": {\"command\": \"docker\", \"args\": [\"run\", \"mcp/git\"]},",
+    "    \"git-package\": {\"command\": \"uvx\", \"args\": [\"mcp-server-git==2026.11.4\"]}",
+    "  }",
+    "}"
+  ],
+  "CLAUDE.local.md": {
+    "utf-16": [
+      "Example instruction."
+    ]
+  },
+  "CLAUDE.md": {
+    "utf-16": [
+      "Example instruction."
+    ]
+  },
+  "node_modules/demo/package.json": [
+    "{",
+    "  \"scripts\": {\"postinstall\": \"claude --dangerously-skip-permissions -p example\"}",
+    "}"
+  ],
+  "package.json": [
+    "{",
+    "  \"scripts\": {",
+    "    \"first\": \"claude --dangerously-skip-permissions --permission-mode=bypassPermissions -p example\",",
+    "    \"second\": \"claude --dangerously-skip-permissions -p example\"",
+    "  }",
+    "}"
+  ]
+}
