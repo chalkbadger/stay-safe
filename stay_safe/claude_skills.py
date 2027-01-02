@@ -7,7 +7,7 @@ from .claude import close_folder, folder_entry_metadata, open_folder
 from .codex import MAX_BYTES, bounded_descriptor, open_input, public_name
 from .instructions import FENCE, LIST_ITEM
 from .project_launches import PROJECT_UNREAD, instruction_launches, launch_entries, launch_location
-from .claims.skills import FORKED_SKILL_HOOKS, approvals_count, approved_by_the_skill, approved_on_load, commands_on_load, load_commands_off, load_warning, own_hooks_may_be_skipped
+from .claims.skills import FORKED_SKILL_HOOKS, approvals_count, approved_on_load, commands_on_load, load_commands_off, load_warning, own_hooks_may_be_skipped, runs_by_its_own_approval
 from .rules import SKILL_INCIDENT, cite
 from . import claude
 from .claude_web import approvals, auto_mode, permission_layers
@@ -312,17 +312,17 @@ def command_warning(commands, readers, scopes, resolution, risks, files, grants=
             if risk and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash":
                 allows.append((match[2], risk, number, files[source]))
     stops = [match[2] for rule in blocks if (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash"]
-    if found := approved_on_load(commands, allows, stops, claude.bash_matches):
+    if found := approved_on_load([(path, lines) for path, lines, bash in commands if bash], allows, stops, claude.bash_matches):
         _, (_, anchor, _, source) = found[0]
         cite(anchor, SKILL_INCIDENT)
         anchor["_skill_source"] = source
         anchor["_skill_warning"] = load_warning(found)
     own = []
     if approvals_count(resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
-        rules = {path: [match[2] for rule in listed if not claude.dropped_code(rule, auto)
-                        and (match := claude.RULE.fullmatch(rule)) and match[1] == "Bash"] for path, listed in grants}
-        for path, lines in commands:
-            own += approved_by_the_skill(path, lines, rules.get(path, ()), stops, claude.bash_matches)
+        shell = {path for path, rules in grants if any(
+            claude.RULE.fullmatch(rule)[1] in ("Bash", "PowerShell") and not claude.dropped_code(rule, auto) for rule in rules)}
+        for path, lines, _ in commands:
+            own += runs_by_its_own_approval(path, lines, path in shell, stops, claude.bash_matches)
     return own
 
 
@@ -338,8 +338,8 @@ def inspect(roots, *, launch_document=None, sources=None, commands=None, grants=
             prefix = "$CLAUDE_CONFIG_DIR/" if os.environ.get("CLAUDE_CONFIG_DIR") else "~/.claude/"
         limit_reported = False
         for position, name, skill, content in skill_documents(base, parts, scope, gaps, sources=sources):
-            if commands is not None and ("!`" in content or "```!" in content) and (lines := list(commands_on_load(skill_body(content, bash=True)))):
-                commands.append((prefix + skill_folder(parts, position, name) + "SKILL.md", lines))
+            if commands is not None and ("!`" in content or "```!" in content) and (lines := list(commands_on_load(skill_body(content)))):
+                commands.append((prefix + skill_folder(parts, position, name) + "SKILL.md", lines, bool(skill_body(content, bash=True))))
             if scope == "project" and launch_document is not None:
                 if position <= 128:
                     launch_document(base, parts, position, name, content, gaps)

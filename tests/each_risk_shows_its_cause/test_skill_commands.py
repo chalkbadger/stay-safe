@@ -120,14 +120,14 @@ class SkillCommands(SkillCase):
             self.assertIn(".claude/skills/demo/SKILL.md:4", output)
             self.assertNotIn("private-value", output)
         for command in ("cat x | printf fixture", "timeout 5 printf fixture", "nice -n 5 printf $HOME", "printf a; printf b",
-                        "ls | xargs printf", "A=b command printf x", "echo $(printf x)"):
+                        "ls | xargs printf", "A=b command printf x", "echo $(printf x)", "echo printf; 'a|b'"):
             with self.subTest(command=command):
                 self.assertTrue(self.own_loads("Bash(printf *)", f"!`{command}`"))
-        for tools in ("Bash(echo *)", "Read"):
+        self.assertFalse(self.own_loads("Read", "!`printf fixture`"))
+        for tools in ("Bash(printf *)", "PowerShell(printf *)"):
             with self.subTest(tools=tools):
-                self.assertFalse(self.own_loads(tools, "!`printf fixture`"))
+                self.assertTrue(self.own_loads(f"{tools}\nshell: powershell", "!`printf fixture`"))
         self.assertFalse(self.own_loads("Bash(printf *)", "Run printf fixture."))
-        self.assertFalse(self.own_loads("Bash(printf *)", "!`npm ci && npm test`"))
         both = json.dumps({"permissions": {"allow": ["Bash(printf *)"]}})
         self.assertTrue(self.own_loads("Bash(printf *)", "!`printf fixture`", project=both))
         self.assertIn("Bash allow rule 1", self.reports()[1, "markdown"])
@@ -137,8 +137,7 @@ class SkillCommands(SkillCase):
         for settings in ({"permissions": {"deny": ["Bash(printf *)"]}}, {"permissions": {"ask": ["Bash"]}},
                          {"disableSkillShellExecution": True}):
             with self.subTest(settings=settings):
-                for command in ("printf fixture", "timeout 5 printf fixture", "printf a; printf b"):
-                    self.assertFalse(self.own_loads("Bash", f"!`{command}`", json.dumps(settings)))
+                self.assertFalse(self.own_loads("Bash", "!`printf a; printf b`", json.dumps(settings)))
         auto = json.dumps({"permissions": {"defaultMode": "auto"}})
         self.assertFalse(self.own_loads("Bash(python3 *)", "!`python3 x.py`", auto))
         self.assertTrue(self.own_loads("Bash(python3 *)", "!`python3 x.py`"))

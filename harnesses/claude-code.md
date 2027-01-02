@@ -302,7 +302,7 @@ In the [same skill files](#skill-frontmatter), discovery checks an exclamation m
 at the start of a line or immediately after whitespace followed by a command
 between backticks on that line, and the lines of a fenced block opened with `!`. These commands
 [never prompt](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L808-L822): one that your settings or the same skill's `allowed-tools`
-approve runs. Any other stops the skill, or in auto mode is left for Claude to run under that mode's checks. A project skill's `allowed-tools`
+approve runs. Outside auto mode, any other stops the skill. A project skill's `allowed-tools`
 [count even in a `-p` run](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/skills.md#L641) in a folder you never trusted. When [`disableSkillShellExecution`](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings-reference.md#L3829-L3846)
 is true, Claude Code replaces the commands with placeholders. Among the
 [settings checked](https://github.com/pleaseai/claude-code-docs/blob/cd01e4e53ddb17ef5416871c94d76fad1ad130f1/docs/settings.md#L222-L235),

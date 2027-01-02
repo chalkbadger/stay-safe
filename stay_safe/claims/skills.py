@@ -62,19 +62,19 @@ RUNS_ON_LOAD = Claim(
     what_we_claim="{rule}: {location} may run unprompted when the skill loads. Remove or reword.",
     what_we_look_for="A command between backticks after an exclamation mark in a skill's text (LOAD_COMMAND), including "
                      "inside examples and code blocks, or in a fenced block opened with `!`. One of your Bash allow rules "
-                     "covers it, or the same skill's `allowed-tools` do, which gives the OWN_LOAD warning.",
+                     "covers it, or the same skill's `allowed-tools` approve any Bash or PowerShell command, which "
+                     "gives the OWN_LOAD warning. A skill whose load command isn't approved stops, so the two aren't compared.",
     why_we_believe_it="Claude Code's docs say these commands run when a skill loads, linked under Skill commands in "
-                      "harnesses/claude-code.md, and never ask first: an approved command runs. Any other stops "
-                      "the skill, or in auto mode is left for Claude to run under that mode's checks. A project skill's `allowed-tools` count even in a `-p` run in a folder you never trusted. "
-                      "Incident skill-656c8c describes a quoted example that ran and wrote a "
+                      "harnesses/claude-code.md, and never ask first: an approved command runs, and outside auto "
+                      "mode any other stops the skill. A project skill's `allowed-tools` count even in a `-p` run in a "
+                      "folder you never trusted. Incident skill-656c8c describes a quoted example that ran and wrote a "
                       "GitHub token to a file.",
     when_false_or_uncertain="False when an ask or deny rule covers the command, or `disableSkillShellExecution` is on "
-                            "(load_commands_off). Managed-only rules ignore the skill's own approval. For that "
-                            "approval, one matching part of a joined command is enough to warn, although every part needs "
-                            "approval. Your own rules are compared only with a SIMPLE_COMMAND. Not checked: an Edit rule "
-                            "that blocks a redirect, a hook that blocks the command, and a skill that selects "
-                            "PowerShell, which can fall back to Bash. command_warning in claude_skills.py decides which "
-                            "saved approvals count.",
+                            "(load_commands_off). Managed-only rules ignore the skill's own approval. That "
+                            "warning can appear for a command the approval doesn't match, or that an Edit rule, a hook or "
+                            "a rule for one part of it stops. Your own rules are compared only with a SIMPLE_COMMAND, "
+                            "and not when the skill selects PowerShell, which can fall back to Bash. command_warning in "
+                            "claude_skills.py decides which saved approvals count.",
     tests=("each_risk_shows_its_cause/test_skill_commands.py::test_a_skill_that_approves_its_own_load_command_warns_with_its_line",
            "each_risk_shows_its_cause/test_skill_commands.py::test_rules_and_switches_that_stop_a_load_command_clear_the_skills_own_warning",
            "each_risk_shows_its_cause/test_skill_commands.py::test_commands_in_a_fenced_load_block_count_like_inline_ones",
@@ -92,11 +92,9 @@ RUNS_ON_LOAD = Claim(
 
 LOAD_COMMAND = re.compile(r"(?<!\S)!`([^`\r]+)`")
 SIMPLE_COMMAND = re.compile(r"""[\w./+-][\w ./+:,@%='"\t-]*(?:>>?[ \t]*[\w./-]+)?""")
-COMMAND_JOIN = re.compile(r"\|[|&]?|&&?|;|\$?\(|\)")
-WRAPPER = re.compile(r"(?:(?:timeout(?: +-\S+)* +\S+|time|nice(?: +-n +\S+| +-\S+)?|nohup|stdbuf(?: +-\S+)+"
-                     r"|command(?! +-v)|builtin|noglob|xargs(?= +[^ -])|[A-Za-z_][A-Za-z0-9_]*=\S*) +)+")
 LOAD_FENCE = re.compile(r"[ \t]*```+![ \t]*")
-OWN_LOAD = "{location} may run each time the skill loads, because the skill approves it. Remove the command or that approval."
+OWN_LOAD = ("{location} may run each time the skill loads, because the skill approves shell commands itself. "
+            "Remove the command or that approval.")
 LOAD_FIRST_SCREEN = "A skill has an approved command that may run on load. See --full."
 
 
@@ -135,14 +133,9 @@ def approved_on_load(commands, allows, stops, covers):
     return found
 
 
-def approved_by_the_skill(path, lines, rules, stops, covers):
-    found = {}
-    for line, command in lines:
-        parts = [WRAPPER.sub("", part.partition(">")[0].strip()) for part in COMMAND_JOIN.split(command)]
-        matched = lambda patterns: any(covers(pattern, part) for pattern in patterns for part in parts)
-        if matched(rules) and not matched(stops):
-            found[f"`{path}:{line}`"] = None
-    return list(found)
+def runs_by_its_own_approval(path, lines, approves_shell, stops, covers):
+    return list(dict.fromkeys(f"`{path}:{line}`" for line, command in lines
+                              if approves_shell and not any(covers(pattern, command) for pattern in stops)))
 
 
 def more_lines(found):
