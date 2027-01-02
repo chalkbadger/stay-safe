@@ -11,5 +11,5 @@
 - In JSON, the rule source link for secrets findings, `forked_skill_hooks`, `saved_approval` and `file_grant` now opens the file that explains the claim, its evidence and its tests.
 - The full Claude Code report no longer stops with an error when `Write` or another file approval is listed before an approval such as `Bash(python3 *)`.
 - Claude Code reports now warn when a skill can run its own command as it loads, because the skill approves it, and count commands in a fenced `!` block.
-- Claude Code reports keep naming SSH and AWS file access when `Write` is listed before it beside a broad command approval, and the first screen counts it in any order. (#2023)
 - Claude Code reports now include managed approvals that cover SSH, AWS or `.env` files, and point to your administrator. (#2025)
+- The full Claude Code report keeps naming SSH and AWS file access when `Write` is listed before it beside a broad command approval. (#2023)
