@@ -61,16 +61,25 @@ def approval_first_screen_edit(location):
 RUNS_ON_LOAD = Claim(
     what_we_claim="{rule}: {location} may run unprompted when the skill loads. Remove or reword.",
     what_we_look_for="A command between backticks after an exclamation mark in a skill's text (LOAD_COMMAND), including "
-                     "inside examples and code blocks, that one of your Bash allow rules covers.",
+                     "inside examples and code blocks, or in a fenced block opened with `!`. One of your Bash allow rules "
+                     "covers it, or the same skill's `allowed-tools` approve any Bash or PowerShell command, which "
+                     "gives the OWN_LOAD warning without comparing the two.",
     why_we_believe_it="Claude Code's docs say these commands run when a skill loads, linked under Skill commands in "
-                      "harnesses/claude-code.md. Incident skill-656c8c describes a quoted example that ran and wrote a "
+                      "harnesses/claude-code.md, and never ask first: an approved command runs, and outside auto "
+                      "mode any other stops the skill. A project skill's `allowed-tools` count even in a `-p` run in a "
+                      "folder you never trusted. Incident skill-656c8c describes a quoted example that ran and wrote a "
                       "GitHub token to a file.",
-    when_false_or_uncertain="False when an ask or deny rule covers the command, or `disableSkillShellExecution` is on "
-                            "(load_commands_off). Not checked: commands with shell syntax outside SIMPLE_COMMAND, a skill "
-                            "that selects PowerShell, which can fall back to Bash, a fenced block opened with `!`, and a "
-                            "command that only the skill's own `allowed-tools` approve (#2020). command_warning in "
-                            "claude_skills.py decides which saved approvals count.",
-    tests=("each_risk_shows_its_cause/test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once",
+    when_false_or_uncertain="False when a Bash ask or deny rule covers the command, or `disableSkillShellExecution` is on "
+                            "(load_commands_off). Managed-only rules ignore the skill's own approval. That warning can "
+                            "appear for a command that approval doesn't match, or that something else stops: an Edit rule, "
+                            "a hook, or a rule for one part of it. When the skill selects PowerShell, which can fall back "
+                            "to Bash, no rule clears it. Your settings' approvals are compared only with a SIMPLE_COMMAND, "
+                            "and not when the skill selects PowerShell. command_warning in claude_skills.py decides which "
+                            "of them count.",
+    tests=("each_risk_shows_its_cause/test_skill_commands.py::test_a_skill_that_approves_its_own_load_command_warns_with_its_line",
+           "each_risk_shows_its_cause/test_skill_commands.py::test_rules_and_switches_that_stop_a_load_command_clear_the_skills_own_warning",
+           "each_risk_shows_its_cause/test_skill_commands.py::test_commands_in_a_fenced_load_block_count_like_inline_ones",
+           "each_risk_shows_its_cause/test_skill_commands.py::test_quoted_command_names_the_skill_line_and_approval_once",
            "each_risk_shows_its_cause/test_skill_commands.py::test_examples_and_bash_patterns_in_a_personal_skill",
            "each_risk_shows_its_cause/test_skill_commands.py::test_attached_marker_stays_literal",
            "each_risk_shows_its_cause/test_skill_commands.py::test_two_commands_on_one_line_count_once_per_skill",
@@ -84,6 +93,9 @@ RUNS_ON_LOAD = Claim(
 
 LOAD_COMMAND = re.compile(r"(?<!\S)!`([^`\r]+)`")
 SIMPLE_COMMAND = re.compile(r"""[\w./+-][\w ./+:,@%='"\t-]*(?:>>?[ \t]*[\w./-]+)?""")
+LOAD_FENCE = re.compile(r"[ \t]*```+![ \t]*")
+OWN_LOAD = ("{location} may run each time the skill loads, because the skill approves shell commands itself. "
+            "Remove the command or that approval.")
 LOAD_FIRST_SCREEN = "A skill has an approved command that may run on load. See --full."
 
 
@@ -92,11 +104,17 @@ def load_commands_off(switches):
 
 
 def commands_on_load(body):
+    fenced = False
     for number, line in enumerate(body.splitlines(), 1):
-        for match in LOAD_COMMAND.finditer(line):
-            command = match[1].strip()
-            if SIMPLE_COMMAND.fullmatch(command):
-                yield number, command
+        if fenced and line.strip().startswith("```"):
+            fenced = False
+            continue
+        if LOAD_FENCE.fullmatch(line):
+            fenced = True
+            continue
+        found = [line] if fenced and not line.lstrip().startswith("#") else [match[1] for match in LOAD_COMMAND.finditer(line)]
+        for command in filter(None, map(str.strip, found)):
+            yield number, command
 
 
 def approved_on_load(commands, allows, stops, covers):
@@ -104,6 +122,8 @@ def approved_on_load(commands, allows, stops, covers):
     for path, lines in commands:
         previous = None
         for line, command in lines:
+            if not SIMPLE_COMMAND.fullmatch(command):
+                continue
             command = command.partition(">")[0].rstrip()
             if line == previous or any(covers(pattern, command) for pattern in stops):
                 continue
@@ -114,10 +134,23 @@ def approved_on_load(commands, allows, stops, covers):
     return found
 
 
+def runs_by_its_own_approval(path, lines, approves_shell, stops, covers):
+    return list(dict.fromkeys(f"`{path}:{line}`" for line, command in lines
+                              if approves_shell and not any(covers(pattern, command) for pattern in stops)))
+
+
+def more_lines(found):
+    more = len(found) - 1
+    return " 1 more line matches." if more == 1 else f" {more} more lines." if more else ""
+
+
+def own_load_warning(found):
+    return OWN_LOAD.format(location=found[0]) + more_lines(found)
+
+
 def load_warning(found):
     location, (_, _, number, _) = found[0]
-    more = len(found) - 1
-    extra = " 1 more line matches." if more == 1 else f" {more} more lines." if more else ""
+    extra = more_lines(found)
     return RUNS_ON_LOAD.what_we_claim.format(rule=f"Bash allow rule {number}", location=location) + extra
 
 

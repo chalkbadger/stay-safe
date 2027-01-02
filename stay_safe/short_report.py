@@ -1030,7 +1030,8 @@ def short_report(runs, args):
 def short_screen(runs, args, crowded=False, helpers=True, labels=()):
     rescan = command(args, any(report.get("_private_requested") for report, _ in runs))
     lines, targets, routes, sandbox = short_content(runs, crowded=crowded, helpers=helpers, labels=labels)
-    skill_warning = any(risk.get("_skill_warning") for report, _ in runs for risk in report["risks"])
+    skill_warning = any(report.get("_skill_loads") or any(risk.get("_skill_warning") for risk in report["risks"])
+                        for report, _ in runs)
     if skill_warning:
         lines.append(skills.LOAD_FIRST_SCREEN)
     lead = read_failure(runs)

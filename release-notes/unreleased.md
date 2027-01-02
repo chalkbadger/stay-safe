@@ -10,3 +10,4 @@
 - Stay Safe identifies Claude Code approvals for GitHub token reads and scheduled prompts, Codex command environment values and trusted Downloads folders. Recognized Claude Code preferences alone can now change exit 2 to 0. Attribution stays under review unless an object explicitly disables session links and contains only supported text fields alongside that setting. (#1989)
 - In JSON, the rule source link for secrets findings and `forked_skill_hooks` now opens the file that explains the claim, its evidence and its tests.
 - The full Claude Code report no longer stops with an error when `Write` or another file approval is listed before an approval such as `Bash(python3 *)`.
+- Claude Code reports now warn when a skill can run its own command as it loads, because the skill approves it, and count commands in a fenced `!` block.
