@@ -30,7 +30,7 @@ LINK = r"\[((?:`[^`]*`|[^\[\]`\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"
 LIST_MARKER = re.compile(r"^(?:\d+\.|[-+*])\s+")
 LEADING_LINK = re.compile(LINK + r"(?=$| — )")
 EMPHASIS = re.compile(r"^(\*{1,3}|_{1,3})(.+?)\1(?![\*_])(?=\s|$)")
-SOURCE_REVISION = re.compile(r"(https://github\.com/chalkbadger/stay-safe/blob/)[0-9a-f]{7,40}/")
+SOURCE = "https://github.com/chalkbadger/stay-safe/blob/"
 
 
 def looks_alike(left, right):
@@ -111,10 +111,10 @@ def measure(checkout, fixture, *, statuses=None):
             scans = dict(zip(OUTPUTS, pool.map(lambda name: scan(checkout, fixture, name, env), OUTPUTS)))
         if statuses is not None:
             statuses.update({name: result.returncode for name, result in scans.items()})
-        markdown = scans["markdown"].stdout
-        report = json.loads(SOURCE_REVISION.sub(r"\1", scans["json"].stdout))
-        sarif = json.loads(SOURCE_REVISION.sub(r"\1", scans["sarif"].stdout))
-    markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
+        revision = json.loads(scans["json"].stdout).get("provenance", {}).get("source_revision")
+        markdown, report, sarif = (scans[name].stdout.replace(f"{SOURCE}{revision}/", SOURCE)
+                                   for name in ("markdown", "json", "sarif"))
+        report, sarif = json.loads(report), json.loads(sarif)
     for field in ("tool_revision", "rules_revision", "source_revision", "source_status"):
         report.get("provenance", {}).pop(field, None)
     counts, _ = sentence_counts(markdown)
@@ -223,6 +223,10 @@ def report_changes(base, head, *, base_risks=(), head_risks=()):
             yield f"- {status} `{rule}` · `{entry}`"
 
 
+def same(head, base):
+    return json.dumps(head) == json.dumps(base)
+
+
 def print_report_changes(base, head):
     print("\n**Exit statuses**\n")
     for fixture, (*_, statuses) in head.items():
@@ -230,7 +234,7 @@ def print_report_changes(base, head):
         codes = [f"{name} exit status {old} to {statuses[name]}" if old != statuses[name]
                  else f"{name} exit status {old}" for name, old in previous.items()]
         print(f"- {fixture}: " + ", ".join(codes))
-    if head == base:
+    if same(head, base):
         print("\nNo report text changed on the fixtures.")
         return
     for fixture, (markdown, report, sarif, screen, _) in head.items():
@@ -241,9 +245,9 @@ def print_report_changes(base, head):
                                           base_risks=base_report["risks"], head_risks=report["risks"]))
             if not changes:
                 changes.append("Report text changed.")
-        if report != base_report:
+        if not same(report, base_report):
             changes.append("- JSON output changed.")
-        if sarif != base_sarif:
+        if not same(sarif, base_sarif):
             changes.append("- SARIF output changed.")
         if screen != base_screen:
             changes.append("- First screen changed.")
@@ -299,9 +303,9 @@ def main():
         failures = []
         if allowed is not None and (added := sorted(set(shared_rules(ROOT)) - allowed)):
             failures.append(f"Define new rules in their claim's module, not stay_safe/rules.py: {', '.join(added)}")
-        if args.require_same_reports and head_reports != base_reports:
+        if args.require_same_reports and not same(head_reports, base_reports):
             failures.append("Reports, first screens or exit statuses changed. See the changes above.")
-        if args.require_release_note and head_reports != base_reports and not bullets(ROOT) - notes:
+        if args.require_release_note and not same(head_reports, base_reports) and not bullets(ROOT) - notes:
             failures.append("Reports or exit statuses changed. Add a new bullet to release-notes/unreleased.md.")
         if args.fail_on_repeat_increase:
             repeats = METRICS.index("Repeated sentences")

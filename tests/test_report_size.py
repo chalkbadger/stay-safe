@@ -410,6 +410,28 @@ class ReportSizeTests(unittest.TestCase):
             "Same.", "Same.", format_changes={"json": (report(), report(local_modifications="checked"))}))
 
     # Why: #1513
+    def test_a_boolean_changed_to_a_number_counts_as_a_change(self):
+        for name in ("json", "sarif"):
+            before, after = (f'{{"risks": [], "inspection_gaps": [], "complete": {value}}}' for value in ("true", "1"))
+            with self.subTest(output=name), self.assertRaisesRegex(SystemExit, "first screens or exit statuses changed"):
+                self.compare_reports("Same.", "Same.", format_changes={name: (before, after)},
+                                     options=["--require-same-reports"])
+
+    # Why: #1513
+    def test_only_links_to_the_scanned_revision_match_across_revisions(self):
+        old, new = "a" * 40, "b" * 40
+        formats = {"json": tuple(json.dumps({"risks": [], "inspection_gaps": [], "provenance": {"source_revision": revision}})
+                                 for revision in (old, new))}
+        cases = ((report_size.SOURCE, True), ("https://github.com/example/docs/blob/", False), ("blob/", False))
+        for prefix, matches in cases:
+            with self.subTest(prefix=prefix):
+                output = self.compare_reports(f"See {prefix}{old}/a.md", f"See {prefix}{new}/a.md", format_changes=formats)
+                self.assertEqual("No report text changed" in output, matches)
+        pin = f"See {report_size.SOURCE}{'c' * 40}/a.md"
+        self.assertNotIn("No report text changed",
+                         self.compare_reports(pin, pin.replace("c" * 40, "d" * 40), format_changes=formats))
+
+    # Why: #1513
     def test_fixtures_in_both_folders_need_different_names(self):
         with TemporaryDirectory() as directory:
             folders = [Path(directory) / name for name in ("fixtures", "report_comparison_fixtures")]
