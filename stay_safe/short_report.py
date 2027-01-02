@@ -262,10 +262,10 @@ def claude_actions(risk, hooks, implicit, actors=None):
         subject = "requests (approved sites only)" if "addresses withheld" in notes else "web requests"
         yield 5, "Fetch web pages", approval_prefix(actors.get(risk.get("_fetch_source"), who)) + subject, []
     if rule == "file_grant":
-        if "tool: Read" in notes:
-            title = "Read your SSH keys" if "SSH" in notes else "Read credential files"
+        if reads := risk.get("_credential_reads"):
+            title = "Read your SSH keys" if "SSH" in reads else "Read credential files"
             yield 3, title, approval_prefix(who) + "it", []
-        else:
+        if "tool: Read" not in notes:
             yield 3, "Edit files", approval_prefix(who) + ("Write" if "tool: Write" in notes else "Edit"), []
     if (notes in (["auto"], ["bypassPermissions"]) or implicit and (risk.get("_mode") == "auto" or rule == "unsandboxed_reads")) and rule != "commands_without_prompts":
         cause = ("Claude Code starts in auto mode by default" if implicit else

@@ -193,8 +193,10 @@ OPENS_CREDENTIAL_FILES = Claim(
                       "harnesses/claude-code.md. Incident I30 shows the harm, when an agent printed a live key with `cat`.",
     when_false_or_uncertain="False when an ask or deny rule covers the same place, which file_grants in claude.py decides. "
                             "A Read deny blocks Write only from the Claude Code version the finding names. A file rule "
-                            "stay-safe can't match gives a Not checked item.",
-    tests=("see_where_commands_reach_credentials/test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog",
+                            "stay-safe can't match gives a Not checked item. The combined warning replaces this one only "
+                            "when it names every rule in it.",
+    tests=("see_what_claude_code_does_without_asking/test_interpreter_sharing.py::test_credential_file_approvals_stay_visible_in_any_order_beside_a_command_approval",
+           "see_where_commands_reach_credentials/test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog",
            "see_where_commands_reach_credentials/test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths",
            "see_where_commands_reach_credentials/test_file_allows.py::test_whole_home_reads_name_only_the_unblocked_credentials",
            "see_where_commands_reach_credentials/test_file_allows.py::test_a_matching_block_removes_only_its_own_grant_from_the_catalog",

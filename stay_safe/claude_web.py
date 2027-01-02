@@ -2,6 +2,7 @@ import re
 
 from . import approval_decision, claude, disclosure
 from .claims import saved_approvals, skills
+from .claims.saved_approvals import FILE_GRANT
 from .claude_report_connections import granting_hook
 from .claude_report_context import series
 from .claude_report_finding_text import READS, SCOPED_DENY, WHY, blocked_allowance, blocked_elsewhere
@@ -694,6 +695,7 @@ def skill_actions(grants, layers, blocks, shown, gaps):
             risk = {"rule": "saved_approval", "configured_evidence": notes, "entry": (location, number)}
             if number in files or rule in EDIT_RULES:
                 risk["rule"] = "file_grant"
+                risk["_credential_reads"] = notes if tool == "Read" else []
             elif not notes:
                 continue
             elif tool == "WebFetch":
@@ -944,7 +946,7 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 from .report import ordered
                 anchor = ordered([risk for risk, _ in active])[0]
             else:
-                active = members[:1]
+                active = [next((member for member in members if member[0]["rule"] != FILE_GRANT.id), members[0])]
                 anchor = active[0][0]
             if title == HURT:
                 anchor["_push_limit"] = push
@@ -972,7 +974,10 @@ def promote(risks, readers, scopes, resolution, discovered, hosted, servers, unr
                 else:
                     advice += " " + anchor.get("advice", "Remove it to withdraw this allowance. Other rules may match.")
             if not skill:
-                consumed.update(id(risk) for risk, _ in members[len(active):])
+                consumed.update(id(risk) for risk, _ in members if all(risk is not kept for kept, _ in active))
+            named = {risk["entry"] if risk else edit_locations.get(rule) for risk, rule in members if rule in EDIT_RULES}
+            consumed.difference_update(id(risk) for risk in risks if risk["rule"] == FILE_GRANT.id
+                                       and not named.issuperset((risk["entry"], *risk["related_entries"])))
             for risk in risks:
                 if (id(risk) in consumed and risk is not anchor
                         and risk["entry"].partition(":")[0] not in may_not_load):
