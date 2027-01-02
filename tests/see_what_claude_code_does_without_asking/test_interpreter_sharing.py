@@ -1,3 +1,4 @@
+from itertools import permutations
 import json
 import re
 from html import unescape
@@ -69,6 +70,20 @@ class InterpreterSharing(SharingCase):
                             self.assertTrue(report["risks"][0]["title"].startswith("A hijacked agent could "))
         text = render(self.scan(settings("Bash(python3 *)", "Write")))
         self.assertIn("Related examples", text.split("### Claude Code finding 1\n", 1)[1].split("### Claude Code finding 2\n")[0])
+
+    # Why: #2023
+    def test_credential_file_approvals_stay_visible_in_any_order_beside_a_command_approval(self):
+        rules = ("Bash(python3 *)", "Write", "Read(~/.ssh/**)")
+        for order in permutations(rules):
+            with self.subTest(order=order):
+                report = self.scan(settings(*order))
+                self.assertEqual({risk["rule"] for risk in report["risks"]}, {"saved_approval", "file_grant"})
+                grant, = self.findings_for_rule(report, "file_grant")
+                self.assertIn("Read covers SSH", grant["explanation"])
+                self.assertIn("Read your SSH keys", "\n".join(short_lines([(report, {})])[0]))
+        for order in permutations(rules[:2]):
+            with self.subTest(order=order):
+                self.assertEqual(len(self.scan(settings(*order))["risks"]), 1)
 
     # Why: #1761, #1827
     def test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox(self):
