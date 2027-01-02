@@ -75,6 +75,7 @@ PASSED_TO_SUBPROCESSES_BY_CLAUDE = Claim(
            "test_env_credentials.py::test_env_storage_warning_survives_when_command_inheritance_is_uncertain",
            "test_database_client.py::test_scrub_leaves_storage_visible_without_claiming_inheritance",
            "test_database_client.py::test_a_project_override_changes_which_address_commands_could_receive",
+           "../see_model_shell_calls/test_sources.py::test_configured_key_context_names_environment_access_once_without_values",
            "../see_model_shell_calls/test_sources.py::test_credential_note_requires_a_finding_and_unscrubbed_model_key"))
 
 
@@ -172,13 +173,13 @@ ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_pol
 HELD_IN_CODEX_HEADERS = Claim(
     what_we_claim="Sharing this file would also share the {tokens} configured for `{server}`.",
     what_we_look_for="With `--check-header-credentials`, an `Authorization` entry with a value matching BEARER in "
-                     "`http_headers` of an HTTP server that is turned on and whose settings stay-safe could read.",
+                     "`http_headers` of an HTTP server that is turned on.",
     why_we_believe_it="The token is in the file. Codex's source code, linked as [mcp-inline-fields] in harnesses/codex.md, "
                       "takes header values literally. Incident I7 describes an agent using an API token it found.",
     when_false_or_uncertain="Without the option, the headers give a Not checked item. `Accept: application/json` needs no "
                             "review; any other header is listed because stay-safe can't tell whether it holds a credential. "
-                            "Headers aren't checked for a server that is turned off, runs a command, or has an invalid "
-                            "setting. Moving a token doesn't revoke it or erase earlier copies.",
+                            "Headers aren't checked for a server that is turned off or runs a command, or when its "
+                            "address, header table, header helper, tool filters or tool approval setting is invalid. Moving a token doesn't revoke it or erase earlier copies.",
     tests=("test_headers.py::test_default_warning_offers_the_local_check",
            "test_headers.py::test_only_authorization_with_a_complete_bearer_value_is_a_finding",
            "test_headers.py::test_only_the_known_accept_value_clears_review",
