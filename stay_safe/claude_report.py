@@ -17,7 +17,7 @@ from .claude import (
 from .instructions import (
     HIDDEN_TEXT_ADVICE, INSTRUCTION_SOURCE, OTHER_INSTRUCTIONS, RECOGNIZED, read_instruction, unreviewed_program_explanation, within,
 )
-from .claims import secrets, skills
+from .claims import saved_approvals, secrets, skills
 from .claims.secrets import CREDENTIALS
 from .claims.skills import FORKED_SKILL_HOOKS
 from .model_shell import MODEL_CREDENTIALS
@@ -50,7 +50,7 @@ from .claude_report_context import (
     LOCAL_HOOK_COMMAND, LOCAL_PLACES, PRIVATE_INCLUDED, PRIVATE_SKIPPED, series, SKIPPED_LOCAL_HOOK_NOTE, STARTING_FOLDER,
 )
 from .claude_report_finding_text import (
-    blocked_allowance, blocked_elsewhere, COLON_EDIT, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
+    blocked_allowance, blocked_elsewhere, COMMAND_MESSAGES, competing_rule_note, DATABASE_INSTRUCTION,
     deny_headline, finding_sentences, heading_id, PUSH_SETTINGS_DETAIL, READS, scope, SCOPED_DENY, WHAT, WHY, WINDOWS_SANDBOX,
 )
 from .claude_report_findings import approval_edit, finding, headline, helper_words, sandbox_mode_change
@@ -977,9 +977,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             for identifier in (risk["entry"], *risk["related_entries"]):
                 grant = by_id[identifier]
                 tool, *locations = grant["observations"]
-                lines.append(f"`{identifier}` — {tool.removeprefix('tool: ')} covers {series(locations, ' and ')}.")
-                if grant["facts"]["write_version"]:
-                    lines.append(f"A matching Read deny also blocks Write from Claude Code v{DOTTED % AUTO_ELIGIBLE}.")
+                lines.append(saved_approvals.file_coverage(identifier, tool.removeprefix("tool: "), series(locations, " and "),
+                                                           grant["facts"]["write_version"] and DOTTED % AUTO_ELIGIBLE))
             risk["title"] = risk["explanation"]
             risk["explanation"] = " ".join(lines)
             continue
@@ -1194,13 +1193,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     where = f"`{blocker[2]}`" if blocker else "this file"
                     risk["_export_notes"] = (f"The Bash deny is rule {denied_by[1]} in `permissions.deny` in {where}.",)
             elif blocked:
-                opening += (f" Claude Code checks deny rules before allow rules, so this allow rule has no effect while "
-                            f"rule {blocked[1]} of `permissions.deny` in this file stays.")
+                opening += " " + saved_approvals.blocked_here(blocked[1])
             elif blocker:
-                opening = " ".join(filter(None, (
-                    f"The Bash deny is rule {blocker[1]} in `permissions.deny` in `{blocker[2]}`.", opening,
-                    "Claude Code checks deny rules before allow rules, so this allow rule has no effect while that deny rule stays."
-                )))
+                opening = saved_approvals.blocked_in(blocker[1], blocker[2], opening)
             else:
                 opening += " " + WHY["saved_approval"]
                 if scope(risk) == "broad: every command" and any(
@@ -1277,7 +1272,7 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                     block = "that block"
                 risk["advice"] = f"{kept} You can remove rule {number} from `permissions.allow` without lifting {block}."
                 if COLON_TEXT in risk["configured_evidence"]:
-                    risk["advice"] += " " + COLON_EDIT
+                    risk["advice"] += " " + saved_approvals.COLON_EDIT
             elif "tool: PowerShell" in risk["configured_evidence"]:
                 risk["advice"] = WHAT["saved_approval", None]
             elif scope(risk) == "broad: every command":
@@ -1287,13 +1282,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             elif scope(risk) in (None, COLON_TEXT):
                 for note in risk["configured_evidence"]:
                     if matches := SCOPED_DENY.fullmatch(note):
-                        positions = matches[1].split(", ")
-                        rules = "rule" if len(positions) == 1 else "rules"
-                        risk["advice"] = (f"Before relying on this allowance, check whether its pattern overlaps "
-                                          f"{rules} {series(positions, ' and ')} in `permissions.deny`. A matching "
-                                          "deny takes precedence. Remove this allowance if you don't need it.")
+                        risk["advice"] = saved_approvals.overlap_advice(series(matches[1].split(", "), " and "))
                         if scope(risk) == COLON_TEXT:
-                            risk["advice"] += " " + COLON_EDIT
+                            risk["advice"] += " " + saved_approvals.COLON_EDIT
                         break
     if any(risk["rule"] == MODEL_SHELL.id for risk in risks):
         for risk in risks:

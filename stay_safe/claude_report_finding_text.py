@@ -1,7 +1,10 @@
 import re
 import sys
 
-from .claude import AUTO_DEFAULT, SANDBOX_PRECEDENCE_START, PROJECT_BYPASS_END, DOTTED, COLON_TEXT, HTTP, UNCERTAIN_BASH, UNCERTAIN_BASH_DENY
+from .claude import AUTO_DEFAULT, SANDBOX_PRECEDENCE_START, PROJECT_BYPASS_END, DOTTED, HTTP, UNCERTAIN_BASH_DENY
+from .claims.saved_approvals import (
+    COLON_TEXT, HEADLINES as APPROVAL_HEADLINES, MORE_THAN_YOU_REMEMBER, SAVED_APPROVAL, UNCERTAIN_BASH, WHAT_TO_DO,
+)
 from .rules import (
     AUTO_BASH_APPROVAL, BROAD_WRITES, DELETES, EXCLUDED_COMMANDS, FALLBACK, HOSTS,
     INSTRUCTED_DATABASE, INSTRUCTED_DELETES, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK,
@@ -10,24 +13,12 @@ from .rules import (
 from .claude_report_context import AUTO_START_EXCEPTIONS, series
 
 
-COLON_EDIT = "If you meant a wildcard, replace that `:*` with a space and `*`, for example `Bash(git push *)`."
 HTTP_HOOK_ACTION = "Keep the hook if its recipient needs those event details. Remove it to stop this handoff"
 WHAT = {
     ("commands_without_prompts", None):
         "Set `permissions.defaultMode` to `default` to stop requesting bypass in this file. "
         "Review any separate allow rules for actions you want to approve yourself.",
-    ("saved_approval", UNCERTAIN_BASH):
-        "Check the pattern in this allow rule before relying on it. If only certain commands should run "
-        "without a prompt, name those commands in the rule.",
-    ("saved_approval", "broad: every command"):
-        "Keep this rule only if you want every Bash command eligible to run without asking. Remove this rule "
-        "and allow only the commands you run often, for example `Bash(npm run test *)`. Check your other rules "
-        "for overlapping allowances.",
-    ("saved_approval", None):
-        "Keep this shortcut for commands you want Claude Code to run without asking. Remove it to withdraw "
-        "this allowance. Your other rules can still allow matching commands.",
-    ("saved_approval", COLON_TEXT):
-        COLON_EDIT + " Remove the rule if you don't need it. Your other rules can still allow matching commands.",
+    **{(SAVED_APPROVAL.id, kind): text for kind, text in WHAT_TO_DO.items()},
     ("network_access", "every address"):
         "Keep this rule only if you want Claude Code to fetch from any address without asking. Remove this "
         "rule to withdraw that allowance. Your other rules can still allow some fetches.",
@@ -56,12 +47,7 @@ HEADLINES = {
     ("commands_without_prompts", None):
         "This file selects bypassPermissions, which can skip permission prompts. "
         f"From v{DOTTED % PROJECT_BYPASS_END}, project and project-local settings cannot enable this mode.",
-    ("saved_approval", UNCERTAIN_BASH): "This file has a Bash allow rule whose scope stay-safe could not determine.",
-    ("saved_approval", "broad: every command"): "This file has an allow rule for every Bash command.",
-    ("saved_approval", None): "This file has an allow rule for matching Bash commands.",
-    ("saved_approval", COLON_TEXT):
-        "This file has an allow rule for matching Bash commands. Claude Code reads a `:*` that isn't at the end "
-        "of a rule as text, so this rule doesn't match the program its first word names.",
+    **{(SAVED_APPROVAL.id, kind): text for kind, text in APPROVAL_HEADLINES.items()},
     ("network_access", "every address"): "This file has a WebFetch allow rule for every web address.",
     ("network_access", "every domain"):
         "This wildcard covers every WebFetch domain from Claude Code v2.1.172. From v2.1.186 it also adds every "
@@ -127,8 +113,7 @@ WHY = {
     PLUGIN_INSTALLS.id: "",
     "commands_without_prompts": "When bypassPermissions applies, Bash commands that can run do so without asking you, "
                                 "so injected or mistaken instructions could make Claude Code run code you didn't want.",
-    "saved_approval": "An allow rule can cover more than the command you remember. A rule for a program you use to "
-                      "download a file can cover uploads too. Sandbox restrictions still apply when the command runs sandboxed.",
+    SAVED_APPROVAL.id: MORE_THAN_YOU_REMEMBER,
     "network_access": "Injected instructions could send your private data out in a request.",
     "approved_mcp_tools": "Claude Code can use these tools without asking, and text from a web page or an issue could "
                           "steer it to call them.",

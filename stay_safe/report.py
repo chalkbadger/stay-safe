@@ -29,7 +29,7 @@ from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERV
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
-from .claims import secrets
+from .claims import saved_approvals, secrets
 from .claims.secrets import ENV_FILTER, ENV_GAP, ENV_SCOPE, ENV_SET, ENVIRONMENT_CHECK
 from . import chalkbadger_data, codex_instructions, codex_permissions, expected_repo, financial_services
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
@@ -566,17 +566,11 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
                               '`approval_policy = "on-request"` to allow approval requests.')
         if entry["facts"].get("saved_credential"):
             line = risk["entry"].rsplit(".", 1)[1]
-            headline = f"The saved approval on line {line} may contain a credential."
-            risk["credential_warning"] = headline
             unchecked = any(f'{entry["source"]}: {limit}' in gaps for limit in RULE_LIMITS)
-            detail = "Stay-safe couldn't check every rule in this file. " if unchecked else ""
-            risk["explanation"] = (headline + " " + detail +
-                                   "If this approval applies, commands starting with its saved words may run "
-                                   "outside the sandbox without asking you. A rule that asks first or forbids "
-                                   "the command can override it.")
+            risk["credential_warning"], risk["explanation"] = saved_approvals.codex_login(line, unchecked)
         if entry["facts"].get("whole_shell_command"):
-            risk["whole_command_note"] = WHOLE_COMMAND
-            risk["explanation"] += " " + WHOLE_COMMAND
+            risk["whole_command_note"] = saved_approvals.WHOLE_COMMAND
+            risk["explanation"] += " " + saved_approvals.WHOLE_COMMAND
         if risk["rule"] == "configured_program" and entry["facts"].get("synchronous_pretooluse_command"):
             risk["terminal_scope_note"] = HOOK_TERMINAL_SCOPE
             risk["explanation"] += " " + HOOK_TERMINAL_SCOPE
@@ -660,8 +654,6 @@ def cell(value):
     return escape(value, quote=True).replace("|", "&#124;").replace("\n", "&#10;")
 
 
-WHOLE_COMMAND = ("This approval stores a whole shell command, so any token or password typed in it is in this file "
-                 "in plain text.")
 PROGRAM = "If that program or your config file were tampered with, it could run code you didn't intend."
 TOOL_APPROVAL_RULES = {"automatic_tools", "self_described_tools"}
 DESTRUCTIVE = "A mistaken operation could change or delete data in the connected service."
@@ -674,15 +666,7 @@ AUTO_MODE_DEPLOY = ("an agent in auto mode opened a pull request against an auto
 
 
 FINDINGS = {
-    "saved_approval": {
-        "headline": "A saved approval on line {line} of your rules file says matching commands may run outside the "
-                    "sandbox without asking you.",
-        "why": "It covers every command that starts with its saved words. A rule that asks first or forbids the "
-               "command can override it, and stay-safe doesn't check whether one does.",
-        "how": "A Codex user reported that a saved approval for `curl` let later `curl` commands run without asking, "
-               "even after restarting in another workspace. A Claude Code user reported that a broad Railway "
-               "approval let a command print secrets into the transcript while commands to release a new version "
-               "stayed blocked."},
+    saved_approvals.SAVED_APPROVAL.id: saved_approvals.CODEX_FINDING,
     "commands_without_prompts": {
         "headline": "With these settings, Codex runs commands without asking you.",
         "why": "It won't ask before any command it's allowed to run, so injected or mistaken instructions could make "
@@ -1030,13 +1014,7 @@ ADVICE = {
         "where": "under `[sandbox_workspace_write]`",
         "ask": "Edit {file} to set `network_access = false` under `[sandbox_workspace_write]`"},
     **secrets.ADVICE,
-    ("saved_approval", "prefix_rule", 2): {
-        "what": "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. "
-                "To narrow it, add words to its `pattern`, for example `[\"git\", \"status\"]` instead of `[\"git\"]`. "
-                "Deleting line {line} removes this approval; another rule can still allow the same command.",
-        "where": "on line {line}, add the next words of the command you meant to the `pattern` list",
-        "ask": "Edit {file} to replace line {line} with a rule that allows only <the command you meant>",
-        "check": "Open {where} and read line {line}: its `pattern` lists the words a command must start with."},
+    (saved_approvals.SAVED_APPROVAL.id, "prefix_rule", 2): saved_approvals.CODEX_ADVICE,
 }
 TEMPLATE_HEADLINES = {
     "destructive_tools": "Apps your config doesn't name have tools that can change or delete data turned on, set in "
@@ -1945,21 +1923,15 @@ def finding_words(risk, contexts):
     if "credential_warning" in risk:
         headline = risk["credential_warning"]
         why = risk["explanation"].removeprefix(headline + " ")
-        step = (f"*What to do:* Review line {keys[1]} locally before sharing the rules file. If it contains a "
-                "credential, delete that saved approval. If the file was shared, replace the credential with "
-                "its provider. Another saved approval can still allow the same command.")
+        step = saved_approvals.codex_login_step(keys[1])
     elif risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
-        headline = "The approval on line {line} may not apply."
         program = next((word.removeprefix("program: ") for word in risk["configured_evidence"]
                         if word.startswith("program: ")), None)
-        command = f" for a `{program}` command" if program else ""
-        why = (f"Stay-safe found a saved approval{command}, but couldn't check every rule in this file. "
-               "If this approval applies, matching commands may run outside the sandbox without asking you.")
+        headline, why = saved_approvals.codex_may_not_apply(program)
     if "whole_command_note" in risk:
         why += " " + risk["whole_command_note"]
     if risk["rule"] == "saved_approval" and context.get("unchecked_rules"):
-        why += ("\n\n*What to check:* Look for a rules error when you start Codex. "
-                "If you see one, Codex didn't use any of your saved approvals.")
+        why += saved_approvals.CODEX_RULES_ERROR
     if risk["rule"] == "commands_without_prompts" and context.get("full_access") == "on-request":
         headline, why = FULL_ACCESS_COMMANDS
         why = why.format(setting=FULL_ACCESS_SETTING[context.get("full_profile", False)])
