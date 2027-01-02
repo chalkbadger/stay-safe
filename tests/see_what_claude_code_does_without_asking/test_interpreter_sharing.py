@@ -53,15 +53,22 @@ class InterpreterSharing(SharingCase):
 
     # Why: #2014
     def test_a_file_approval_before_or_after_a_command_approval_gives_a_full_report(self):
-        for command in ("Bash(python3 *)", "Bash(awk *)", "Bash(npm install *)"):
-            for rules in (("Write", command), (command, "Write")):
-                with self.subTest(rules=rules):
-                    report = self.scan(settings(*rules))
-                    self.assertTrue(report["risks"][0]["title"].startswith("A hijacked agent could "))
-                    for fmt in ("markdown", "plain", "html"):
-                        text = unescape(re.sub("<[^>]+>", "", render(report, fmt)))
-                        for rule in rules:
-                            self.assertIn(rule, text)
+        commands = ("Bash(python3 *)", "Bash(awk *)", "Bash(env *)", "Bash(xargs *)", "Bash(powershell *)",
+                    "Bash(npx *)", "Bash(npm *)", "Bash(npm install *)", "PowerShell(*)")
+        for command in commands:
+            for mode in ("default", "auto", "bypassPermissions"):
+                for rules in (("Write", command), (command, "Write")):
+                    with self.subTest(rules=rules, mode=mode):
+                        report = self.scan(settings(*rules, defaultMode=mode))
+                        for fmt in ("markdown", "plain", "html"):
+                            text = unescape(re.sub("<[^>]+>", "", render(report, fmt)))
+                            self.assertIn("Claude Code finding 1", text)
+                            for rule in rules if mode == "default" else ():
+                                self.assertIn(rule, text)
+                        if mode == "default":
+                            self.assertTrue(report["risks"][0]["title"].startswith("A hijacked agent could "))
+        text = render(self.scan(settings("Bash(python3 *)", "Write")))
+        self.assertIn("Related examples", text.split("### Claude Code finding 1\n", 1)[1].split("### Claude Code finding 2\n")[0])
 
     # Why: #1761, #1827
     def test_only_unblocked_unrestricted_approvals_count_even_in_the_sandbox(self):
