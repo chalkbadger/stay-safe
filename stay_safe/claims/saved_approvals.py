@@ -19,10 +19,11 @@ RUNS_WITHOUT_ASKING_IN_CLAUDE = Claim(
     why_we_believe_it="Documented by Claude Code, linked from the `permissions.allow` rows of harnesses/claude-code.md: an "
                       "allow rule lets matching commands run without a prompt. Incident I30 describes a broad Railway "
                       "approval that let a command print secrets.",
-    when_false_or_uncertain="False while a deny rule blocks all Bash commands. A narrower ask or deny rule is mentioned, "
-                            "and its matches aren't compared with a broad approval's. Auto mode drops some approvals for "
-                            "interpreters, and restores them outside it. Uncertain when a pattern's scope is unclear "
-                            "(UNCERTAIN_BASH), or when Claude Code may not load the file.",
+    when_false_or_uncertain="False while a deny rule blocks all Bash commands, or when stay-safe recognizes an ask rule that "
+                            "covers the approval, which covered_approvals in claude_asks.py decides. Other ask and deny "
+                            "rules are mentioned without comparing their matches; overrides in claude.py collects them. "
+                            "Auto mode drops some interpreter approvals, and restores them outside it. Uncertain when a "
+                            "pattern's scope is unclear (UNCERTAIN_BASH), or when Claude Code may not load the file.",
     tests=("overview_lists_findings_first/test_saved_approvals.py::test_each_file_links_to_one_group_with_all_rule_positions_and_separate_credentials",
            "overview_lists_findings_first/test_saved_approvals.py::test_many_bash_approvals_share_scope_and_advice_but_keep_their_edits",
            "overview_lists_findings_first/test_saved_approvals.py::test_exports_keep_the_entry_for_each_approval_after_rendering_a_group",
@@ -105,14 +106,15 @@ def overlap_advice(positions):
 RUNS_OUTSIDE_THE_CODEX_SANDBOX = Claim(
     what_we_claim="A saved approval on line {line} of your rules file says matching commands may run outside the sandbox "
                   "without asking you.",
-    what_we_look_for="Each `prefix_rule` in the Codex rules file that allows a command, or leaves out its decision. It "
-                     "covers every command that starts with its words.",
+    what_we_look_for="A `prefix_rule` with a plain list of words that allows a command, or leaves out its decision, in the "
+                     "Codex rules file. rule_candidates in codex_rules.py decides which rules it can read.",
     why_we_believe_it="Read in Codex's documentation and source code, linked under Saved approval records in "
                       "harnesses/codex.md. Incident I26 describes a saved `curl` approval that still applied in another "
                       "workspace after a restart.",
     when_false_or_uncertain="Another rule that asks first or forbids the command can override it, and stay-safe doesn't "
-                            "check whether one does. When part of the file couldn't be read, the finding says the approval "
-                            "may not apply, because Codex may drop every saved approval.",
+                            "check whether one does. When the file holds such a rule, or one stay-safe can't read, the "
+                            "finding says the approval may not apply. If Codex can't parse the file, it may drop every "
+                            "saved approval.",
     tests=("see_every_connection_and_setting/test_saved_rules.py::test_saved_lines_keep_line_numbers_part_counts_and_broad_labels",
            "see_every_connection_and_setting/test_saved_rules.py::test_default_and_explicit_allow_give_the_same_approval_in_every_format",
            "see_every_connection_and_setting/test_saved_rules.py::test_scope_calls_listed_entries_candidates_with_unchecked_context_and_effect",
@@ -149,12 +151,14 @@ def codex_may_not_apply(program):
 HOLDS_A_LOGIN = Claim(
     what_we_claim="The saved approval on line {line} may contain a credential.",
     what_we_look_for="A token, password or login header typed into a saved approval. approval_credential in claude.py "
-                     "checks Claude Code rules, and has_saved_credential in codex_rules.py checks Codex rules.",
+                     "checks Claude Code rules. has_saved_credential in codex_rules.py checks Codex rules, and "
+                     "stores_whole_shell_command there adds a note to an approval that keeps a whole command.",
     why_we_believe_it="The text is in the file. A Codex approval can store a whole shell command, token included, as "
                       "reported in the DEV post linked from issue #690.",
-    when_false_or_uncertain="A value that looks like a variable or a placeholder gives no warning. Claude Code rules say "
-                            "\"contains\" only for a known token shape, and \"may contain\" for anything else. The value "
-                            "itself never appears in a report.",
+    when_false_or_uncertain="A reference such as `$TOKEN` gives no warning. A placeholder such as REPLACE_ME gives none in "
+                            "Claude Code rules, and can give one in Codex rules. Claude Code rules say \"contains\" only "
+                            "for a known token shape, and \"may contain\" for anything else. The value itself never "
+                            "appears in a report.",
     tests=("see_where_commands_reach_credentials/test_approvals.py::test_each_literal_warns_and_its_variable_reference_leaves_the_approval_visible",
            "see_where_commands_reach_credentials/test_approvals.py::test_login_shapes_distinguish_known_tokens_from_guesses_and_references",
            "see_where_commands_reach_credentials/test_approvals.py::test_each_output_locates_the_rule_and_keeps_its_private_contents_out",
@@ -186,7 +190,7 @@ OPENS_CREDENTIAL_FILES = Claim(
     what_we_look_for="A `Read`, `Edit` or bare `Write` rule in `permissions.allow` that covers a place in "
                      "CREDENTIAL_PATHS, or a whole home folder. credential_paths in claude.py matches the rule.",
     why_we_believe_it="Documented by Claude Code, linked from the `Read`, `Edit` and `Write` row of "
-                      "harnesses/claude-code.md. Incident I30 describes an agent printing a live key from a file.",
+                      "harnesses/claude-code.md. Incident I30 shows the harm, when an agent printed a live key with `cat`.",
     when_false_or_uncertain="False when an ask or deny rule covers the same place, which file_grants in claude.py decides. "
                             "A Read deny blocks Write only from the Claude Code version the finding names. A file rule "
                             "stay-safe can't match gives a Not checked item.",
@@ -221,13 +225,15 @@ def file_coverage(entry, tool, locations, write_version):
 
 WORK_TOGETHER = Claim(
     what_we_claim="A hijacked agent could reach other people through your account.",
-    what_we_look_for="Approvals that together let outside text in, run code or change files, and publish. sharing in "
-                     "claude_web.py decides which approvals form a path, and writes the warning.",
-    why_we_believe_it="Each step is an approval, documented as above. Incidents I15 and I21 describe instructions in issues "
-                      "steering an agent toward private data and secrets.",
-    when_false_or_uncertain="False when an ask or deny rule breaks a step. The warning becomes HIJACK_HURTS_YOU when no step "
-                            "reaches other people. Auto mode drops some interpreter approvals until you leave it. GitHub "
-                            "branch protection and required reviews aren't visible to stay-safe.",
+    what_we_look_for="Approvals that give instructions from outside a way to act through your account. One unrestricted "
+                     "interpreter can be enough. sharing in claude_web.py finds the routes, and promote there picks the "
+                     "warning.",
+    why_we_believe_it="Explained under Approvals that work together in harnesses/claude-code.md. Incidents I15 and I21 "
+                      "describe instructions in issues steering an agent toward private data and secrets.",
+    when_false_or_uncertain="False when ask or deny rules block every route; blocking one can leave another. The warning is "
+                            "HIJACK_HURTS_YOU when no route found reaches other people. Auto mode drops some interpreter "
+                            "approvals until you leave it. GitHub branch protection and required reviews aren't visible to "
+                            "stay-safe.",
     tests=("see_what_claude_code_does_without_asking/test_sharing_steps.py::test_matching_rules_break_only_the_covered_steps",
            "see_what_claude_code_does_without_asking/test_sharing_steps.py::test_github_writes_join_the_path_once_and_respect_blocks",
            "see_what_claude_code_does_without_asking/test_interpreter_sharing.py::test_open_command_runners_warn_and_respect_covered_prefixes",
