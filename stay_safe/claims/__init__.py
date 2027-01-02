@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import NamedTuple
 
 
 @dataclass(frozen=True)
@@ -11,7 +10,8 @@ class Rule:
     source: str = "stay_safe/rules.py"
 
 
-class Claim(NamedTuple):
+@dataclass(frozen=True)
+class Claim:
     what_we_claim: str
     what_we_look_for: str
     why_we_believe_it: str

@@ -94,8 +94,8 @@ def claude_credentials(env):
 
 def claude_message(names, scrub, may_not_load):
     def listed(names):
-        from ..codex import series
-        return series([f"`{name}`" for name in names], " and ")
+        *first, last = [f"`{name}`" for name in names]
+        return f"{', '.join(first)} and {last}" if first else last
 
     def pronoun(names):
         return "it" if len(names) == 1 else "them"

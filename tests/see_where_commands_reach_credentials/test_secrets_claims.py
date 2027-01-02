@@ -15,7 +15,7 @@ class SecretsClaimTests(unittest.TestCase):
         self.assertEqual(len(CLAIMS), 4)
         for claim in CLAIMS:
             with self.subTest(claim=claim.what_we_claim):
-                self.assertTrue(all(claim))
+                self.assertTrue(all(vars(claim).values()))
                 for reference in claim.tests:
                     name, test = reference.split("::")
                     functions = {node.name for node in ast.walk(ast.parse((FOLDER / name).read_text(encoding="utf-8")))
