@@ -21,6 +21,7 @@ APPROVES_WHILE_IN_USE = Claim(
            "overview_lists_findings_first/test_skill_sharing.py::test_only_settings_can_supply_a_missing_step_and_blocks_win",
            "overview_lists_findings_first/test_skill_sharing.py::test_skill_approvals_keep_the_saved_actions_without_a_false_clear",
            "overview_lists_findings_first/test_skill_sharing.py::test_skill_edit_and_duration_follow_the_grant_once",
+           "overview_lists_findings_first/test_skill_sharing.py::test_push_skill_keeps_settings_actions_and_adds_evidence_to_existing_path",
            "overview_lists_findings_first/test_skill_sharing.py::test_skill_edit_tracks_remaining_actions",
            "understand_inspection_limits/test_skill_grants.py::test_unknown_grant_or_unreadable_skill_prevents_a_clean_scan",
            "understand_inspection_limits/test_skill_grants.py::test_settings_and_skill_grants_agree_on_unchecked_rules"))
@@ -69,6 +70,8 @@ RUNS_ON_LOAD = Claim(
            "each_risk_shows_its_cause/test_skill_commands.py::test_redirect_compares_the_command_for_allow_ask_and_deny",
            "each_risk_shows_its_cause/test_skill_commands.py::test_competing_rules_and_selected_settings",
            "each_risk_shows_its_cause/test_skill_commands.py::test_skill_shell_switch_follows_settings_precedence",
+           "each_risk_shows_its_cause/test_skill_commands.py::test_managed_rules_and_unchecked_local_settings",
+           "overview_lists_findings_first/test_first_screen.py::test_approved_inline_skill_command_gets_one_private_row_even_on_a_mixed_screen",
            "each_risk_shows_its_cause/test_skill_commands.py::test_skill_shell_checks_bash_fallback_except_explicit_powershell"))
 
 
