@@ -324,7 +324,7 @@ class FormatTests(ConfigCase):
                     self.assertIn(location, text)
 
     def fixture_findings(self):
-        self.assertEqual({p.name for p in FIXTURES.iterdir() if p.suffix in (".json", ".project", ".toml")},
+        self.assertEqual({p.name for p in FIXTURES.iterdir() if p.is_dir() or p.suffix in (".json", ".project", ".toml")},
                          FIXTURE_EXIT_STATUS.keys())
         for name, status in FIXTURE_EXIT_STATUS.items():
             markdown, json_risks, sarif_risks, shared = self.scan_findings(FIXTURES / name, status)
