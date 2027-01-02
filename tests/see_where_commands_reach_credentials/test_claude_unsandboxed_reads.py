@@ -6,7 +6,7 @@ import sys
 from stay_safe.claude_report import inspect
 from stay_safe.report import render
 from tests.paste_support import check_sandbox, paste_settings
-from tests.support import with_claude_finding_titles, hang_guard
+from tests.support import with_claude_finding_titles, hang_guard, SUBAGENT_NOTIFICATION
 from tests.support import closing_line, ROOT, ConfigCase, run_home, section, without_rule_links, fixture_pythonpath
 
 RULE = "unsandboxed_reads"
@@ -530,7 +530,7 @@ class UnsandboxedReads(ConfigCase):
                     note, = [entry for entry in self.data(user)["catalog"]
                              if entry["name"] == "permission_mode_omitted"]
                     self.assertEqual(notifications, [{"level": "note", "message": {
-                        "text": f"settings-1: {note['observations'][0]}"}}])
+                        "text": f"settings-1: {note['observations'][0]}"}}, SUBAGENT_NOTIFICATION])
 
     # Why: #1229
     def test_a_selected_file_without_a_mode_explains_the_starting_mode_limit_in_sarif(self):
