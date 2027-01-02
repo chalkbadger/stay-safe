@@ -271,7 +271,8 @@ class HelperDecisionTests(ConfigCase):
 
     def managed_report(self, user, policy):
         path = self.config(json.dumps(user), "user.json")
-        document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy)
+        document = claude.ManagedDocument("file", self.root / "managed-settings.json", policy,
+                                          "Could not read the policy." if policy is None else "")
         with patch.object(claude, "windows_managed_paths", return_value=None), patch.dict(
                 claude.MANAGED_SETTINGS_DIRS, {sys.platform: self.root}), patch.object(
                 claude, "read_managed_documents", return_value=[document]):
@@ -433,7 +434,8 @@ class HelperDecisionTests(ConfigCase):
             ({}, {}, {"defaultMode": "bypassPermissions"}, []),
             ({}, {"ask": ["Task"]}, {}, []),
             ({}, {}, {"deny": ["Agent"]}, []),
-            ({}, {"ask": ["Agent(Explore)"]}, {"allow": ["Task"]}, ["settings-1"]),
+            ({}, {"ask": ["Agent(Explore)"]}, {"allow": ["Task"]}, []),
+            ({}, {"ask": ["Agent(Explore)"]}, {"allow": ["Task", "Bash(npm test)"]}, ["settings-1"]),
             ({"defaultMode": "manual"}, {}, {}, ["settings-1"]),
             ({"defaultMode": "manual"}, {"defaultMode": "auto"}, {}, []),
             ({"defaultMode": "manual"}, {}, {"defaultMode": "auto"}, []),
@@ -524,7 +526,7 @@ class HelperDecisionTests(ConfigCase):
         for user, policy, expected in (
             (ask, {}, []), (ask, locked, ["settings-1"]),
             (ask, {**locked, "permissions": {"deny": ["Task"]}}, []),
-            ({}, ask, []), ({}, {"permissions": {"defaultMode": "plan"}}, []),
+            ({}, ask, []), ({}, None, []), ({}, {"permissions": {"defaultMode": "plan"}}, []),
             ({}, {"disableAutoMode": True}, []), ({}, {"permissions": {"disableAutoMode": True}}, []),
         ):
             with self.subTest(user=user, policy=policy):
