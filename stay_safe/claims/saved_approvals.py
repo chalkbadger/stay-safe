@@ -188,16 +188,17 @@ def codex_login_step(line):
 OPENS_CREDENTIAL_FILES = Claim(
     what_we_claim="`{entry}` — {tool} covers {locations}.",
     what_we_look_for="A `Read`, `Edit` or bare `Write` rule in `permissions.allow` that covers a place in "
-                     "CREDENTIAL_PATHS, or a whole home folder, in your settings or managed settings. credential_paths in claude.py matches the rule.",
+                     "CREDENTIAL_PATHS, or a whole home folder. credential_paths in claude.py matches the rule.",
     why_we_believe_it="Documented by Claude Code, linked from the `Read`, `Edit` and `Write` row of "
                       "harnesses/claude-code.md. Incident I30 shows the harm, when an agent printed a live key with `cat`.",
     when_false_or_uncertain="False when an ask or deny rule covers the same place, which file_grants in claude.py decides. "
                             "A Read deny blocks Write only from the Claude Code version the finding names. A file rule "
-                            "stay-safe can't match gives a Not checked item. The combined warning can replace a finding "
+                            "stay-safe can't match gives a Not checked item. In managed settings, only `Read` rules for SSH "
+                            "or AWS are checked, and the rest are left out. The combined warning can replace a finding "
                             "that starts with a bare Write, so file_grants puts Write last.",
     tests=("see_what_claude_code_does_without_asking/test_interpreter_sharing.py::test_credential_file_approvals_stay_visible_in_any_order_beside_a_command_approval",
            "see_where_commands_reach_credentials/test_file_allows.py::test_supported_paths_keep_only_tool_and_location_in_the_catalog",
-           "see_where_commands_reach_credentials/test_file_allows.py::test_managed_file_approvals_are_reported_and_sent_to_the_administrator",
+           "see_where_commands_reach_credentials/test_file_allows.py::test_managed_ssh_and_aws_reads_are_reported_and_sent_to_the_administrator",
            "see_where_commands_reach_credentials/test_file_allows.py::test_numbered_grants_share_one_fix_and_withhold_paths",
            "see_where_commands_reach_credentials/test_file_allows.py::test_whole_home_reads_name_only_the_unblocked_credentials",
            "see_where_commands_reach_credentials/test_file_allows.py::test_a_matching_block_removes_only_its_own_grant_from_the_catalog",

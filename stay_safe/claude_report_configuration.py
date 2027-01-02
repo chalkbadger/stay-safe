@@ -787,7 +787,9 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                         or rule in supplemental and rule.startswith("Bash(")
                         or match and match[1] == "Bash" and (claude.destructive_approval(match[2])
                             or claude.code_approval(rule) in (*claude.ADDITIONAL_RUNNERS, claude.PROJECT_PYTHON))
-                        or match and claude.credential_paths(match[1], match[2], "managed", allow=True, discovered=True)):
+                        or match and match[1] == "Read" and any(
+                            claude.CREDENTIAL_PATHS[path] in ("SSH", "AWS") for path in
+                            claude.credential_paths("Read", match[2], "managed", allow=True, discovered=True))):
                     reader.allow(position, rule)
                 elif match and match[1] in ("Bash", "PowerShell") and match[2]:
                     if credential := claude.approval_credential(match[2].strip().removesuffix(":*")):

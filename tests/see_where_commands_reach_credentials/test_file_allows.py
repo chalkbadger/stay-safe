@@ -27,9 +27,9 @@ class FileAllows(ConfigCase):
                            discovered_files={"settings-1": "~/.claude/settings.json"})
 
     # Why: #2025
-    def test_managed_file_approvals_are_reported_and_sent_to_the_administrator(self):
-        for rule, covered in (("Read(~/.ssh/**)", "Read covers SSH."), ("Edit(~/.aws/credentials)", "Edit covers AWS."),
-                              ("Read(//**/.env)", "Read covers project .env."), ("Read", "Read covers SSH and AWS.")):
+    def test_managed_ssh_and_aws_reads_are_reported_and_sent_to_the_administrator(self):
+        for rule, covered in (("Read(~/.ssh/**)", "Read covers SSH."), ("Read(~/.aws/credentials)", "Read covers AWS."),
+                              ("Read", "Read covers SSH and AWS.")):
             with self.subTest(rule=rule):
                 report = self.managed([rule])
                 risk, = self.findings_for_rule(report, "file_grant")
