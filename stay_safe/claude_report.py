@@ -1651,7 +1651,9 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                 risk[field] += " " + " ".join(notes)
     changes = grouped_changes(risks, source_scopes, sandbox_edit_source, feature_pushes.remaining_asks, option_note)
     if not cloud and not hosted:
-        entries.extend(subagent_launch_notes(permission_readers, source_scopes, resolution, discovered))
+        implicit_source = user_sources[0] if implicit_auto and not uncertain_mode and not (
+            resolution and resolution.uncertain) else None
+        entries.extend(subagent_launch_notes(permission_readers, source_scopes, resolution, discovered, implicit_source))
         entries.extend(bash_ask_notes(hook_auto_sources, discovered, permission_readers, changes, feature_pushes.managed_only, risks))
     proposal = SettingsProposal(changes, permission_readers, source_scopes, settings_that_may_not_load,
                                 feature_pushes.managed_only, resolution and resolution.uncertain)
