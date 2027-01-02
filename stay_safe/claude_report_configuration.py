@@ -862,6 +862,7 @@ def managed_settings_readers(resolution, readers_by_source, scopes, hosted, chec
                     reader.gap(claude.BYPASS_DISABLE_INVALID)
             env = document.data.get("env", {})
             usage = (claude.DISABLE_WORKFLOWS in document.data or "enableWorkflows" in document.data
+                     or not hosted and isinstance(permissions, dict) and permissions.get("defaultMode") in ("default", "manual")
                      or not isinstance(env, dict) or any(key in env for key in claude.USAGE_ENV))
             if (reader.has_deny or reader.entries or reader.gaps or reader.covered_commands or usage
                     or reader.file_allows or reader.file_blocks or any(rule in supplemental for _, rule in approvals(document.data))):

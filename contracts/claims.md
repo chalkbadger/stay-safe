@@ -2048,7 +2048,7 @@ Tests: [test_claude_advice.py](../tests/see_what_claude_code_does_without_asking
 - In a normal scan, when stay-safe can't read the shared project settings or sandbox value, the advice says so. <!-- test_claude_advice.py::test_an_uninspected_shared_file_changes_where_to_check_sandbox_approval_first, test_claude_advice.py::test_an_unreadable_project_sandbox_leaves_the_bash_approval_question_open -->
 - For an auto-mode file I select, the edit applies if it is my user settings file. <!-- test_claude_advice.py::test_auto_mode_edit_is_conditional_on_user_settings -->
 
-### Subagent and workflow usage in Claude Code auto mode
+### Subagent and workflow usage in Claude Code
 Tests: [test_subagents_and_workflows.py](../tests/see_what_claude_code_does_without_asking/test_subagents_and_workflows.py), [test_helper_decisions.py](../tests/see_what_claude_code_does_without_asking/test_helper_decisions.py)
 
 - When local settings select Manual or Accept Edits without a recognized blanket ask or deny for `Agent` or `Task`, I see how to request approval for subagent launches. The setup note appears once per matching snapshot in full Markdown, JSON and SARIF and stays off the first screen. Discovery combines applicable files. Files I select stay separate. <!-- test_helper_decisions.py::test_manual_launch_advice_is_one_full_setup_note_and_off_the_first_screen, test_helper_decisions.py::test_only_selected_local_manual_and_accept_edits_snapshots_without_blanket_rules_get_advice, test_helper_decisions.py::test_discovery_uses_the_highest_mode_and_rules_from_applicable_files, test_helper_decisions.py::test_managed_mode_and_managed_only_rules_decide_launch_advice -->
