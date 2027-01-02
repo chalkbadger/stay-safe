@@ -981,6 +981,8 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
                                                            grant["facts"]["write_version"] and DOTTED % AUTO_ELIGIBLE))
             risk["title"] = risk["explanation"]
             risk["explanation"] = " ".join(lines)
+            if entry["source"].startswith(claude.MANAGED_POLICY_SOURCE):
+                risk["advice"] = saved_approvals.MANAGED_FILE_ADVICE
             continue
         if risk["rule"] == CREDENTIALS.id:
             risk["explanation"], risk["advice"] = secrets.claude_message(
