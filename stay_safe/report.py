@@ -11,12 +11,12 @@ from .claude import BUILT_IN_MCP, PROJECT_CLOUD_NOTE, credential_note, managed_a
 from .claude_report_configuration import account_scope, managed_mode_words
 from .claude_report_finding_text import finding_sentences, heading_id as anchor
 from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERVER_OFF, APP_TOOL_REVIEWER_GAP, CACHED_FULL_ACCESS_GAP, FULL_ACCESS_PROFILE,
-                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, DOWNLOADS, DOWNLOADS_EDIT, EMPTY_PROFILES, ENV_FILTER, ENV_GAP, ENV_SET, EXCLUDED_ACCOUNT, HEADER_ACTION,
+                    CONFIG_READ_ACTION, DEFAULT_CONFIG_UNREADABLE, DOWNLOADS, DOWNLOADS_EDIT, EMPTY_PROFILES, EXCLUDED_ACCOUNT,
                     GOAL_BUDGET_KEY, GOAL_BUDGET_UNREAD, INVALID_GOAL_BUDGET, INVALID_GOAL_BUDGET_GAP,
                     HELPER_ENTRY, HELPER_ERROR, HELPER_NAMES, HELPER_REQUEST, HELPER_SOURCE,
-                    HEADER_CHECK_HINT, HEADER_REASON, HEADER_REVIEW, HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
+                    HOME_HOOKS_INVALID, HOME_HOOKS_UNREADABLE,
                     HOOK_DESCRIPTION_INVALID, HOOKS_FILE_INVALID, HOOKS_NOT_OBJECT, JSON_ACTION,
-                    INLINE_HTTP_HEADERS, INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
+                    INLINE_MCP_VALUES, INLINE_PROFILE_OVERRIDE,
                     AUTO_REVIEW_VALUES, CLI_REVIEWER_DEFAULT, INVALID_REVIEWER,
                     NETWORK_TABLES, NO_APPROVAL_REQUESTS, PLUGINS_REQUIREMENT, IGNORED_PROJECT_KEYS, PROJECT_INHERIT_UNSET, REVIEWERS,
                     INVALID_APPROVAL, INVALID_BOOLEAN, INVALID_MCP_MAP, INVALID_TOOL_FILTER, INVALID_MODEL_PROVIDER, INVALID_PROFILE_SELECTOR,
@@ -25,10 +25,12 @@ from .codex import (series, SELECTED_KIND, APPROVALS, APPS_LAUNCH_GAP, APPS_SERV
                     MCP_REQUIREMENT, MCP_REQUIREMENT_OFF, MCP_STDIO_FIELDS,
                     BACKGROUND_HOOK, INVALID_POLICY, UNHANDLED_POLICY, MISSING_SANDBOX, ON_FAILURE, PROFILE_LOADER_VERSION, HOOKS_CONFIG_UNKNOWN, ROOTS_CONFIG_UNKNOWN, ROOTS_NO_WORKSPACE, ROOTS_SCOPE, PARENT_SCOPE, PARENT_NOTE,
                     REQUIREMENTS_FILE, ROOT_HOME_UNKNOWN, SELECTED_CONFIG_UNREADABLE, SYSTEM_REQUIREMENT_RULES,
-                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, UNKNOWN_HEADER, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
+                    TUI_PERMISSION_PLACEMENT, UNKNOWN_BACKGROUND_ON_FAILURE, INVALID_HOOK_ROOTS, UNKNOWN_ON_FAILURE, WEB_SEARCH_MODES, WINDOWS_READ_LIMITS,
                     WINDOWS_READ_LIMITS_ISSUE, WINDOWS_READ_LIMITS_REPLY, UNTRUSTED_PROJECT_SKILLS, UNTRUSTED_SKILLS_ISSUE,
                     UNTRUSTED_SKILLS_VERSION, WORKSPACE_HOME,
                     WORKSPACE_HOME_UNKNOWN, WORKSPACE_UNKNOWN, blocked_system_settings, config_name, read_file)
+from .claims import secrets
+from .claims.secrets import ENV_FILTER, ENV_GAP, ENV_SCOPE, ENV_SET, ENVIRONMENT_CHECK
 from . import chalkbadger_data, codex_instructions, codex_permissions, expected_repo, financial_services
 from . import mcp_advisories, mcp_read_only, mcp_read_only_warnings
 from .codex_rules import UNBALANCED, UNBALANCED_WITHHELD, UNBALANCED_WITHHELD_MANY, UNCHECKED_RULE_LINES, RESTRICTIVE_RULE_LINES, RESTART_RULES, RULE_LIMITS, other_files, read_file as read_rules
@@ -39,7 +41,7 @@ from .project_launches import (
     CLAUDE_BYPASS_CONTROL, GEMINI_HOOK_CONDITION, GEMINI_SIGNATURE_HISTORY, LAUNCH_ACCESS, PROJECT_UNREAD_PREFIX,
     ScriptReferences, describe_gemini_signature, describe_launch, describe_launch_gateway, hook_launches,
 )
-from .rules import (SELECTED_FILE, OTHER_PROJECTS, LIVE_SEARCH_DISCLOSURE_INCIDENT, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
+from .rules import (RULE_SOURCES, SELECTED_FILE, OTHER_PROJECTS, LIVE_SEARCH_DISCLOSURE_INCIDENT, ACCEPT_EDITS, BACKGROUND_BYPASS, BRANCH_INCIDENT, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
                     CODEX_AI_APPROVAL_REVIEWER, CONFIRMATION_INSTRUCTION_RULES, DELETES,
                     DOCKER_SOCKET_INCIDENT, FORKED_SKILL_HOOKS, SKILL_INCIDENT,
                     HIDDEN_INSTRUCTION, INSTRUCTED_NETWORK, KUBERNETES_MCP, LEGACY_CREDENTIAL_READS,
@@ -51,10 +53,6 @@ from .incidents import Catalog
 from .provenance import GAP, MCP_READ_ONLY_CATALOG, REPOSITORY, fingerprints, identify, read_catalog, source_link, resource
 
 INCIDENTS = resource("incidents.md")
-ENVIRONMENT_CHECK = ("To see which common API key or token names a command receives, rerun your stay-safe command with "
-                     "only `--check-env` in the Codex session you want to check. A run in another terminal checks only "
-                     "that command.")
-ENV_SCOPE = "Other fields in this policy can change which variables reach commands. Stay-safe doesn't read those fields."
 DOCKER_DESKTOP_NOTE = (
     "On a Mac, commands can also connect to local programs such as Docker Desktop, which run outside "
     "the sandbox and can reach your whole machine. Pillar Security showed this. OpenAI says current "
@@ -596,7 +594,7 @@ def inspect(paths, *, rules_path=None, discovered=False, gaps=(), workspace=None
     entries = [entry for entry in entries if entry["kind"] not in (SELECTED_KIND, other_projects.KIND)]
     contexts = finding_context({"catalog": entries, "inspection_gaps": gaps}, {})
     for risk in risks:
-        risk["rule_source"] = source_link(revision, "stay_safe/rules.py")
+        risk["rule_source"] = source_link(revision, RULE_SOURCES[risk["rule"]])
         risk["interpretation_source"] = source_link(revision, "harnesses/codex.md")
         if risk["rule"] == MCP_PACKAGE_ADVISORY.id:
             risk["interpretation_source"] = source_link(revision, mcp_advisories.INTERPRETATION)
@@ -712,10 +710,6 @@ FINDINGS = {
     "global_instructions_writable": {
         "how": "A user reported that Claude rewrote a rule in their global instructions and that a later session "
                "followed the changed rule as if the user had written it."},
-    "environment_credentials": {
-        "how": "A user reported that Claude ran about 192 paid image calls with a Gemini key it found in its "
-               "commands' environment, without asking. A user reported that an agent that could read a production "
-               "database URL dropped all 22 production tables with a migration command."},
     MODEL_GATEWAY.id: {"how": "Researchers saw gateways inject code into replies. Symantec reported rerouting "
                               "and found no evidence of operator abuse."},
     "sandbox_excluded_commands": {
@@ -831,12 +825,7 @@ FINDINGS = {
         "how": INJECTION},
     "self_described_tools": {
         "how": INJECTION},
-    "environment_inheritance": {
-        "headline": "By default, Codex passes environment variables to the commands it runs.",
-        "why": "For example, a command that receives `GITHUB_TOKEN` can read code from private repositories "
-               "the token has permission to read.",
-        "how": "A user reported that an agent that could read a production database URL dropped all 22 production "
-               "tables with a migration command."},
+    **secrets.FINDINGS,
 }
 NOTE = ("*Before you change anything:* {placeholders}Codex reads the whole file to edit it. The app, profiles and flags "
         "such as `--ask-for-approval`, `--sandbox`, `--profile` and `-c` can override any file. Codex can allow or "
@@ -1040,13 +1029,7 @@ ADVICE = {
                 "Commands that need a connection may stop working.",
         "where": "under `[sandbox_workspace_write]`",
         "ask": "Edit {file} to set `network_access = false` under `[sandbox_workspace_write]`"},
-    ("environment_inheritance", "shell_environment_policy", 1): {
-        "what": "Keep inherited variables when commands need them, for example to authenticate. Set `inherit = \"core\"` (commands get only core variables, such as `HOME` and `PATH`, plus any you "
-                "list under `set`). Stricter: `inherit = \"none\"` (no inherited variables).",
-        "where": "under `[shell_environment_policy]` (inside its `{{ }}` if it's on one line)",
-        "ask": "Edit {file} to set `inherit = \"core\"` under `[shell_environment_policy]`",
-        "check": ENVIRONMENT_CHECK + " Codex can keep a helper running after you close it. After you remove a token or "
-                 "change this setting, run `codex app-server daemon restart`."},
+    **secrets.ADVICE,
     ("saved_approval", "prefix_rule", 2): {
         "what": "Keep this shortcut if you want matching commands to skip a prompt outside the sandbox. "
                 "To narrow it, add words to its `pattern`, for example `[\"git\", \"status\"]` instead of `[\"git\"]`. "
@@ -1311,21 +1294,13 @@ GAPS = {
         f"**Not checked: whether `{REQUIREMENTS_FILE}` allows the `{{label}}` MCP server.** "
         "The file uses a regex for this server, and stay-safe did not check it.",
         "Check with your administrator whether the regex allows this server's command or URL, then rerun stay-safe."),
-    ENV_GAP: (
-        "**Not checked: other fields under `[shell_environment_policy]`.** " + ENV_SCOPE,
-        "Review the other fields under `[shell_environment_policy]`, including any filters or added variables."),
+    **secrets.GAPS,
     MCP_LAUNCH_ENVIRONMENT: (
         "**Not checked: where `{label}` would run.** Its command is configured to run in a named "
         "environment. stay-safe did not check whether the environment exists or which machine "
         "would run the program.",
         "Look up `environment_id` under `[{label}]` in your config file. Check which machine "
         "that environment uses and what the program could access there."),
-    INLINE_HTTP_HEADERS: (
-        "**Not checked: inline values in `{label}.http_headers`.** stay-safe did not check these entries for credentials.",
-        HEADER_CHECK_HINT.replace("--check-header-credentials", "`--check-header-credentials`")),
-    UNKNOWN_HEADER: (
-        "**" + HEADER_REVIEW.replace("{label}", "`{label}`") + "** " + HEADER_REASON,
-        HEADER_ACTION.replace("env_http_headers", "`env_http_headers`")),
     INLINE_MCP_VALUES: (
         "**Not checked: inline values in `{label}`.** stay-safe did not check these entries for credentials.",
         "Review the entries for credentials in your own configuration file."),
@@ -1935,24 +1910,9 @@ def finding_words(risk, contexts):
                 if keys == ["sandbox_mode"] else "Set `network_access = false` under `[sandbox_workspace_write]`.")
         return ("A network instruction disagrees with your shell settings.", risk["explanation"],
                 "An agent can follow injected instructions and send data to an outside service.", f"*What to do:* {step}")
-    if risk["rule"] == "inline_bearer_token":
-        table = risk["entry"].split(":", 1)[1].removesuffix(".http_headers")
-        entries = risk["configured_evidence"][1:]
-        tokens = "bearer token" if len(entries) == 1 else "bearer tokens"
-        remove = f"Remove the `Authorization` entry ({entries[0]})"
-        move = "Put the token text after `Bearer `"
-        revoke = "Revoke the old token with the service and use a replacement."
-        if len(entries) > 1:
-            remove = f"Remove all the listed bearer entries ({', '.join(entries)})"
-            move = "Choose the token you intend to use and put its text after `Bearer `"
-            revoke = "Revoke each exposed token with the service and use a replacement."
-        return (f"Sharing this file would also share the {tokens} configured for `{keys[1]}`.",
-                "Anyone who gets a working token can use the access it grants.",
-                "An agent found an API token and used its access to delete production data.",
-                f"*What to do:* {move} in an environment variable such as `EXAMPLE_TOKEN`. "
-                f'{remove} and set `bearer_token_env_var = "EXAMPLE_TOKEN"` under `[{table}]`. '
-                "Future copies of this file will contain only the variable name for bearer authentication.\n\n"
-                f"**Already shared it?** Moving this value does not revoke the token or erase earlier copies. {revoke}")
+    if risk["rule"] == secrets.BEARER_TOKEN.id:
+        return secrets.bearer_finding(risk["entry"].split(":", 1)[1].removesuffix(".http_headers"), keys[1],
+                                      risk["configured_evidence"][1:])
     if risk["rule"] in TOOL_APPROVAL_RULES:
         source = risk["entry"].split(":", 1)[0]
         context = contexts.get(source, {})
@@ -1972,8 +1932,8 @@ def finding_words(risk, contexts):
         why = "Stay-safe did not check whether that environment exists or where the program runs. " + PROGRAM
     if risk["rule"] == "configured_program" and HELPER_REQUEST in risk["configured_evidence"]:
         why += " The configured header helper requests extra host variables."
-    if risk["rule"] == "environment_inheritance" and "inherit: all (explicit)" in risk["configured_evidence"]:
-        headline = "Your config tells Codex to pass environment variables to the commands it runs."
+    if risk["rule"] == secrets.INHERITANCE.id and "inherit: all (explicit)" in risk["configured_evidence"]:
+        headline = secrets.INHERITED_BY_SETTING
     if "scope_note" in risk:
         why += " " + risk["scope_note"]
     if "branch_note" in risk:
@@ -2547,7 +2507,7 @@ OVERVIEW_LABELS = {
     "auto_mode_plugin_installs": "Install plugins",
     "global_instructions_writable": "Rewrite global instructions",
     "auto_mode_peer_messages": "Messages from other sessions",
-    "environment_inheritance": "Inherited environment variables",
+    **secrets.OVERVIEW_LABELS,
     CLAUDE_STARTUP.id: "Bypass mode reported before the scan",
     CLAUDE_RELEASE_ADVISORY.id: "Launcher points to an affected release",
     ACCEPT_EDITS.id: "Accept edits",
@@ -2656,8 +2616,8 @@ def change_description(risk, name):
         return "Keep backups outside writable folders"
     if rule == CODEX_AI_APPROVAL_REVIEWER.id:
         return "Review approval requests yourself"
-    if rule == "environment_inheritance":
-        return "Limit inherited environment variables"
+    if rule in secrets.CHANGE_LABELS:
+        return secrets.CHANGE_LABELS[rule]
     if rule == "network_access" and name == "sandbox_workspace_write.network_access":
         return "Restrict workspace network access"
     if rule == "configured_program":

@@ -1,3 +1,4 @@
+from .claims.secrets import ENV_SCRUB, reaches_programs
 from . import approval_decision as answers, claude, claude_asks, disclosure
 from .claude_report_context import LOCAL_GAPS
 from .claude_report_permissions import classifies_all_shell
@@ -316,13 +317,13 @@ def database_client(report, risk, readers, scopes, resolution, files, unread, sk
     if not routes:
         return
     address = env["DATABASE_URL"]
-    scrub = next((values[claude.ENV_SCRUB] for values in envs if claude.ENV_SCRUB in values), "0")
-    inherited = (env is readers[source].web_settings.get("env") and scrub != "1"
+    scrub = next((values[ENV_SCRUB] for values in envs if ENV_SCRUB in values), "0")
+    inherited = (env is readers[source].web_settings.get("env") and reaches_programs("DATABASE_URL", scrub == "1")
                  and isinstance(address, str) and bool(address.strip()))
     uncertain = report["_settings_that_may_not_load"]
     gap = (snapshot is None and (unread or skipped)) or sharing_gaps(
         readers, scopes, snapshot, layers, False, resolution, (), uncertain)
-    if not inherited and readers[source].web_settings["env"].get(claude.ENV_SCRUB) != "1":
+    if not inherited and readers[source].web_settings["env"].get(ENV_SCRUB) != "1":
         risk["_opening"] = "Check which value commands receive. Other settings can override this file."
         risk["explanation"] = f"{risk['_title']} {risk['_opening']}"
     if not inherited or source in uncertain:

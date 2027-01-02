@@ -10,6 +10,8 @@ import unicodedata
 from . import approval_decision
 from . import provenance as inventory
 from . import codex_permissions, financial_services, mcp_read_only, selected_file, toml
+from .claims.secrets import (BEARER_TOKEN, DEFAULT_INHERIT, ENV_FILTER, ENV_GAP, ENV_SET, INHERITANCE, INLINE_HTTP_HEADERS,
+                             UNKNOWN_HEADER, codex_commands_inherit, sort_headers)
 from .rules import (CODEX_AI_APPROVAL_REVIEWER, KUBERNETES_MCP, MODEL_GATEWAY,
                     PROFILE_CREDENTIAL_READS, SOCKETS, WORKSPACE_WRITES)
 
@@ -63,14 +65,6 @@ FIXED_PROVIDER_ENDPOINTS = {"openai", "ollama", "lmstudio"}
 BUILTIN_PROVIDERS = FIXED_PROVIDER_ENDPOINTS | BEDROCK_PROVIDERS | {"gcp"}
 BUILTIN_AUTH_NAMES = {"OpenAI", "Amazon Bedrock", "Amazon Bedrock Runtime", "Google Cloud Vertex AI"}
 INLINE_MCP_VALUES = "{label} contains inline values. Check the entries for credentials."
-HEADER_CHECK_HINT = "Run the same command with --check-header-credentials to check these entries on your computer."
-INLINE_HTTP_HEADERS = "{label}.http_headers contains inline values. " + HEADER_CHECK_HINT
-HEADER_REVIEW = "Before sharing this file, check entry {position} under {label}."
-HEADER_REASON = "If the service gave you that value as a password or API key, someone with the file could use it."
-HEADER_ACTION = ("Move that credential to an environment variable and use env_http_headers to point the same header "
-                 "to that variable. If it only sets a preference, such as language or response format, leave it as it is.")
-UNKNOWN_HEADER = " ".join((HEADER_REVIEW, HEADER_REASON, HEADER_ACTION))
-BEARER = re.compile(r"Bearer +[a-zA-Z0-9._~+/-]+=*", re.ASCII | re.IGNORECASE)
 MCP_LAUNCH_ENVIRONMENT = ("{label} selects a named environment to run its program. stay-safe did not check whether "
                           "the environment exists or which machine would run the program.")
 INVALID_TOOL_FILTER = "MCP server {label} has an invalid tool list. Tool availability is unknown."
@@ -356,13 +350,8 @@ def unresolved_home_alias(target, home):
 
 IGNORED_PROJECT_KEYS = "Codex ignores these project settings: "
 PROJECT_INHERIT_UNSET = "inherit: unset in this project file (effective value unknown)"
-ENV_SET = ('Commands Codex runs can receive the values under [shell_environment_policy.set], '
-           'even with inherit = "core".')
-ENV_FILTER = "Keep logins out of it. The include_only filter can remove values."
 DOWNLOADS = "Downloads is marked trusted in projects."
 DOWNLOADS_EDIT = "Remove that entry from projects if you open other people's files there."
-ENV_GAP = ("stay-safe doesn't read the other fields under [shell_environment_policy], so it can't tell "
-           "which variables commands receive.")
 APPS_SERVER_OFF = "disabled by mcp_servers.codex_apps.enabled = false"
 APPS_APPROVAL = "app tool approval comes from [apps]"
 APPS_LAUNCH_GAP = ("mcp_servers.codex_apps configures a program that Codex sessions ignore. "
@@ -669,7 +658,7 @@ class Reader:
             self.gap(ENV_GAP)
             if configured:
                 self.gap_notes[f"{self.source}: {ENV_GAP}"] = f"{ENV_SET} {ENV_FILTER}"
-        inherit = policy.get("inherit", None if self.project_only_config else "all")
+        inherit = policy.get("inherit", None if self.project_only_config else DEFAULT_INHERIT)
         ignore = policy.get("ignore_default_excludes", True)
         inherit_valid = inherit is None or (isinstance(inherit, str) and inherit in {"all", "core", "none"})
         ignore_valid = type(ignore) is bool
@@ -686,7 +675,7 @@ class Reader:
         if unchecked:
             observations.append("final environment not checked")
         self.add([label], "permission", observations,
-                 {"environment_inheritance": inherit == "all", "unchecked_environment_fields": unchecked})
+                 {INHERITANCE.id: codex_commands_inherit(inherit), "unchecked_environment_fields": unchecked})
 
     def tool_approval(self, mode, applies, label, report_invalid=True):
         default = mode is None
@@ -757,14 +746,12 @@ class Reader:
             self.gap(INLINE_HTTP_HEADERS.format(label=config_name(parts)))
             return
         field = parts + ["http_headers"]
-        bearer_entries = []
-        for position, (key, value) in enumerate(values.items(), 1):
-            if key.lower() == "authorization" and BEARER.fullmatch(value):
-                bearer_entries.append(f"entry {position}")
-            elif key.lower() != "accept" or value != "application/json":
-                self.gap(UNKNOWN_HEADER.format(position=position, label=config_name(field)))
-        if bearer_entries:
-            self.add(field, "HTTP headers", ["literal bearer credentials", *bearer_entries], {"inline_bearer_token": True})
+        bearer, unknown = sort_headers(values)
+        for position in unknown:
+            self.gap(UNKNOWN_HEADER.format(position=position, label=config_name(field)))
+        if bearer:
+            self.add(field, "HTTP headers", ["literal bearer credentials", *(f"entry {position}" for position in bearer)],
+                     {BEARER_TOKEN.id: True})
 
     def helper_request(self, server, name, position):
         names = server.get("http_headers_helper_env_vars", [])

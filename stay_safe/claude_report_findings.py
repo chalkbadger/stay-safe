@@ -7,8 +7,9 @@ from .claude import (
 )
 from .claude_skills import UPSTREAM as FORKED_SKILL_REPORT
 from .project_launches import GEMINI_SIGNATURE_HISTORY
+from .claims.secrets import CREDENTIALS, claude_change
 from .rules import (
-    ACCEPT_EDITS, ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP, CREDENTIALS,
+    ACCEPT_EDITS, ALLOWED_DOMAINS, BACKGROUND_BYPASS, BROAD_WRITES, CLAUDE_RELEASE_ADVISORY, CLAUDE_STARTUP,
     DELETES, EXCLUDED_COMMANDS, EXTERNAL_IMPORT,
     FALLBACK, FORKED_SKILL_HOOKS, GLOBAL_INSTRUCTIONS, HIDDEN_INSTRUCTION, HOSTS, INSTRUCTED_DATABASE, INSTRUCTED_DELETES,
     CONFIRMATION_INSTRUCTION_RULES, INSTRUCTED_CONFIRMATION, INSTRUCTED_EDITS, INSTRUCTED_ENV_READS, INSTRUCTED_NETWORK, INSTRUCTED_PUSHES, KUBERNETES_MCP,
@@ -372,9 +373,7 @@ def finding(risk, path, number, details=None, source_scope=None, cloud=False, ho
         check = ("*Check:* Unchecked in managed policy and `--settings`: "
                  "`strictAllowlist` and `allowManagedDomainsOnly`.")
     elif rule == CREDENTIALS.id:
-        change = f"*Change it:* Edit `env` in {path}. Keep the entries you still need."
-        check = (f"*Check:* Look at the names under `env` in {path}. Other settings files, managed settings and your "
-                 "shell can also set variables; this finding covers only this file.")
+        change, check = claude_change(path)
     elif rule in (SOCKETS.id, UNIX_SOCKET.id):
         change = f"*Change it:* Edit `sandbox.network` in {path}. Keep any other entries."
         check = (f"*Check:* Look at `allowUnixSockets` and `allowAllUnixSockets` under `sandbox.network` in {path}, "

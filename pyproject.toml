@@ -20,7 +20,7 @@ stay-safe = "stay_safe.cli:main"
 stay-safe-block = "stay_safe_block:main"
 
 [tool.setuptools]
-packages = ["stay_safe", "stay_safe._tomli", "stay_safe_block"]
+packages = ["stay_safe", "stay_safe.claims", "stay_safe._tomli", "stay_safe_block"]
 package-dir = {stay_safe_block = "plugins/stay-safe/stay_safe_block"}
 
 [tool.setuptools.package-data]
