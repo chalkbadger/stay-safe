@@ -977,8 +977,6 @@ def inspect(paths, *, discovered=False, gaps=(), scopes=(), discovered_files=Non
             for identifier in (risk["entry"], *risk["related_entries"]):
                 grant = by_id[identifier]
                 tool, *locations = grant["observations"]
-                if tool == "tool: Read":
-                    risk.setdefault("_credential_reads", []).extend(locations)
                 lines.append(saved_approvals.file_coverage(identifier, tool.removeprefix("tool: "), series(locations, " and "),
                                                            grant["facts"]["write_version"] and DOTTED % AUTO_ELIGIBLE))
             risk["title"] = risk["explanation"]
