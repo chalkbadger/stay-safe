@@ -2,7 +2,7 @@ import json
 from unittest import skipUnless
 
 from tests.claude_launcher_support import NATIVE_PLATFORM, NativeLauncherFixture
-from tests.support import ConfigCase, section
+from tests.support import ConfigCase, section, SUBAGENT_NOTIFICATION
 
 RULE = "claude_code_release_advisory"
 COVERAGE_NOTE = "Unknown version. Skipped GHSA-5j29-h97v-84ch (fixed in 2.1.129)."
@@ -103,7 +103,7 @@ class ClaudeLauncherTests(ConfigCase):
         report, = json.loads(sarif.stdout)["runs"]
         self.assertEqual(report["properties"]["launcherVersionNote"], COVERAGE_NOTE)
         invocation, = report["invocations"]
-        self.assertEqual(invocation["toolExecutionNotifications"], [])
+        self.assertEqual(invocation["toolExecutionNotifications"], [SUBAGENT_NOTIFICATION])
         self.assertTrue(invocation["executionSuccessful"])
 
     # Why: #1495, #1142

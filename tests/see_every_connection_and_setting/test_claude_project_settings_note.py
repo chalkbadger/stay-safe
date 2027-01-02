@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 from tests.startup_config import StartupConfigCase
-from tests.support import copy_checkout, fixture_pythonpath, section, hang_guard
+from tests.support import copy_checkout, fixture_pythonpath, section, hang_guard, SUBAGENT_NOTIFICATION
 
 
 FORMATS = ("markdown", "plain", "html", "json", "sarif")
@@ -70,8 +70,11 @@ class ClaudeProjectSettingsNoteTests(StartupConfigCase):
                         invocation, = report["invocations"]
                         self.assertEqual(invocation["executionSuccessful"], status == 0)
                         self.assertEqual([risk["ruleId"] for risk in report["results"]], rules)
-                        self.assertEqual([note["level"] for note in invocation["toolExecutionNotifications"]
-                                          if note["message"]["text"] != NOTE], ["warning"] if status else [])
+                        notifications = invocation["toolExecutionNotifications"]
+                        self.assertEqual(notifications.count(SUBAGENT_NOTIFICATION), 1)
+                        self.assertEqual([note["level"] for note in notifications
+                                          if note["message"]["text"] != NOTE and note != SUBAGENT_NOTIFICATION],
+                                         ["warning"] if status else [])
                         self.assertIn({"level": "note", "message": {"text": NOTE}},
                                       invocation["toolExecutionNotifications"])
                     else:

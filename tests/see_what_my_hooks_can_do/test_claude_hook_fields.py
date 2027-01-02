@@ -1,6 +1,6 @@
 import json
 
-from tests.support import ConfigCase, agent_home, run_home, hang_guard
+from tests.support import ConfigCase, agent_home, run_home, hang_guard, SUBAGENT_LAUNCH
 
 SKIPPED = "Claude Code skipped such a hook in our test"
 TESTED = ("In our test, Claude Code skipped a command or HTTP hook with such a value; stay-safe can't tell "
@@ -311,7 +311,7 @@ class ClaudeHookFieldTests(ConfigCase):
                 markdown = self.markdown(f"none-{event}", hooks)
                 self.assertIn("Claude Code documents no matcher for this event", markdown)
                 self.assertIn("Remove `matcher`, because Claude Code documents none for this event.", markdown)
-                self.assertNotIn("tool calls", markdown)
+                self.assertNotIn("tool calls", markdown.replace(SUBAGENT_LAUNCH, "", 1))
                 details = markdown.split("## Claude Code findings", 1)[1]
                 findings_and_gaps, _, setup = details.partition("\n## Claude Code setup\n")
                 self.assertNotIn("Bash", findings_and_gaps)

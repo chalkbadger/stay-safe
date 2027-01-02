@@ -68,6 +68,7 @@ stay-safe checked every Claude Code setting it supports in the files it read.
 - Allow rule 2: `Bash`, starts with `python3`
 - Allow rule 3: `Bash`, starts with `git push`
 - Sandbox: off (Claude Code's default)
+- One request can launch many subagents without asking. Add `Agent` to `permissions.ask` to request approval for Agent tool calls.
 
 ## Claude Code sources
 
