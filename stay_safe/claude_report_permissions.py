@@ -1171,13 +1171,11 @@ def subagent_launch_notes(readers, scopes, resolution, discovered):
         layers, _, blocks = permission_layers(readers, scopes, resolution, snapshot)
         if any(tool in blocks for tool in claude.AGENT_TOOLS):
             continue
-        for scope, data in reversed(layers):
+        for _, data in reversed(layers):
             permissions = table(data.get("permissions"))
             if "defaultMode" not in permissions:
                 continue
             mode = permissions["defaultMode"]
-            if scope == "project" and mode in ("auto", "bypassPermissions"):
-                continue
             if mode in ("default", "manual", "acceptEdits"):
                 source = next(key for key, reader in readers.items() if reader.web_settings is data)
                 note = ("One request can launch many subagents without asking. "
