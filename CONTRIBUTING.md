@@ -91,6 +91,8 @@ bullet does not count.
 For a change that only moves code, add `--require-same-reports`. It fails when the first screen,
 Markdown, JSON, SARIF or an exit status changes on any fixture. First check that a fixture shows each
 finding you are moving. Add missing ones to `tests/report_comparison_fixtures`, which only this comparison reads.
+Store a sample project as one `.project` file that lists each file's name and lines, with hidden characters escaped.
+The comparison writes the real files only in a temporary folder, so agents working here don't load them.
 
 After the first claim moves ([#1513](https://github.com/chalkbadger/stay-safe/issues/1513)), the comparison also fails
 when a pull request adds a rule to `stay_safe/rules.py`. Define it in its claim's module.

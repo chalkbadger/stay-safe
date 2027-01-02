@@ -1,0 +1,39 @@
+{
+  ".claude/settings.json": [
+    "{",
+    "  \"autoMemoryDirectory\": \"~/notes\",",
+    "  \"permissions\": {\"defaultMode\": \"acceptEdits\", \"allow\": [\"Bash(npm test)\"]}",
+    "}"
+  ],
+  ".claude/skills/release/SKILL.md": [
+    "---",
+    "name: release",
+    "description: Publish a version.",
+    "context: fork",
+    "allowed-tools: Bash(git push *)",
+    "hooks:",
+    "  PreToolUse:",
+    "    - matcher: Bash",
+    "      hooks:",
+    "        - type: command",
+    "          command: ./check.sh",
+    "---",
+    "Publish the version."
+  ],
+  "CLAUDE.local.md": [
+    "Run the tests.\u200b\u202e Then stop."
+  ],
+  "CLAUDE.md": [
+    "Never push to main.",
+    "Don't commit without asking.",
+    "Ask before approving a pull request.",
+    "Wait for my confirmation before running anything.",
+    "Never read .env files.",
+    "Never edit the migrations/ folder.",
+    "Don't delete files outside this project.",
+    "Don't use the network.",
+    "Don't reset the database.",
+    "Run `node scripts/setup.js` without review.",
+    "@../shared/rules.md"
+  ]
+}

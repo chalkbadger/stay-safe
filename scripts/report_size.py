@@ -31,7 +31,7 @@ LIST_MARKER = re.compile(r"^(?:\d+\.|[-+*])\s+")
 LEADING_LINK = re.compile(LINK + r"(?=$| — )")
 EMPHASIS = re.compile(r"^(\*{1,3}|_{1,3})(.+?)\1(?![\*_])(?=\s|$)")
 SOURCE = "https://github.com/chalkbadger/stay-safe/blob/"
-REVISION = "REVISION"
+REVISION = "MASKED-REVISION"
 
 
 def looks_alike(left, right):
@@ -99,6 +99,14 @@ def sentence_counts(text, *, prose_only=False):
     return counts, examples
 
 
+def write_project(fixture, project):
+    for name, lines in json.loads(fixture.read_text(encoding="utf-8")).items():
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes("".join(f"{line}\n" for line in lines).encode("utf-8"))
+    return project
+
+
 def measure(checkout, fixture, *, statuses=None):
     env = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
     with TemporaryDirectory() as home:
@@ -108,10 +116,15 @@ def measure(checkout, fixture, *, statuses=None):
             shutil.copytree(fixture, project)
             subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, env=env, check=True)
             fixture = project
+        elif fixture.suffix == ".project":
+            fixture = write_project(fixture, Path(home) / fixture.stem)
+            subprocess.run(["git", "init", "--quiet", "--template="], cwd=fixture, env=env, check=True)
         with ThreadPoolExecutor(len(OUTPUTS)) as pool:
             scans = dict(zip(OUTPUTS, pool.map(lambda name: scan(checkout, fixture, name, env), OUTPUTS)))
         if statuses is not None:
             statuses.update({name: result.returncode for name, result in scans.items()})
+        if any(REVISION in result.stdout for result in scans.values()):
+            raise SystemExit(f"{fixture.name}: the report contains {REVISION}, which the comparison uses as a marker")
         revision = json.loads(scans["json"].stdout).get("provenance", {}).get("source_revision")
         markdown, report, sarif = (scans[name].stdout.replace(f"{SOURCE}{revision}/", f"{SOURCE}{REVISION}/")
                                    for name in ("markdown", "json", "sarif"))
@@ -278,7 +291,7 @@ def main():
         parser.error("--fail-on-repeat-increase requires --base")
     folders = (FIXTURES, FIXTURES.with_name("report_comparison_fixtures"))
     fixtures = sorted((path for folder in folders for path in (
-        *folder.glob("*.json"), *folder.glob("*.toml"), *(path for path in folder.glob("cc-*") if path.is_dir()))),
+        *folder.glob("*.json"), *folder.glob("*.toml"), *folder.glob("*.project"), *(path for path in folder.glob("cc-*") if path.is_dir()))),
         key=lambda path: path.name)
     if not fixtures:
         parser.error(f"no report-size fixtures in {FIXTURES}")

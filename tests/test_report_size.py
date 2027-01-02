@@ -143,7 +143,7 @@ class ReportSizeTests(unittest.TestCase):
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
             "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
-            "cc-http-hook-allowlist.json", "cc-instructions", "cc-multi-warning", "cc-pretool-hooks.json",
+            "cc-http-hook-allowlist.json", "cc-instructions.project", "cc-multi-warning", "cc-pretool-hooks.json",
             "cc-sandbox.json", "codex-default.toml", "codex-permissions.toml", "codex-profile.toml",
             "codex-tools.toml", "codex-ww.toml",
         ]
@@ -283,6 +283,7 @@ class ReportSizeTests(unittest.TestCase):
     # Why: #1284
     def test_comparison_counts_a_sentence_repeated_in_real_finding_titles(self):
         _, (markdown, _, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
+        markdown = markdown.replace(report_size.REVISION, "123abcd")
         sentence = "This is a classifier, not you, deciding what to stop."
         edited, count = re.subn(r"^(### Claude Code finding [12]\n\n\*\*.+?)(\*\*)",
                                 rf"\1 {sentence}\2", markdown, flags=re.MULTILINE)
@@ -438,6 +439,25 @@ class ReportSizeTests(unittest.TestCase):
         pin = f"See {report_size.SOURCE}{'c' * 40}/a.md"
         self.assertNotIn("No report text changed",
                          self.compare_reports(pin, pin.replace("c" * 40, "d" * 40), format_changes=formats))
+
+    # Why: #1513
+    def test_a_report_that_prints_the_revision_marker_stops_the_comparison(self):
+        for name in report_size.OUTPUTS:
+            text = json.dumps({"risks": [], "inspection_gaps": [], "note": report_size.REVISION})
+            with self.subTest(output=name), self.assertRaisesRegex(SystemExit, "uses as a marker"):
+                self.compare_reports("Same.", "Same.", format_changes={name: (text, text)})
+
+    # Why: #1513
+    def test_a_project_fixture_is_written_with_its_real_names_and_characters(self):
+        with TemporaryDirectory() as directory:
+            fixture = ROOT / "tests" / "report_comparison_fixtures" / "cc-instructions.project"
+            project = report_size.write_project(fixture, Path(directory) / "project")
+            self.assertEqual((project / "CLAUDE.local.md").read_bytes(),
+                             "Run the tests.\u200b\u202e Then stop.\n".encode("utf-8"))
+            self.assertTrue((project / ".claude" / "skills" / "release" / "SKILL.md").is_file())
+        _, (_, report, _, _) = report_size.measure(ROOT, fixture)
+        self.assertLessEqual({"hidden_instruction_text", "forked_skill_hooks", "unenforced_push_instruction"},
+                             {risk["rule"] for risk in report["risks"]})
 
     # Why: #1513
     def test_fixtures_in_both_folders_need_different_names(self):
