@@ -29,7 +29,7 @@ RUNS_WITHOUT_ASKING_IN_CLAUDE = Claim(
            "overview_lists_findings_first/test_saved_approvals.py::test_exports_keep_the_entry_for_each_approval_after_rendering_a_group",
            "see_what_claude_code_does_without_asking/test_claude_deny.py::test_a_whole_tool_bash_deny_leads_the_allowance_finding_with_the_block",
            "see_what_claude_code_does_without_asking/test_claude_deny.py::test_a_user_bash_deny_blocks_a_project_allowance",
-           "see_what_claude_code_does_without_asking/test_claude_deny.py::test_an_approval_beside_narrower_denies_says_to_check_the_overlap",
+           "see_what_claude_code_does_without_asking/test_claude_deny.py::test_scoped_deny_advice_leaves_narrow_allowance_overlap_unchecked",
            "see_what_claude_code_does_without_asking/test_claude_deny.py::test_empty_or_padded_bash_denies_leave_command_coverage_unchecked",
            "each_risk_shows_its_cause/test_claude_risks.py::test_git_allow_warnings_distinguish_prefixes_and_clear_on_rescan"))
 
