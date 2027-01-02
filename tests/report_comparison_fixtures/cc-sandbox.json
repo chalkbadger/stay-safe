@@ -1,0 +1,25 @@
+{
+  "env": {
+    "ANTHROPIC_API_KEY": "example-not-a-real-key",
+    "ANTHROPIC_BASE_URL": "https://gateway.example.test",
+    "CLAUDE_CODE_SHELL_PREFIX": "/opt/example/wrapper"
+  },
+  "permissions": {
+    "allow": [
+      "Read(~/.ssh/**)",
+      "mcp__notes__delete_note",
+      "mcp__computer-use__*",
+      "WebFetch"
+    ]
+  },
+  "remoteControlAtStartup": true,
+  "sandbox": {
+    "enabled": true,
+    "excludedCommands": ["docker *"],
+    "filesystem": {"allowWrite": ["~/"]},
+    "network": {
+      "allowUnixSockets": ["/var/run/docker.sock", "/tmp/example.sock"],
+      "allowedDomains": ["example.test"]
+    }
+  }
+}

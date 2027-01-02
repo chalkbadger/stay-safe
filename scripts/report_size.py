@@ -1,5 +1,7 @@
 import argparse
+import ast
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from itertools import combinations
 import json
@@ -15,6 +17,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "report_size_fixtures"
 AGENTS = {"cc": "claude", "codex": "codex"}
+SCREEN = "first screen"
+OUTPUTS = ("markdown", "json", "sarif", SCREEN)
 METRICS = (
     "Characters", "Findings", "Not checked items", "Repeated sentences",
     "Near-duplicate sentence pairs",
@@ -26,7 +30,8 @@ LINK = r"\[((?:`[^`]*`|[^\[\]`\n])*)\]\((?:[^()\n]|\([^()\n]*\))*\)"
 LIST_MARKER = re.compile(r"^(?:\d+\.|[-+*])\s+")
 LEADING_LINK = re.compile(LINK + r"(?=$| — )")
 EMPHASIS = re.compile(r"^(\*{1,3}|_{1,3})(.+?)\1(?![\*_])(?=\s|$)")
-SOURCE_REVISION = re.compile(r"(https://github\.com/chalkbadger/stay-safe/blob/)[0-9a-f]{7,40}/")
+SOURCE = "https://github.com/chalkbadger/stay-safe/blob/"
+REVISION = "MASKED-REVISION"
 
 
 def looks_alike(left, right):
@@ -44,8 +49,10 @@ def scan(checkout, fixture, output_format, env):
     else:
         command = [sys.executable, "-m", "stay_safe", "--config", str(fixture)]
         cwd = checkout
+        if agent == "codex":
+            command.append("--check-header-credentials")
     result = subprocess.run(
-        [*command, "--agent", agent, "--format", output_format],
+        [*command, "--agent", agent, *(() if output_format == SCREEN else ("--format", output_format))],
         cwd=cwd, env=env, capture_output=True, encoding="utf-8",
     )
     if result.returncode < 0 or not result.stdout.strip():
@@ -92,6 +99,14 @@ def sentence_counts(text, *, prose_only=False):
     return counts, examples
 
 
+def write_project(fixture, project):
+    for name, lines in json.loads(fixture.read_text(encoding="utf-8")).items():
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes("".join(f"{line}\n" for line in lines).encode("utf-8"))
+    return project
+
+
 def measure(checkout, fixture, *, statuses=None):
     env = {name: os.environ[name] for name in ("PATH", "SYSTEMROOT") if name in os.environ}
     with TemporaryDirectory() as home:
@@ -101,24 +116,34 @@ def measure(checkout, fixture, *, statuses=None):
             shutil.copytree(fixture, project)
             subprocess.run(["git", "init", "--quiet", "--template="], cwd=project, env=env, check=True)
             fixture = project
-        scans = {name: scan(checkout, fixture, name, env) for name in ("markdown", "json", "sarif")}
+        elif fixture.suffix == ".project":
+            fixture = write_project(fixture, Path(home) / fixture.stem)
+            subprocess.run(["git", "init", "--quiet", "--template="], cwd=fixture, env=env, check=True)
+        with ThreadPoolExecutor(len(OUTPUTS)) as pool:
+            scans = dict(zip(OUTPUTS, pool.map(lambda name: scan(checkout, fixture, name, env), OUTPUTS)))
         if statuses is not None:
             statuses.update({name: result.returncode for name, result in scans.items()})
-        markdown = scans["markdown"].stdout
-        report = json.loads(SOURCE_REVISION.sub(r"\1", scans["json"].stdout))
-        sarif = json.loads(SOURCE_REVISION.sub(r"\1", scans["sarif"].stdout))
-    markdown = re.sub(r"blob/[0-9a-f]{7,40}/", "blob/", markdown)
-    report.pop("provenance", None)
-    counts, _ = sentence_counts(markdown)
-    near_duplicate_counts, _ = sentence_counts(markdown, prose_only=True)
+        if any(REVISION in result.stdout for result in scans.values()):
+            raise SystemExit(f"{fixture.name}: the report contains {REVISION}, which the comparison uses as a marker")
+        revision = json.loads(scans["json"].stdout).get("provenance", {}).get("source_revision")
+        markdown, report, sarif = (scans[name].stdout.replace(f"{SOURCE}{revision}/", f"{SOURCE}{REVISION}/")
+                                   for name in ("markdown", "json", "sarif"))
+        report, sarif = json.loads(report), json.loads(sarif)
+    provenance = report.get("provenance", {})
+    for field in ("tool_revision", "rules_revision", "source_revision"):
+        if isinstance(provenance.get(field), str):
+            provenance[field] = re.sub(r"[0-9a-f]{64}|[0-9a-f]{40}", REVISION, provenance[field])
+    measured = markdown.replace(f"{SOURCE}{REVISION}/", SOURCE)
+    counts, _ = sentence_counts(measured)
+    near_duplicate_counts, _ = sentence_counts(measured, prose_only=True)
     metrics = (
-        len(markdown), len(report["risks"]), len(report["inspection_gaps"]),
+        len(measured), len(report["risks"]), len(report["inspection_gaps"]),
         sum(count - 1 for count in counts.values()),
         sum(looks_alike(left, right) for left, right in combinations(near_duplicate_counts, 2)),
     )
     markdown = re.sub(r"^Made by stay-safe `[0-9a-f]{7}`(?= · report format )",
-                      "Made by stay-safe", markdown, flags=re.MULTILINE)
-    return metrics, (markdown, report, sarif)
+                      f"Made by stay-safe `{REVISION}`", markdown, flags=re.MULTILINE)
+    return metrics, (markdown, report, sarif, scans[SCREEN].stdout)
 
 
 def measure_all(checkout, fixtures):
@@ -142,6 +167,18 @@ def bullets(checkout):
             if line.startswith("- ") and line[2:].strip()}
 
 
+def shared_rules(checkout):
+    path = checkout / "stay_safe" / "rules.py"
+    if not path.is_file():
+        return []
+    return [node.args[0].value for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Rule"]
+
+
+def allowed_shared_rules(checkout):
+    return set(shared_rules(checkout)) if (checkout / "stay_safe" / "claims").is_dir() else None
+
+
 def measure_base(ref, fixtures):
     revision = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"],
@@ -154,7 +191,7 @@ def measure_base(ref, fixtures):
             cwd=ROOT, check=True,
         )
         try:
-            return (*measure_all(checkout, fixtures), bullets(checkout))
+            return (*measure_all(checkout, fixtures), bullets(checkout), allowed_shared_rules(checkout))
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(checkout)],
                            cwd=ROOT, check=True)
@@ -203,28 +240,34 @@ def report_changes(base, head, *, base_risks=(), head_risks=()):
             yield f"- {status} `{rule}` · `{entry}`"
 
 
+def same(head, base):
+    return json.dumps(head) == json.dumps(base)
+
+
 def print_report_changes(base, head):
     print("\n**Exit statuses**\n")
-    for fixture, (_, _, _, statuses) in head.items():
-        previous = base[fixture][3]
+    for fixture, (*_, statuses) in head.items():
+        previous = base[fixture][-1]
         codes = [f"{name} exit status {old} to {statuses[name]}" if old != statuses[name]
                  else f"{name} exit status {old}" for name, old in previous.items()]
         print(f"- {fixture}: " + ", ".join(codes))
-    if head == base:
+    if same(head, base):
         print("\nNo report text changed on the fixtures.")
         return
-    for fixture, (markdown, report, sarif, _) in head.items():
-        base_markdown, base_report, base_sarif, _ = base[fixture]
+    for fixture, (markdown, report, sarif, screen, _) in head.items():
+        base_markdown, base_report, base_sarif, base_screen, _ = base[fixture]
         changes = []
         if markdown != base_markdown:
             changes.extend(report_changes(base_markdown, markdown,
                                           base_risks=base_report["risks"], head_risks=report["risks"]))
             if not changes:
                 changes.append("Report text changed.")
-        if report != base_report:
+        if not same(report, base_report):
             changes.append("- JSON output changed.")
-        if sarif != base_sarif:
+        if not same(sarif, base_sarif):
             changes.append("- SARIF output changed.")
+        if screen != base_screen:
+            changes.append("- First screen changed.")
         if changes:
             print(f"\n### {fixture}\n")
             print("\n".join(changes))
@@ -237,18 +280,26 @@ def main():
                         help="fail when any fixture has more repeated sentences than at --base")
     parser.add_argument("--require-release-note", action="store_true",
                         help="require a new bullet in release-notes/unreleased.md for report or exit status changes")
+    parser.add_argument("--require-same-reports", action="store_true",
+                        help="fail when any report, first screen or exit status differs from --base, as for a change that only moves code")
     args = parser.parse_args()
+    if args.require_same_reports and not args.base:
+        parser.error("--require-same-reports requires --base")
     if args.require_release_note and not args.base:
         parser.error("--require-release-note requires --base")
     if args.fail_on_repeat_increase and not args.base:
         parser.error("--fail-on-repeat-increase requires --base")
-    fixtures = sorted([*FIXTURES.glob("*.json"), *FIXTURES.glob("*.toml"),
-                       *(path for path in FIXTURES.glob("cc-*") if path.is_dir())])
+    folders = (FIXTURES, FIXTURES.with_name("report_comparison_fixtures"))
+    fixtures = sorted((path for folder in folders for path in (
+        *folder.glob("*.json"), *folder.glob("*.toml"), *folder.glob("*.project"), *(path for path in folder.glob("cc-*") if path.is_dir()))),
+        key=lambda path: path.name)
     if not fixtures:
         parser.error(f"no report-size fixtures in {FIXTURES}")
+    if repeated := [name for name, count in Counter(path.name for path in fixtures).items() if count > 1]:
+        parser.error(f"two fixtures share a name: {', '.join(repeated)}")
 
     head, head_reports = measure_all(ROOT, fixtures)
-    base, base_reports, notes = measure_base(args.base, fixtures) if args.base else (None, None, None)
+    base, base_reports, notes, allowed = measure_base(args.base, fixtures) if args.base else (None,) * 4
     headings = ["Fixture"]
     for metric in METRICS:
         headings.append(metric)
@@ -267,7 +318,11 @@ def main():
     if base_reports is not None:
         print_report_changes(base_reports, head_reports)
         failures = []
-        if args.require_release_note and head_reports != base_reports and not bullets(ROOT) - notes:
+        if allowed is not None and (added := sorted(set(shared_rules(ROOT)) - allowed)):
+            failures.append(f"Define new rules in their claim's module, not stay_safe/rules.py: {', '.join(added)}")
+        if args.require_same_reports and not same(head_reports, base_reports):
+            failures.append("Reports, first screens or exit statuses changed. See the changes above.")
+        if args.require_release_note and not same(head_reports, base_reports) and not bullets(ROOT) - notes:
             failures.append("Reports or exit statuses changed. Add a new bullet to release-notes/unreleased.md.")
         if args.fail_on_repeat_increase:
             repeats = METRICS.index("Repeated sentences")

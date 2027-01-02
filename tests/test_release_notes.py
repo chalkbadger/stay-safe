@@ -31,10 +31,10 @@ class ReleaseNoteTests(unittest.TestCase):
         def simulate(command, **kwargs):
             if command[0] != sys.executable:
                 return run(command, **kwargs)
-            output = command[-1]
+            output = command[-1] if "--format" in command else report_size.SCREEN
             head = kwargs["cwd"] == self.root
             text = "After" if head and changed == output else "Before"
-            if output != "markdown":
+            if output in ("json", "sarif"):
                 text = '{"risks": [], "inspection_gaps": [], "label": "' + text + '"}'
             return subprocess.CompletedProcess(command, 2 if head and output == status else 1, text)
 
@@ -55,7 +55,7 @@ class ReleaseNoteTests(unittest.TestCase):
     # Why: #1632
     def test_changed_format_needs_a_new_nonempty_bullet(self):
         self.notes.write_text("# Changed\n-   \n- Existing entry.  \n- Existing entry.\n", encoding="utf-8")
-        for name in ("markdown", "json", "sarif"):
+        for name in report_size.OUTPUTS:
             with self.subTest(format=name):
                 self.assertFalse(self.compare(changed=name)[0])
         self.notes.write_text("- Existing entry.\n- New entry.\n", encoding="utf-8")
@@ -63,11 +63,11 @@ class ReleaseNoteTests(unittest.TestCase):
 
     # Why: #1632
     def test_status_alone_needs_a_note_and_names_the_format_and_both_codes(self):
-        for name in ("markdown", "json", "sarif"):
+        for name in report_size.OUTPUTS:
             with self.subTest(format=name):
                 passed, table = self.compare(status=name)
                 self.assertFalse(passed)
-                codes = {"markdown": "1", "json": "1", "sarif": "1"}
+                codes = dict.fromkeys(report_size.OUTPUTS, "1")
                 codes[name] = "1 to 2"
                 expected = ", ".join(f"{fmt} exit status {code}" for fmt, code in codes.items())
                 self.assertIn(f"- cc-test.json: {expected}", table.splitlines())

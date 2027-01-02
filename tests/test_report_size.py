@@ -1,5 +1,5 @@
 from collections import Counter
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 import os
@@ -73,7 +73,7 @@ class ReportSizeTests(unittest.TestCase):
                 "computer_use", "startup_connection",
             ),
         }
-        _, (_, report, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-multi-warning")
+        _, (_, report, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-multi-warning")
         entries = {(risk["rule"], risk["entry"]): risk["explanation"] for risk in report["risks"]}
         emitted = {rule for rule, _ in entries}
         for reason in exempt:
@@ -94,7 +94,7 @@ class ReportSizeTests(unittest.TestCase):
         copies = {"cc-auto.json": (4, 2), "codex-ww.toml": (1, 2)}
 
         def scan(checkout, fixture, output_format, env):
-            if output_format == "markdown":
+            if output_format in ("markdown", report_size.SCREEN):
                 text = (sentence + "\n") * copies[fixture.name][checkout == ROOT]
             else:
                 text = '{"risks": [], "inspection_gaps": []}'
@@ -143,8 +143,9 @@ class ReportSizeTests(unittest.TestCase):
         self.assertTrue(script.is_file(), "The report-size command is missing")
         fixtures = [
             "cc-auto.json", "cc-bypass.json", "cc-default.json", "cc-discovery", "cc-hooks-mcp.json",
-            "cc-http-hook-allowlist.json", "cc-multi-warning", "cc-pretool-hooks.json",
-            "codex-default.toml", "codex-profile.toml", "codex-ww.toml",
+            "cc-http-hook-allowlist.json", "cc-instructions.project", "cc-multi-warning", "cc-pretool-hooks.json",
+            "cc-sandbox.json", "codex-default.toml", "codex-permissions.toml", "codex-profile.toml",
+            "codex-tools.toml", "codex-ww.toml",
         ]
         result = subprocess.run(
             [sys.executable, str(script)], cwd=ROOT,
@@ -154,21 +155,22 @@ class ReportSizeTests(unittest.TestCase):
         self.assertTrue(all(row[0] > 0 for row in values))
         self.assertGreater(values[0][1], 0)
 
-    def compare_reports(self, base, head, *, format_changes=None):
+    def compare_reports(self, base, head, *, format_changes=None, options=(), statuses=(0, 0)):
         formats = {"markdown": (base, head),
                    "json": ('{"risks": [], "inspection_gaps": []}',) * 2,
-                   "sarif": ('{"version": "2.1.0", "runs": []}',) * 2}
+                   "sarif": ('{"version": "2.1.0", "runs": []}',) * 2,
+                   report_size.SCREEN: ("The first screen.",) * 2}
         formats.update(format_changes or {})
 
         def scan(checkout, fixture, output_format, env):
             before, after = formats[output_format]
-            return subprocess.CompletedProcess([], 0, after if checkout == ROOT else before)
+            return subprocess.CompletedProcess([], statuses[checkout == ROOT], after if checkout == ROOT else before)
 
         with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as stdout:
             fixtures = Path(directory)
             (fixtures / "cc-auto.json").touch()
             with patch.object(report_size, "FIXTURES", fixtures), patch.object(report_size, "scan", scan):
-                with patch.object(sys, "argv", ["report_size.py", "--base", "HEAD"]):
+                with patch.object(sys, "argv", ["report_size.py", "--base", "HEAD", *options]):
                     report_size.main()
             return stdout.getvalue()
 
@@ -280,7 +282,8 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1284
     def test_comparison_counts_a_sentence_repeated_in_real_finding_titles(self):
-        _, (markdown, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
+        _, (markdown, _, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-auto.json")
+        markdown = markdown.replace(report_size.REVISION, "123abcd")
         sentence = "This is a classifier, not you, deciding what to stop."
         edited, count = re.subn(r"^(### Claude Code finding [12]\n\n\*\*.+?)(\*\*)",
                                 rf"\1 {sentence}\2", markdown, flags=re.MULTILINE)
@@ -311,7 +314,7 @@ class ReportSizeTests(unittest.TestCase):
 
     # Why: #1301
     def test_discovery_fixture_measures_cloud_thread_note_and_missing_hook_script(self):
-        _, (markdown, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery")
+        _, (markdown, _, _, _) = report_size.measure(ROOT, report_size.FIXTURES / "cc-discovery")
         self.assertIn("Cloud threads in projects skip this file's hooks and permission rules.", markdown)
         self.assertIn("The script file this hook runs is missing", markdown)
 
@@ -371,6 +374,129 @@ class ReportSizeTests(unittest.TestCase):
                 output = self.compare_reports(markdown, markdown, format_changes={name.lower(): (base, head)})
                 self.assertEqual(output.splitlines()[-3:], ["### cc-auto.json", "", f"- {name} output changed."])
                 self.assertNotIn("No report text changed", output)
+
+    # Why: #1513
+    def test_a_first_screen_change_is_named_even_when_the_full_reports_match(self):
+        output = self.compare_reports("The report.", "The report.",
+                                      format_changes={report_size.SCREEN: ("1. Share code", "1. Publish code")})
+        self.assertEqual(output.splitlines()[-3:], ["### cc-auto.json", "", "- First screen changed."])
+        self.assertNotIn("No report text changed", output)
+
+    # Why: #1513
+    def test_a_code_move_fails_when_any_output_changes(self):
+        same = "--require-same-reports"
+        self.assertIn("No report text changed", self.compare_reports("Same.", "Same.", options=[same]))
+        empty = '{"risks": [], "inspection_gaps": []}'
+        changed = empty[:-1] + ', "label": "After"}'
+        cases = {"markdown": ("Before.", "After."), "json": (empty, changed), "sarif": (empty, changed),
+                 report_size.SCREEN: ("Before.", "After.")}
+        self.assertEqual(set(cases), set(report_size.OUTPUTS))
+        for name, change in cases.items():
+            with self.subTest(output=name), self.assertRaisesRegex(SystemExit, "first screens or exit statuses changed"):
+                self.compare_reports("Same.", "Same.", format_changes={name: change}, options=[same])
+        with self.assertRaisesRegex(SystemExit, "first screens or exit statuses changed"):
+            self.compare_reports("Same.", "Same.", options=[same], statuses=(0, 2))
+
+    # Why: #1513
+    def test_only_code_fingerprints_are_left_out_of_the_provenance_comparison(self):
+        def report(**changes):
+            return json.dumps({"risks": [], "inspection_gaps": [], "provenance": {
+                "tool_revision": "sha256:" + "a" * 64, "rules_revision": "sha256:" + "a" * 64,
+                "source_revision": "a" * 40, "source_status": "checkout commit",
+                "local_modifications": "not checked", **changes}})
+
+        moved = report(tool_revision="sha256:" + "b" * 64, rules_revision="sha256:" + "b" * 64, source_revision="b" * 40)
+        self.assertIn("No report text changed", self.compare_reports(
+            "Same.", "Same.", format_changes={"json": (report(), moved)}))
+        for change in ({"local_modifications": "checked"}, {"source_status": "revision unknown"},
+                       {"tool_revision": None}, {"rules_revision": ""}, {"source_revision": None}):
+            with self.subTest(change=change):
+                self.assertIn("- JSON output changed.", self.compare_reports(
+                    "Same.", "Same.", format_changes={"json": (report(), report(**change))}))
+
+    # Why: #1513
+    def test_a_boolean_changed_to_a_number_counts_as_a_change(self):
+        for name in ("json", "sarif"):
+            before, after = (f'{{"risks": [], "inspection_gaps": [], "complete": {value}}}' for value in ("true", "1"))
+            with self.subTest(output=name), self.assertRaisesRegex(SystemExit, "first screens or exit statuses changed"):
+                self.compare_reports("Same.", "Same.", format_changes={name: (before, after)},
+                                     options=["--require-same-reports"])
+
+    # Why: #1513
+    def test_only_links_to_the_scanned_revision_match_across_revisions(self):
+        old, new = "a" * 40, "b" * 40
+        formats = {"json": tuple(json.dumps({"risks": [], "inspection_gaps": [], "provenance": {"source_revision": revision}})
+                                 for revision in (old, new))}
+        cases = ((report_size.SOURCE, True), ("https://github.com/example/docs/blob/", False), ("blob/", False))
+        for prefix, matches in cases:
+            with self.subTest(prefix=prefix):
+                output = self.compare_reports(f"See {prefix}{old}/a.md", f"See {prefix}{new}/a.md", format_changes=formats)
+                self.assertEqual("No report text changed" in output, matches)
+        for before, after in ((f"See {report_size.SOURCE}{old}/a.md", f"See {report_size.SOURCE}a.md"),
+                              ("Made by stay-safe `123abcd` · report format 3", "Made by stay-safe · report format 3")):
+            with self.subTest(lost=before):
+                self.assertNotIn("No report text changed", self.compare_reports(before, after, format_changes=formats))
+        pin = f"See {report_size.SOURCE}{'c' * 40}/a.md"
+        self.assertNotIn("No report text changed",
+                         self.compare_reports(pin, pin.replace("c" * 40, "d" * 40), format_changes=formats))
+
+    # Why: #1513
+    def test_a_report_that_prints_the_revision_marker_stops_the_comparison(self):
+        for name in report_size.OUTPUTS:
+            text = json.dumps({"risks": [], "inspection_gaps": [], "note": report_size.REVISION})
+            with self.subTest(output=name), self.assertRaisesRegex(SystemExit, "uses as a marker"):
+                self.compare_reports("Same.", "Same.", format_changes={name: (text, text)})
+
+    # Why: #1513
+    def test_a_project_fixture_is_written_with_its_real_names_and_characters(self):
+        with TemporaryDirectory() as directory:
+            fixture = ROOT / "tests" / "report_comparison_fixtures" / "cc-instructions.project"
+            project = report_size.write_project(fixture, Path(directory) / "project")
+            self.assertEqual((project / "CLAUDE.local.md").read_bytes(),
+                             "Run the tests.\u200b\u202e Then stop.\n".encode("utf-8"))
+            self.assertTrue((project / ".claude" / "skills" / "release" / "SKILL.md").is_file())
+        _, (_, report, _, _) = report_size.measure(ROOT, fixture)
+        self.assertLessEqual({"hidden_instruction_text", "forked_skill_hooks", "unenforced_push_instruction"},
+                             {risk["rule"] for risk in report["risks"]})
+
+    # Why: #1513
+    def test_fixtures_in_both_folders_need_different_names(self):
+        with TemporaryDirectory() as directory:
+            folders = [Path(directory) / name for name in ("fixtures", "report_comparison_fixtures")]
+            for folder in folders:
+                folder.mkdir()
+                (folder / "cc-auto.json").touch()
+            with patch.object(report_size, "FIXTURES", folders[0]), patch.object(sys, "argv", ["report_size.py"]), \
+                    redirect_stderr(StringIO()) as errors, self.assertRaises(SystemExit):
+                report_size.main()
+            self.assertIn("two fixtures share a name: cc-auto.json", errors.getvalue())
+
+    # Why: #1513
+    def test_shared_rules_can_only_shrink_after_the_first_claim_moves(self):
+        with TemporaryDirectory() as directory:
+            checkout = Path(directory)
+            (checkout / "stay_safe").mkdir()
+            source = 'RULES = (Rule("first", "", ()), Rule("second", "", ()))'
+            (checkout / "stay_safe" / "rules.py").write_text(source, encoding="utf-8")
+            self.assertIsNone(report_size.allowed_shared_rules(checkout))
+            (checkout / "stay_safe" / "claims").mkdir()
+            self.assertEqual(report_size.allowed_shared_rules(checkout), {"first", "second"})
+        current = report_size.shared_rules(ROOT)
+        with patch.object(report_size, "allowed_shared_rules", return_value={*current, "already_moved"}):
+            self.compare_reports("Same.", "Same.")
+        with patch.object(report_size, "allowed_shared_rules", return_value=set(current[1:])), \
+                self.assertRaisesRegex(SystemExit, f"not stay_safe/rules.py: {current[0]}$"):
+            self.compare_reports("Same.", "Same.")
+
+    # Why: #1513
+    def test_fixtures_show_each_secret_finding(self):
+        expected = {"cc-sandbox.json": {"environment_credentials"},
+                    "codex-tools.toml": {"environment_inheritance", "inline_bearer_token"}}
+        for name, rules in expected.items():
+            with self.subTest(fixture=name):
+                _, (_, report, _, screen) = report_size.measure(ROOT, ROOT / "tests" / "report_comparison_fixtures" / name)
+                self.assertLessEqual(rules, {risk["rule"] for risk in report["risks"]})
+                self.assertIn("See it all:", screen)
 
     # Why: #1301
     def test_wrapped_titles_count_as_repeats_in_the_table_and_change_details(self):
