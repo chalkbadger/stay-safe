@@ -427,6 +427,11 @@ class HelperDecisionTests(ConfigCase):
     # Why: #2011
     def test_discovery_uses_the_highest_mode_and_rules_from_applicable_files(self):
         for user, project, local, expected in (
+            ({"defaultMode": "manual"}, {}, {}, ["settings-1"]),
+            ({"defaultMode": "manual"}, {"defaultMode": "auto"}, {}, []),
+            ({"defaultMode": "manual"}, {}, {"defaultMode": "auto"}, []),
+            ({"defaultMode": "manual"}, {"defaultMode": "bypassPermissions"}, {}, []),
+            ({"defaultMode": "manual"}, {}, {"defaultMode": "bypassPermissions"}, []),
             ({"defaultMode": "plan"}, {"defaultMode": "acceptEdits"}, {}, ["settings-2"]),
             ({"defaultMode": "default"}, {"defaultMode": "plan"}, {}, []),
             ({}, {"defaultMode": "plan"}, {"defaultMode": "manual"}, ["settings-3"]),
