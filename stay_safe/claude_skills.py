@@ -321,8 +321,8 @@ def command_warning(commands, readers, scopes, resolution, risks, files, grants=
     if approvals_count(resolution and resolution.lock_source(claude.MANAGED_PERMISSION_RULES)):
         shell = {path for path, rules in grants if any(
             claude.RULE.fullmatch(rule)[1] in ("Bash", "PowerShell") and not claude.dropped_code(rule, auto) for rule in rules)}
-        for path, lines, _ in commands:
-            own += runs_by_its_own_approval(path, lines, path in shell, stops, claude.bash_matches)
+        for path, lines, bash in commands:
+            own += runs_by_its_own_approval(path, lines, path in shell, stops if bash else (), claude.bash_matches)
     return own
 
 

@@ -63,18 +63,19 @@ RUNS_ON_LOAD = Claim(
     what_we_look_for="A command between backticks after an exclamation mark in a skill's text (LOAD_COMMAND), including "
                      "inside examples and code blocks, or in a fenced block opened with `!`. One of your Bash allow rules "
                      "covers it, or the same skill's `allowed-tools` approve any Bash or PowerShell command, which "
-                     "gives the OWN_LOAD warning. A skill whose load command isn't approved stops, so the two aren't compared.",
+                     "gives the OWN_LOAD warning without comparing the two.",
     why_we_believe_it="Claude Code's docs say these commands run when a skill loads, linked under Skill commands in "
                       "harnesses/claude-code.md, and never ask first: an approved command runs, and outside auto "
                       "mode any other stops the skill. A project skill's `allowed-tools` count even in a `-p` run in a "
                       "folder you never trusted. Incident skill-656c8c describes a quoted example that ran and wrote a "
                       "GitHub token to a file.",
-    when_false_or_uncertain="False when an ask or deny rule covers the command, or `disableSkillShellExecution` is on "
-                            "(load_commands_off). Managed-only rules ignore the skill's own approval. That "
-                            "warning can appear for a command the approval doesn't match, or that an Edit rule, a hook or "
-                            "a rule for one part of it stops. Your own rules are compared only with a SIMPLE_COMMAND, "
-                            "and not when the skill selects PowerShell, which can fall back to Bash. command_warning in "
-                            "claude_skills.py decides which saved approvals count.",
+    when_false_or_uncertain="False when a Bash ask or deny rule covers the command, or `disableSkillShellExecution` is on "
+                            "(load_commands_off). Managed-only rules ignore the skill's own approval. That warning can "
+                            "appear for a command that approval doesn't match, or that something else stops: an Edit rule, "
+                            "a hook, or a rule for one part of it. When the skill selects PowerShell, which can fall back "
+                            "to Bash, no rule clears it. Your settings' approvals are compared only with a SIMPLE_COMMAND, "
+                            "and not when the skill selects PowerShell. command_warning in claude_skills.py decides which "
+                            "of them count.",
     tests=("each_risk_shows_its_cause/test_skill_commands.py::test_a_skill_that_approves_its_own_load_command_warns_with_its_line",
            "each_risk_shows_its_cause/test_skill_commands.py::test_rules_and_switches_that_stop_a_load_command_clear_the_skills_own_warning",
            "each_risk_shows_its_cause/test_skill_commands.py::test_commands_in_a_fenced_load_block_count_like_inline_ones",

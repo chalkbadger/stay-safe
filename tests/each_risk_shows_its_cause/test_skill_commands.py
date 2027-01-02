@@ -126,7 +126,8 @@ class SkillCommands(SkillCase):
         self.assertFalse(self.own_loads("Read", "!`printf fixture`"))
         for tools in ("Bash(printf *)", "PowerShell(printf *)"):
             with self.subTest(tools=tools):
-                self.assertTrue(self.own_loads(f"{tools}\nshell: powershell", "!`printf fixture`"))
+                for settings in ({}, {"permissions": {"deny": ["Bash"]}}, {"permissions": {"ask": ["Bash(printf *)"]}}):
+                    self.assertTrue(self.own_loads(f"{tools}\nshell: powershell", "!`printf fixture`", json.dumps(settings)))
         self.assertFalse(self.own_loads("Bash(printf *)", "Run printf fixture."))
         both = json.dumps({"permissions": {"allow": ["Bash(printf *)"]}})
         self.assertTrue(self.own_loads("Bash(printf *)", "!`printf fixture`", project=both))
